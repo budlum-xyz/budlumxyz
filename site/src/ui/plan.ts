@@ -6,7 +6,7 @@ export type Plan = { mid: number; logo: Hole; search: Hole; /** Under the search
 export function planOf({ columns, rows, cell, phone, low }: Frame, menu = false): Plan {
   const mid = columns / 2; const logo: Hole = [mid - 4, 1, 8, 1];
   if (phone) {
-    const top = menu ? 17 : 6; return { mid, logo: [1, 1, 8, 1], search: [1, 3, 16, 2], found: [1, 6, 16, rows - 10], sparkle: [columns - 4, 0, 3, 3], cubes: [columns - 8, 1, 3, 1], ring: [columns - 7, 7, 6, 6], inner: [1, 6, 9, 8], more: [1, 14, 16, 2], words: [1, 6], key: [mid - 2, rows - 3, 4, 1], turned: [mid - 1, rows - 4, 2, 3], panel: [1, top, 16, rows - top - 4], side: 0, clearing: [1, 6, 16, rows - 10], title: [1, 5], first: 8, foot: [1, rows - 1] };
+    const top = menu ? 17 : 6; return { mid, logo: [1, 1, 8, 1], search: [1, 3, 16, 2], found: [1, 6, 16, rows - 10], sparkle: [columns - 4, 0, 3, 3], cubes: [columns - 7, 6, 6, 2], ring: [columns - 7, 8, 6, 6], inner: [1, 6, 9, 8], more: [1, 14, 16, 2], words: [1, 6], key: [mid - 2, rows - 3, 4, 1], turned: [mid - 1, rows - 4, 2, 3], panel: [1, top, 16, rows - top - 4], side: 0, clearing: [1, 6, 16, rows - 10], title: [1, 5], first: 8, foot: [1, rows - 1] };
   }
   if (low) {
     // The name and the search beside each other, so that the height is left for what one came for.

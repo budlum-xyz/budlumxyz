@@ -9,7 +9,8 @@ export const whole = (amount: string, decimals = BUD_DECIMALS): number => Number
 const known = new Map<string, Intl.NumberFormat>();
 function writer(language: string, short: boolean, most: number): Intl.NumberFormat {
   const key = `${language} ${short} ${most}`; let had = known.get(key);
-  if (!had) { had = new Intl.NumberFormat(language, { maximumFractionDigits: most, ...(short ? { notation: 'compact' as const } : {}) }); known.set(key, had); }
+  // Nothing is shown as more than it is, so nothing is rounded up.
+  if (!had) { had = new Intl.NumberFormat(language, { maximumFractionDigits: most, roundingMode: 'trunc', ...(short ? { notation: 'compact' as const } : {}) }); known.set(key, had); }
   return had;
 }
 /** A count: 12,408, and from ten thousand on 12.4K where it is `short`. */

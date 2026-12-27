@@ -10,7 +10,10 @@ test('the land goes on in every direction', async ({ page }) => {
 });
 test('a far place is reached by writing it', async ({ page }) => { await open(page); const field = page.getByRole('combobox'); await field.fill('10000, 435'); await field.press('Enter'); await expect(page).toHaveURL(/#at\/10000,435$/); await expect(page.getByRole('status').filter({ hasText: 'Bu küp dolu.' })).toBeVisible(); await expect(page.locator('.foot-at')).toContainText(/x100\d\d/); await page.goBack(); await expect(page.locator('.panel')).toHaveCount(0); });
 test('Escape closes, the way back works, and an address opens what it says', async ({ page }) => { await open(page, 'wallet/lum.bud'); await expect(page.locator('.face-name')).toHaveText('lum.bud'); await page.locator('.panel').getByRole('button', { name: /kimlerle/ }).click(); await expect(page).toHaveURL(/#map\/lum\.bud$/); await page.goBack(); await expect(page.locator('.face-name')).toHaveText('lum.bud'); await page.keyboard.press('Escape'); await expect(page.locator('.panel')).toHaveCount(0); });
-test('an address without a file looks for its word', async ({ page }) => { await page.route('**/papatya.bud', async (route) => { const answer = await route.fetch(); await route.fulfill({ response: answer, status: 200 }); }); await page.goto('/papatya.bud'); await expect(page.getByRole('option').first()).toContainText('papatya'); });
+test.describe('an address without a file', () => {
+  test.use({ may: /status of 404/ }); // GitHub Pages gives the page with a 404, and it opens all the same.
+  test('budlum.xyz/papatya.bud is a wallet, and any other word is looked for', async ({ page }) => { await page.goto('/papatya.bud'); await expect(page.locator('.face-name')).toHaveText('papatya.bud'); await page.goto('/bahce'); await expect(page.locator('.face-name')).toHaveText('bahce.bud'); await page.goto('/zakkum%20lale'); await expect(page.locator('#found')).toBeVisible(); });
+});
 
 test('one’s own place: the key turns, only what one keeps is there', async ({ page }) => {
   await open(page, 'wallet/nar.bud'); await page.getByRole('button', { name: 'Anahtarına al' }).click(); await expect(page.getByRole('button', { name: 'Anahtarında' })).toBeVisible(); expect((await kept(page)).wallets).toHaveLength(1);

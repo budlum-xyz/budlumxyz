@@ -1,0 +1,34 @@
+name: Wallet
+
+on:
+  push:
+    branches: [main]
+    paths: ['wallet/**', '.github/workflows/wallet.yml']
+  pull_request:
+    paths: ['wallet/**', '.github/workflows/wallet.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  wallet:
+    name: The wallet core, against the protocol it is pinned to
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: '1.97.1'
+          targets: wasm32-unknown-unknown
+      - name: The protocol, at the commit in wallet/PROTOCOL
+        run: |
+          git init -q wallet/.protocol
+          git -C wallet/.protocol fetch -q --depth 1 https://github.com/budlum-xyz/budlum "$(cat wallet/PROTOCOL)"
+          git -C wallet/.protocol checkout -q FETCH_HEAD
+      - run: cargo test --release --locked --lib
+        working-directory: wallet
+      - run: cargo build --release --locked --target wasm32-unknown-unknown
+        working-directory: wallet

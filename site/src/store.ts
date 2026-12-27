@@ -4,6 +4,7 @@
  * the way back works. What is kept, stays in this browser.
  */
 import { useSyncExternalStore } from 'react';
+import { readAsked } from '../../shared/asked.ts';
 import type { Category, Cube } from '../../shared/types.ts';
 
 export type Part = 'all' | 'tokens' | 'nfts';
@@ -31,7 +32,7 @@ export function readAddress(hash: string): View {
   }
 }
 /** `budlum.xyz/papatya.bud` is a wallet as well: whatever stands there is looked for. */
-const start = (): View => { if (typeof window === 'undefined') return { at: 'land' }; const { hash, pathname } = window.location; if (hash.length > 1) return readAddress(hash); const word = decodeURIComponent(pathname.replace(/^\/|\/$/g, '')); return word && !/^(index|404)\.html$/.test(word) ? { at: 'found', words: word } : { at: 'land' }; };
+const start = (): View => { if (typeof window === 'undefined') return { at: 'land' }; const { hash, pathname } = window.location; if (hash.length > 1) return readAddress(hash); let word = ''; try { word = decodeURIComponent(pathname.replace(/^\/|\/$/g, '')); } catch { /* Nothing that can be read. */ } if (!word || /^(index|404)\.html$/.test(word)) return { at: 'land' }; const { name } = readAsked(word); return name ? { at: 'wallet', who: name, part: 'all' } : { at: 'found', words: word }; };
 let view = start(); const watchers = new Set<() => void>(); const tell = () => watchers.forEach((one) => one());
 if (typeof window !== 'undefined') window.addEventListener('popstate', () => { view = readAddress(window.location.hash); tell(); });
 export function go(next: View, { instead = false }: { /** The last one is not kept for the way back. */ instead?: boolean } = {}) {

@@ -1,8 +1,9 @@
 import { type Page, test as plain, expect } from '@playwright/test';
 
 /** Nothing the page says to its console goes unheard, and the page never becomes wider than the window. */
-export const test = plain.extend<{ quiet: void }>({
-  quiet: [async ({ page }, use) => { const said: string[] = []; page.on('console', (one) => { if (one.type() === 'error' || one.type() === 'warning') said.push(one.text()); }); page.on('pageerror', (one) => said.push(String(one))); await use(); expect(said).toEqual([]); if (!page.isClosed()) expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0); }, { auto: true }],
+export const test = plain.extend<{ quiet: void; /** What is meant to go wrong, and may be said. */ may: RegExp | null }>({
+  may: [null, { option: true }],
+  quiet: [async ({ page, may }, use) => { const said: string[] = []; page.on('console', (one) => { if ((one.type() === 'error' || one.type() === 'warning') && !may?.test(one.text())) said.push(one.text()); }); page.on('pageerror', (one) => said.push(String(one))); await use(); expect(said).toEqual([]); if (!page.isClosed()) expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0); }, { auto: true }],
 });
 export { expect };
 export async function open(page: Page, hash = '', look = 'dark'): Promise<void> { await page.goto(`/?look=${look}${hash ? `#${hash}` : ''}`); await expect(page.locator('.foot-block')).toBeVisible(); await still(page); }
