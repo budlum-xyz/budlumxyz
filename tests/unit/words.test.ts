@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { amountOf, count, exact, percent, shortOf, whole } from '../../shared/amounts.ts';
 import { plainOf, readAsked } from '../../shared/asked.ts';
-import { addressOf, readAddress, type View } from '../../site/src/store.ts';
+import { addressOf, outOf, readAddress, type View } from '../../site/src/store.ts';
 
 test('what is written into the search is read as what it is', () => {
   const hex = 'ab'.repeat(32); assert.equal(readAsked(` 0x${hex.toUpperCase()} `).address, hex); assert.equal(readAsked(hex.slice(1)).address, null); assert.equal(readAsked('Papatya.BUD').name, 'papatya.bud'); assert.equal(readAsked('menü.lale.bud').name, 'menu.lale.bud'); assert.equal(readAsked('-a.bud').name, null);
@@ -14,6 +14,10 @@ test('amounts are read as one writes them, and nothing that is there is a nought
   assert.equal(exact('100000000000001', 6, 'en'), '100,000,000.000001'); assert.equal(exact('100000000000001', 6, 'tr'), '100.000.000,000001'); assert.equal(exact('5000000', 6, 'tr'), '5'); assert.equal(percent(0.041, 'tr'), '%4,1'); assert.equal(percent(0.00002, 'tr'), '<%0,01'); assert.equal(percent(0, 'en'), '0%'); assert.equal(count(3382408, 'tr'), '3.382.408'); assert.equal(shortOf('ab'.repeat(32)), 'ababa…babab');
 });
 test('everything that can be open has an address, and it leads back to the same', () => {
-  const views: View[] = [{ at: 'land' }, { at: 'wallet', who: 'papatya.bud', part: 'all' }, { at: 'wallet', who: 'a/b?#', part: 'nfts' }, { at: 'map', who: 'lum.bud', other: null }, { at: 'map', who: 'lum.bud', other: 'nar.bud' }, { at: 'token', token: 'BUD' }, { at: 'found', words: 'çay bahçesi' }, { at: 'nfts', words: '' }, { at: 'nft', id: '7' }, { at: 'transfers', who: null }, { at: 'transfers', who: 'nar.bud' }, { at: 'block', block: 338 }, { at: 'transfer', hash: 'ab' }, { at: 'place', x: -47, y: 12 }, { at: 'open', x: 47, y: -12 }, { at: 'known', x: null, y: null }, { at: 'known', x: 1, y: 40 }, { at: 'go', way: null }, { at: 'go', way: '900' }, { at: 'market' }, { at: 'ecosystem', of: 'all' }, { at: 'ecosystem', of: 'defi' }, { at: 'participation' }, { at: 'own' }];
-  for (const view of views) assert.deepEqual(readAddress(`#${addressOf(view)}`), view, addressOf(view)); for (const odd of ['#', '#nothing', '#wallet', '#at/x,y', '#block/x', '#%E0%A4%A']) assert.deepEqual(readAddress(odd), { at: 'land' }, odd);
+  const views: View[] = [{ at: 'land' }, { at: 'wallet', who: 'beyza.bud', part: 'all' }, { at: 'wallet', who: 'a/b?#', part: 'tokens' }, { at: 'wallet', who: 'beyza.bud', part: 'transfers' }, { at: 'transfer', hash: 'ab', who: null }, { at: 'transfer', hash: 'ab', who: 'beyza.bud' }, { at: 'map', who: 'beyza.bud', near: null }, { at: 'map', who: 'beyza.bud', near: 'ayaz.bud' }, { at: 'token', token: 'BUD', near: null }, { at: 'token', token: 'BUD', near: 'elif.bud' }, { at: 'found', words: 'çay bahçesi' }, { at: 'nfts', owner: null }, { at: 'nfts', owner: 'beyza.bud' }, { at: 'nft', id: '7' }, { at: 'place', x: -47, y: 12 }, { at: 'open', x: 47, y: -12 }, { at: 'known', x: null, y: null }, { at: 'known', x: 1, y: 40 }, { at: 'go' }, { at: 'market', price: false }, { at: 'market', price: true }, { at: 'ecosystem', open: false }, { at: 'ecosystem', open: true }, { at: 'participation' }, { at: 'own' }];
+  for (const view of views) assert.deepEqual(readAddress(`#${addressOf(view)}`), view, addressOf(view)); for (const odd of ['#', '#nothing', '#wallet', '#at/x,y', '#open/1', '#%E0%A4%A']) assert.deepEqual(readAddress(odd), { at: 'land' }, odd);
+});
+test('from everywhere the cross leads back to the land, one step after the other', () => {
+  const start: View[] = [{ at: 'transfer', hash: 'ab', who: 'beyza.bud' }, { at: 'map', who: 'beyza.bud', near: 'ayaz.bud' }, { at: 'token', token: 'BUD', near: 'elif.bud' }, { at: 'nft', id: '1' }, { at: 'open', x: 40, y: 1 }, { at: 'known', x: null, y: null }, { at: 'known', x: 40, y: 1 }, { at: 'market', price: true }, { at: 'ecosystem', open: true }, { at: 'go' }, { at: 'participation' }, { at: 'own' }, { at: 'found', words: 'x' }];
+  for (const one of start) { let view = one; let steps = 0; while (view.at !== 'land') { const next = outOf(view); assert.notDeepEqual(next, view); view = next; steps += 1; assert.ok(steps < 5, addressOf(one)); } }
 });

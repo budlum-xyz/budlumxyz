@@ -12,7 +12,7 @@ import { cursor, LINE, ROUND, WORD, type Kind } from './pointer.ts';
 
 /** How long it needs to give way, in milliseconds: a press that is shorter is seen as well. */
 const GIVES = 80;
-const PRESS = 'a[href], button, summary, label, select, [role="slider"], [role="radio"], [role="switch"], .meadow.is-over, input[type="range"], input[type="checkbox"], input[type="radio"]';
+const PRESS = 'a[href], button, summary, label, select, [role="slider"], [role="radio"], [role="switch"], .depths.is-over > canvas, input[type="range"], input[type="checkbox"], input[type="radio"]';
 const TEXT = 'textarea, input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"])';
 /** What the pointer is over a thing: whatever is nearer to it counts. */
 export function kindOver(target: EventTarget | null): Kind {
@@ -21,13 +21,13 @@ export function kindOver(target: EventTarget | null): Kind {
 }
 
 export function Pointers() {
-  const { ground, ink, hue } = useLook(); const place = useRef<HTMLDivElement>(null);
+  const { ground, hue } = useLook(); const place = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!window.matchMedia('(any-pointer: fine)').matches) return; const root = document.documentElement; const solve = (name: string) => { const [r, g, b] = colourOf(name).match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0]; return `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`; };
     const [body, rim, press, write, under] = ['pointer', 'pointer-line', 'press-2', 'ink', 'ground'].map(solve);
     root.style.setProperty('--cursor-point', cursor('point', body, rim, press, 'default')); root.style.setProperty('--cursor-press', cursor('press', body, rim, press, 'pointer')); root.style.setProperty('--cursor-text', cursor('text', write, under, press, 'text'));
     return () => { for (const kind of ['point', 'press', 'text']) root.style.removeProperty(`--cursor-${kind}`); };
-  }, [ground, ink, hue]);
+  }, [ground, hue]);
   useEffect(() => {
     const one = place.current; if (!one || !window.matchMedia('(any-pointer: fine)').matches || window.matchMedia('(forced-colors: active)').matches) return;
     const root = document.documentElement; const over = typeof one.showPopover === 'function'; let shown = false; let above: Element | null = null; let since = 0; let wait = 0;

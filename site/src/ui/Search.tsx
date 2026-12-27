@@ -1,89 +1,85 @@
 /**
- * The search, sunk into the ground: his sparkle on the left, his half sparkle
- * on the right, and the field between them. The sparkle goes over from the
- * land to the map of stones and back, for whatever is looked at. Whoever
- * writes nothing yet is shown the tokens of all the networks that come
- * together here.
+ * The search. The sparkle at its beginning goes behind the ground, to the
+ * stones of whatever is looked at; as long as something is open it is the
+ * cross, and leads one step back. What is found stands under it as itself.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Found, Token } from '../../../shared/types.ts';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { readAsked } from '../../../shared/asked.ts';
-import { amountOf, count, percent, shortOf } from '../../../shared/amounts.ts';
+import type { Found } from '../../../shared/types.ts';
 import { useAsk, useNetwork } from '../net/network.ts';
-import { useTokens } from '../net/known.ts';
-import { go, now, useView, type View } from '../store.ts';
-import { useWords, type Word } from '../words.ts';
-import { AppSign, CubeSign, Cut, Failed, nameOf, SignButton, TokenSign, useFrame, useRows, Waits } from './bits.tsx';
-import { planOf } from './plan.ts';
-import { Sign } from '../own/Sign.tsx';
-import { Thing } from './Thing.tsx';
+import { nameOf, pictureOf, plain, signOf } from '../pictures.ts';
+import { back, go, now, useView, type View } from '../store.ts';
+import { placeText, useWords } from '../words.ts';
+import { stage } from '../world/stage.ts';
+import type { Hole } from '../world/frame.ts';
+import { letters, Mark, Press, Put, tightOf, TokenSign, useFrame, useHoles, Who, Written } from './bits.tsx';
 
 /** Where a found thing leads. */
 export function wayOf(found: Found): View {
   switch (found.kind) {
-    case 'wallet': return { at: 'wallet', who: found.who.name ?? found.who.address, part: 'all' }; case 'site': return found.who ? { at: 'wallet', who: found.who.name ?? found.who.address, part: 'all' } : { at: 'land' }; case 'token': return { at: 'token', token: found.token.id }; case 'app': return { at: 'ecosystem', of: 'all' };
-    case 'nft': return { at: 'nft', id: found.nft.id }; case 'block': return { at: 'block', block: found.block }; case 'transfer': return { at: 'transfer', hash: found.transfer.hash }; case 'place': return found.who ? { at: 'wallet', who: found.who.name ?? found.who.address, part: 'all' } : { at: 'place', ...found.place };
+    case 'wallet': return { at: 'wallet', who: found.who.name ?? found.who.address, part: 'all' }; case 'token': return { at: 'token', token: found.token.id, near: null }; case 'app': return { at: 'ecosystem', open: false }; case 'nft': return { at: 'nft', id: found.nft.id }; case 'transfer': return { at: 'transfer', hash: found.transfer.hash, who: null };
+    case 'site': return found.who ? { at: 'wallet', who: found.who.name ?? found.who.address, part: 'all' } : { at: 'land' }; case 'place': return found.who ? { at: 'wallet', who: found.who.name ?? found.who.address, part: 'all' } : { at: 'place', ...found.place }; default: return { at: 'land' };
   }
 }
+const titled = (who: string) => (/^[0-9a-f]{64}$/.test(who) ? `${who.slice(0, 9)}…${who.slice(-7)}` : nameOf({ name: who, address: who }));
 /** What stands in the field while something is open. */
-export const saidOf = (view: View): string => { switch (view.at) { case 'wallet': case 'map': return view.who; case 'token': return view.token; case 'found': case 'nfts': return view.words; case 'block': return `#${view.block}`; case 'transfer': return shortOf(view.hash, 8); case 'place': case 'open': return `x ${view.x} y ${view.y}`; case 'transfers': return view.who ?? ''; default: return ''; } };
-/** The other side of what is looked at: the land or the stones. */
-const turned = (view: View): View | null => { switch (view.at) { case 'wallet': return { at: 'map', who: view.who, other: null }; case 'map': return { at: 'wallet', who: view.who, part: 'all' }; case 'token': return null; default: return { at: 'token', token: 'BUD' }; } };
-
+export const saidOf = (view: View): string => { switch (view.at) { case 'map': return titled(view.near ?? view.who); case 'token': return view.near ? titled(view.near) : view.token; case 'wallet': return titled(view.who); case 'place': case 'open': return placeText(view.x, view.y); case 'found': return view.words; default: return ''; } };
+/** Only behind the ground the field says who one is with: before it, the page itself does. */
+const shownOf = (view: View) => (view.at === 'map' || view.at === 'token' || view.at === 'found' ? saidOf(view) : '');
+/** Whose stones the sparkle leads to. */
+const behindOf = (view: View): View | null => { switch (view.at) { case 'land': return { at: 'token', token: 'BUD', near: null }; case 'wallet': return { at: 'map', who: view.who, near: null }; case 'transfer': return view.who ? { at: 'map', who: view.who, near: null } : { at: 'token', token: 'BUD', near: null }; default: return null; } };
 /** What somebody surely means: the wallet of exactly this name, this token, or the only thing there is. */
-function exactOf(list: readonly Found[], words: string): Found | undefined { const { address, name, plain } = readAsked(words); const rest = list.filter((one) => one.kind !== 'nft'); return rest.find((one) => (one.kind === 'wallet' && (one.who.address === address || one.who.name === (name ?? `${plain}.bud`))) || (one.kind === 'token' && one.token.symbol.toLowerCase() === plain)) ?? (list.length === 1 ? rest[0] : undefined); }
+function exactOf(list: readonly Found[], words: string): Found | undefined { const { address, name, plain: word } = readAsked(words); return list.find((one) => (one.kind === 'wallet' && (one.who.address === address || one.who.name === (name ?? `${word}.bud`))) || (one.kind === 'token' && one.token.symbol.toLowerCase() === word)) ?? (list.length === 1 ? list[0] : undefined); }
+/** What is shown, and in which order: people first, unless it is called exactly so. */
+const ORDER: readonly Found['kind'][] = ['wallet', 'place', 'token', 'nft', 'app', 'transfer']; const SHOWN = new Set<Found['kind']>(ORDER);
+function sorted(list: readonly Found[], words: string): Found[] { const exact = exactOf(list, words); return [...list].sort((a, b) => Number(b === exact) - Number(a === exact) || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)); }
+
+/** How many rows the keyboard of a phone takes away. */
+function useKeyboard(on: boolean): number {
+  const [taken, setTaken] = useState(0); useEffect(() => { const seen = window.visualViewport; if (!on || !seen) { setTaken(0); return; } const look = () => setTaken(Math.max(0, window.innerHeight - seen.height - seen.offsetTop)); look(); seen.addEventListener('resize', look); seen.addEventListener('scroll', look); return () => { seen.removeEventListener('resize', look); seen.removeEventListener('scroll', look); }; }, [on]); return taken;
+}
 
 export function Search() {
-  const frame = useFrame(); const view = useView(); const { t } = useWords(); const [words, setWords] = useState(() => saidOf(view)); const [open, setOpen] = useState(view.at === 'found'); const [at, setAt] = useState(-1); const field = useRef<HTMLInputElement>(null); const [writes, setWrites] = useState(false); const place = useRef<HTMLDivElement>(null); const [late, setLate] = useState(words); /** Asked for before the answer was there: it is opened as soon as it comes. */ const eager = useRef<string | null>(view.at === 'found' ? words.trim() : null);
-  useEffect(() => { setWords(saidOf(view)); setLate(saidOf(view)); setOpen(view.at === 'found'); setAt(-1); }, [view]);
-  useEffect(() => { const timer = window.setTimeout(() => setLate(words), 170); return () => window.clearTimeout(timer); }, [words]); useEffect(() => { setAt(-1); }, [late]);
-  useEffect(() => { const key = (event: KeyboardEvent) => { if (event.key === '/' && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) { event.preventDefault(); field.current?.focus(); } }; document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key); }, []);
-  useEffect(() => { if (!open) return; const press = (event: PointerEvent) => { if (event.target instanceof Node && !place.current?.contains(event.target)) { setOpen(false); if (now().at === 'found') go({ at: 'land' }); } }; document.addEventListener('pointerdown', press); return () => document.removeEventListener('pointerdown', press); }, [open]);
-  const plain = late.trim(); const own = plain !== '' && plain === saidOf(view) && view.at !== 'found'; const found = useAsk(open && plain && !own ? `search ${plain}` : null, (source) => source.search(plain)); const list = useMemo(() => found.value ?? [], [found.value]); const nfts = list.filter((one) => one.kind === 'nft'); const rest = list.filter((one) => one.kind !== 'nft'); useEffect(() => { if (!found.value || eager.current === null || eager.current !== plain) return; eager.current = null; const exact = exactOf(found.value, plain); if (exact) { setOpen(false); field.current?.blur(); go(wayOf(exact), { instead: now().at === 'found' }); } }, [found.value, plain]); if (!frame) return null; const { search } = planOf(frame);
-  const take = (one: Found) => { eager.current = null; setOpen(false); field.current?.blur(); go(wayOf(one)); };
+  const frame = useFrame(); const view = useView(); const { t } = useWords(); const phone = frame?.phone ?? false; const said = shownOf(view); const [words, setWords] = useState(said); const [late, setLate] = useState(said); const [writes, setWrites] = useState(false); const [typed, setTyped] = useState(view.at === 'found'); const [at, setAt] = useState(-1); const field = useRef<HTMLInputElement>(null); const eager = useRef<string | null>(view.at === 'found' ? said.trim() : null);
+  useEffect(() => { setWords(said); setLate(said); setTyped(view.at === 'found'); setAt(-1); }, [view, said]); useEffect(() => { const timer = window.setTimeout(() => setLate(words), 130); return () => window.clearTimeout(timer); }, [words]); useEffect(() => { setAt(-1); }, [late]);
+  useEffect(() => { const key = (event: KeyboardEvent) => { if (event.key === '/' && !(event.target instanceof HTMLInputElement)) { event.preventDefault(); field.current?.focus(); } }; document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key); }, []);
+  const asks = typed ? late.trim() : ''; const found = useAsk(asks ? `search ${asks}` : null, (source) => source.search(asks)); const list = useMemo(() => sorted((found.value ?? []).filter((one) => SHOWN.has(one.kind)), asks), [found.value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const none = Boolean(asks) && found.value !== undefined && !list.length;
+  const front = view.at === 'land' || view.at === 'found'; useEffect(() => { if (!front) return; stage.mood(none ? 'sad' : 'calm'); return () => stage.mood('calm'); }, [none, front]); const awake = asks && front && list.length ? list.flatMap((one) => (one.kind === 'wallet' ? [one.who.address] : one.kind === 'place' && one.who ? [one.who.address] : [])).join() : null; useEffect(() => { if (awake === null) return; stage.only(awake ? awake.split(',') : []); return () => stage.only(null); }, [awake]);
+  const take = (one: Found) => { eager.current = null; setTyped(false); field.current?.blur(); go(wayOf(one), { instead: now().at === 'found' }); };
+  useEffect(() => { if (!found.value || eager.current === null || eager.current !== asks) return; eager.current = null; const exact = exactOf(list, asks); if (exact) take(exact); }, [found.value, asks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const keyboard = useKeyboard(phone && writes); const under = frame ? frame.height - (frame.y0 + (frame.rows - 4) * frame.cell) : 0; const up = frame && keyboard > under ? Math.ceil((keyboard - under) / frame.cell) : 0; const open = typed && words.trim() !== '';
+  // On a phone what is found stands over the field, on a wide page under it.
+  const row = phone ? 27 - up : 3; const most = frame ? (phone ? Math.max(1, Math.min(4, Math.floor((row + frame.rows - 32 - 4) / 3))) : Math.max(1, Math.min(6, Math.floor((frame.rows - 9) / 3)))) : 1; const rows = open ? list.slice(0, most) : [];
+  const tight = tightOf(frame) * 60; const other = behindOf(view); const steps = !other || (open && view.at === 'land'); const holes = (phone ? [['bl', [[1, row, 14, 1], ...rows.map((one, i): Hole => [1, row - 3 - i * 3 - (up ? 0 : 0), Math.min(14, 4 + Math.ceil(titleOf(one).length * 0.62)), 2])]]] : rows.length ? [['tc', rows.map((one, i): Hole => [23 + tight / 60, 5 + i * 3, Math.min(19, 4 + Math.ceil(titleOf(one).length * 0.52)), 2])]] : null) as Parameters<typeof useHoles>[1]; useHoles('search', holes, (c, r, f) => (phone ? null : r <= 3 ? 0 : (c - f.columns / 2 + 9) * 0.018 + Math.max(0, r - 5) * 0.02)); const lists = rows.length > 0; useEffect(() => { stage.finds(lists); }, [lists]); if (!frame) return null;
   const send = () => {
-    const picked = rest[at]; if (picked) { take(picked); return; } const now_ = words.trim(); if (!now_) { field.current?.focus(); setOpen(true); return; } const asked = readAsked(now_); if (asked.place) { go({ at: 'place', ...asked.place }); setOpen(false); field.current?.blur(); return; }
-    if (now_ === plain && found.value) { const exact = exactOf(list, now_); if (exact) { take(exact); return; } if (!rest.length && nfts.length) { setOpen(false); go({ at: 'nfts', words: now_ }); return; } }
-    if (/^nft/.test(asked.plain)) { go({ at: 'nfts', words: '' }); setOpen(false); return; } eager.current = now_; setLate(now_); setOpen(true); go({ at: 'found', words: now_ }, { instead: view.at === 'found' });
+    const picked = rows[at]; if (picked) { take(picked); return; } const plain_ = words.trim(); if (!plain_ || !typed) { if (!typed && view.at !== 'nfts') go({ at: 'nfts', owner: null }); return; } const asked = readAsked(plain_); if (asked.place) { setTyped(false); field.current?.blur(); go({ at: 'place', ...asked.place }); return; }
+    if (found.value && plain_ === asks) { const exact = exactOf(list, plain_); if (exact) { take(exact); return; } } eager.current = plain_; setLate(plain_); field.current?.blur(); go({ at: 'found', words: plain_ }, { instead: view.at === 'found' });
   };
-  const other = turned(view); const stones = view.at === 'map' || view.at === 'token';
-  return <div ref={place} className="search">
-    <Cut at={search} className="search-row" role="search">
-      <SignButton name="sparkle" className="search-sparkle" on={stones} label={t(stones ? 'toLand' : 'toMap')} size={frame.phone ? 26 : 24} onPress={() => { if (view.at === 'token') go({ at: 'land' }); else if (other) go(other); }} />
-      <div className="search-field"><input ref={field} type="text" inputMode="search" enterKeyHint="search" autoComplete="off" autoCapitalize="off" spellCheck={false} value={!writes && words === saidOf(view) && /^[0-9a-f]{64}$/.test(words) ? shortOf(words, frame.phone ? 9 : 14) : words} aria-label={t('searchSays')} role="combobox" aria-expanded={open} aria-controls="found" aria-activedescendant={at >= 0 ? `found-${at}` : undefined} onFocus={(event) => { setWrites(true); setOpen(true); const { currentTarget } = event; if (saidOf(view) === words && words) requestAnimationFrame(() => currentTarget.select()); }} onBlur={() => setWrites(false)} onChange={(event) => { eager.current = null; setWords(event.target.value); setOpen(true); }}
-        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); send(); } else if (event.key === 'Escape') { event.stopPropagation(); if (words && words !== saidOf(view)) setWords(''); else { setOpen(false); event.currentTarget.blur(); if (view.at === 'found') go({ at: 'land' }); } } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { if (!rest.length) return; event.preventDefault(); setAt((had) => { const next = had + (event.key === 'ArrowDown' ? 1 : -1); return next < 0 ? rest.length - 1 : next >= rest.length ? 0 : next; }); } }} />{!words && <span className="search-hint" aria-hidden="true">{t('search')}</span>}</div>
-      <SignButton name="send" className="search-send" on={words.trim() !== '' && open} label={t('find')} size={frame.phone ? 26 : 24} onPress={send} /></Cut>
-    {open && !own && <Results plain={plain} waiting={found.value === undefined && plain !== ''} failed={found.failed} again={found.again} rest={rest} nfts={nfts} at={at} onTake={take} onNfts={() => { setOpen(false); go({ at: 'nfts', words: plain }); }} />}
+  const step = () => { if (open && view.at !== 'found') { setTyped(false); setWords(said); field.current?.blur(); } else if (steps) back(); else if (other) go(other); }; const place = phone ? { plus: [36, 1944, 72], word: [274, 1966, 532, 29], send: [972, 1944, 72], field: [132, 1944, 816, 72] } : { plus: [1260 + tight, 180, 60], word: [1698, 198, 443, 24], send: [2520 - tight, 180, 60], field: [1380 + tight, 180, 1080 - tight * 2, 60] };
+  const hold = phone ? 'bc' : 'tc'; const [fx, fy, fw, fh] = place.field; const hint = { fontSize: letters(frame, phone ? 44 : 38) };
+  return <div className={`find${words ? ' is-written' : ''}${open || writes ? ' is-open' : ''}`} role="search">
+    <div style={up ? { translate: `0 ${-up * frame.cell}px` } : undefined} className="find">
+      <Press hold={hold} x={place.plus[0]} y={place.plus[1]} w={place.plus[2]} h={place.plus[2]} className={`turns${steps ? ' is-on' : ''}`} aria-label={t(steps ? 'back' : 'behind')} onClick={step}><Mark name="plus" /><Mark name="cross" /><span className="says is-left" style={hint}>{t(steps ? 'back' : 'behind')}</span></Press>
+      {!words && <Put hold={hold} x={place.word[0]} y={place.word[1]} w={place.word[2]} h={place.word[3]} className="find-word"><Written word="search" /></Put>}
+      <FieldAt x={fx} y={fy} w={fw} h={fh} hold={hold}><input ref={field} type="text" inputMode="search" enterKeyHint="search" autoComplete="off" autoCapitalize="off" spellCheck={false} value={words} style={{ inset: 0, width: '100%', fontSize: Math.max(phone ? 16 : 13, letters(frame, phone ? 44 : 38)) }} aria-label={t('search')} role="combobox" aria-expanded={open} aria-controls="found" aria-activedescendant={at >= 0 ? `found-${at}` : undefined}
+        onFocus={(event) => { setWrites(true); const { currentTarget } = event; if (said) requestAnimationFrame(() => currentTarget.select()); }} onBlur={() => setWrites(false)} onChange={(event) => { eager.current = null; setWords(event.target.value); setTyped(true); }}
+        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); send(); } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (view.at === 'found') back(); setWords(shownOf(now())); setTyped(false); event.currentTarget.blur(); } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && rows.length) { event.preventDefault(); setAt((had) => (had + (event.key === 'ArrowDown' ? 1 : -1) + rows.length + (had < 0 && event.key === 'ArrowUp' ? 1 : 0)) % rows.length); } }} /></FieldAt>
+      <Press hold={hold} x={place.send[0]} y={place.send[1]} w={place.send[2]} h={place.send[2]} aria-label={t('send')} onClick={send}><Mark name="send" /><span className="says is-right" style={hint}>{t('send')}</span></Press>
+    </div>
+    <div id="found" role="listbox" aria-label={t('results')} className="found">{rows.map((one, i) => <Row key={keyOf(one)} one={one} i={i} phone={phone} row={row} chosen={at === i} onTake={() => take(one)} />)}</div>
+    <span className="hush" role="status">{none ? t('nothing') : ''}</span>
   </div>;
 }
-
-const GROUP: Record<Found['kind'], Word> = { wallet: 'wallets', site: 'sites', token: 'tokens', app: 'apps', nft: 'nfts', block: 'blocks', transfer: 'transfers', place: 'places' };
-function Results({ plain, waiting, failed, again, rest, nfts, at, onTake, onNfts }: { plain: string; waiting: boolean; failed: boolean; again: () => void; rest: Found[]; nfts: Found[]; at: number; onTake: (one: Found) => void; onNfts: () => void }) {
-  const frame = useFrame(); const { t, language } = useWords(); const [inner, rows] = useRows(frame?.cell ?? 30); if (!frame) return null; const { found: [c, r, w, h] } = planOf(frame); const high = Math.min(h, Math.max(2, rows)); let i = -1; const groups: [Found['kind'], Found[]][] = []; for (const one of rest) { const last = groups.at(-1); if (last?.[0] === one.kind) last[1].push(one); else groups.push([one.kind, [one]]); }
-  return <Cut at={[c, r, w, high]} className="found comes" id="found" role={rest.length || nfts.length ? 'listbox' : 'region'} aria-label={t('find')}><div className="found-inner" ref={inner}>
-    {!plain ? <Market /> : failed ? <Failed again={again} /> : waiting ? <Waits /> : !rest.length && !nfts.length ? <div className="found-none"><p><b>{t('nothing')}</b></p><p>{t('nothingSays')}</p></div> : <>
-      {groups.map(([kind, all]) => <div key={kind} role="group" aria-label={t(GROUP[kind])}><h3 className="found-head" aria-hidden="true">{t(GROUP[kind])}</h3>{all.map((one) => { i += 1; const own = i; return <button key={own} type="button" id={`found-${own}`} role="option" aria-selected={at === own} className="line" onClick={() => onTake(one)}><Row one={one} language={language} /></button>; })}</div>)}
-      {nfts.length > 0 && <div role="group" aria-label={t('nfts')}><h3 className="found-head" aria-hidden="true">{t('nfts')}</h3><div className="found-nfts">{nfts.slice(0, frame.phone ? 3 : 6).map((one) => one.kind === 'nft' && <button key={one.nft.id} type="button" role="option" aria-selected="false" className="found-nft" title={one.nft.title} aria-label={one.nft.title} onClick={() => onTake(one)}><Thing nft={one.nft} /></button>)}<button type="button" role="option" aria-selected="false" className="found-all" onClick={onNfts}><Sign name="tip" size={20} /><span>{t('more')}</span></button></div></div>}</>}
-  </div></Cut>;
+const FieldAt = ({ children, ...at }: { hold: 'bc' | 'tc'; x: number; y: number; w: number; h: number; children: React.ReactNode }) => <Put {...at}>{children}</Put>;
+const keyOf = (one: Found) => (one.kind === 'wallet' ? one.who.address : one.kind === 'token' ? one.token.id : one.kind === 'nft' ? `nft ${one.nft.id}` : one.kind === 'app' ? `app ${one.app.id}` : one.kind === 'transfer' ? one.transfer.hash : one.kind === 'place' ? `at ${one.place.x} ${one.place.y}` : one.kind === 'site' ? one.site.title : `block ${one.block}`);
+export function titleOf(one: Found): string { switch (one.kind) { case 'wallet': return nameOf(one.who); case 'token': return one.token.symbol; case 'nft': return one.nft.title; case 'app': return one.app.name; case 'place': return one.who ? nameOf(one.who) : placeText(one.place.x, one.place.y); case 'transfer': return `${one.transfer.hash.slice(0, 8)}…${one.transfer.hash.slice(-8)}`; case 'site': return one.site.title; default: return String(one.block); } }
+function Row({ one, i, phone, row, chosen, onTake }: { one: Found; i: number; phone: boolean; row: number; chosen: boolean; onTake: () => void }) {
+  const { t } = useWords(); const { source } = useNetwork(); const frame = useFrame(); if (!frame) return null; const tight = tightOf(frame) * 60; const [x, y, s, tx, ty, big, small, w] = phone ? [36, (row - 3 - i * 3) * 72, 144, 208, 16, 54, 36, 960] : [1380 + tight, 300 + i * 180, 120, 1530 + tight, 12, 44, 30, 1080 - tight * 2]; const hold = phone ? 'bl' : 'tc';
+  const who = one.kind === 'wallet' ? one.who : one.kind === 'place' ? one.who : null; const picture = one.kind === 'nft' ? pictureOf(one.nft, source?.example ?? false) : one.kind === 'app' ? signOf(one.app) : null; const under = one.kind === 'wallet' ? placeText(one.who.x, one.who.y) : one.kind === 'place' ? (one.who ? placeText(one.place.x, one.place.y) : t('place')) : t(one.kind === 'token' ? 'token' : one.kind === 'nft' ? 'nft' : one.kind === 'app' ? 'app' : 'transfer'); const inner: CSSProperties = { left: 0, top: 0, width: s * frame.unit, height: s * frame.unit };
+  return <Press hold={hold} x={x} y={y} w={w} h={s} id={`found-${i}`} role="option" aria-selected={chosen} className={`comes${chosen ? ' is-chosen' : ''}`} style={{ '--late': `${0.08 + i * 0.05}s` } as CSSProperties} onClick={onTake}>
+    {one.kind === 'token' || one.kind === 'transfer' ? <span className="found-picture" style={inner}><TokenSign token={one.kind === 'token' ? one.token.id : one.transfer.token} className="fills" /></span> : picture ? <span className="found-picture" style={{ ...inner, backgroundImage: `url(${picture})` }} /> : <span className="found-picture" style={inner}><Who cube={who ?? { name: null, empty: one.kind === 'place' }} className="fills" /></span>}
+    <span className="put say is-bold" style={{ left: (tx - x) * frame.unit, top: ty * frame.unit, fontSize: letters(frame, big) }}>{titleOf(one)}</span><span className={`put say ${who || one.kind === 'place' ? 'tone-0' : 'tone-2'}`} style={{ left: (tx - x) * frame.unit, top: (ty + (phone ? 70 : 58)) * frame.unit, fontSize: letters(frame, small) }}>{under}</span>
+  </Press>;
 }
-function Row({ one, language }: { one: Found; language: 'tr' | 'en' }) {
-  const { t } = useWords();
-  switch (one.kind) {
-    case 'wallet': return <><CubeSign role={one.who.role} empty={one.who.empty} /><b>{nameOf(one.who, 9)}</b><span className="line-end">x {one.who.x} y {one.who.y}</span></>;
-    case 'site': return <><Sign name="page" size={20} /><b>{one.site.title}</b><span className="line-more">{one.site.name}</span><span className="line-end">{t(one.site.kind)}</span></>;
-    case 'token': return <TokenLine token={one.token} />;
-    case 'app': return <><AppSign app={one.app} /><b>{one.app.name}</b><span className="line-end">{t(`of.${one.app.category}`)}</span></>;
-    case 'block': return <><CubeSign /><b>{t('block')} {count(one.block, language)}</b></>;
-    case 'transfer': return <><Sign name="swap" size={20} /><b>{shortOf(one.transfer.hash, 10)}</b><span className="line-end">{t(`kind.${one.transfer.kind}`)}</span></>;
-    case 'place': return <><CubeSign role={one.who?.role ?? 'person'} empty={!one.who} /><b>x {one.place.x} y {one.place.y}</b><span className="line-end">{one.who ? nameOf(one.who) : t('placeFree')}</span></>;
-    default: return null;
-  }
-}
-function TokenLine({ token }: { token: Token }) {
-  const { language } = useWords(); return <><TokenSign token={token} /><b>{token.symbol}</b><span className="line-more">{token.name}</span><span className="line-number">{token.price === null ? '—' : token.id === 'BUD' ? '1' : new Intl.NumberFormat(language, { maximumFractionDigits: token.price < 10 ? 2 : 0 }).format(token.price)}</span><span className={`line-week${(token.week ?? 0) < 0 ? ' is-down' : ''}`}>{token.week === null || token.id === 'BUD' ? '' : `${token.week > 0 ? '+' : ''}${percent(token.week, language)}`}</span><span className="line-end">{amountOf(token.supply, token.decimals, language)}</span></>;
-}
-/** What is on all the networks that come together here, each with its price in BUD. */
-function Market() {
-  const tokens = useTokens(); const { t } = useWords(); const { status } = useNetwork(); if (!tokens.length) return <Waits />;
-  return <div className="tokens-all"><div className="line is-head"><span /><span>{t('tokens')}</span><span className="line-more" /><span className="line-number">{t('perBud')}</span><span className="line-week">{t('week')}</span><span className="line-end">{t('supply')}</span></div>{tokens.map((token) => <button key={token.id} type="button" className="line" onClick={() => go({ at: 'token', token: token.id })}><TokenLine token={token} /></button>)}{status?.example && <p className="note">{t('exampleSays')}</p>}</div>;
-}
+export { plain };

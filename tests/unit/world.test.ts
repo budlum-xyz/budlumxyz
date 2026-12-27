@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Place } from '../../shared/types.ts';
 import { chance } from '../../shared/chance.ts';
-import { boundsOf, branch, heaps, round } from '../../site/src/stones/layout.ts';
-import { planOf } from '../../site/src/ui/plan.ts';
+import { round, spread, type Laid } from '../../site/src/stones/arrange.ts';
+import { PENCIL_DARK } from '../../site/src/stones/stones.ts';
 import { Camera } from '../../site/src/world/camera.ts';
-import { frameOf } from '../../site/src/world/frame.ts';
+import { cellsOf, frameOf, holesOf, spotKey } from '../../site/src/world/frame.ts';
 import { between, hops, near, nearest, wayTo } from '../../site/src/world/walk.ts';
 
 test('the flower gets where it wants without setting its foot on anybody', () => {
@@ -14,16 +14,20 @@ test('the flower gets where it wants without setting its foot on anybody', () =>
     let at: Place = { x: 0, y: 0 }; for (const hop of hops(at, way, free)) { assert.ok(between(at, hop).every(free)); at = hop; } assert.deepEqual(at, to); const beside = near(to, at, free, () => true); if (beside) { assert.ok(free(beside)); assert.ok(Math.hypot(beside.x - to.x, beside.y - to.y) > 2); }
   } assert.equal(wayTo({ x: 0, y: 0 }, { x: 5, y: 0 }, ({ x }) => x !== 3 || false, 4), null);
 });
-test('every window is divided into whole cubes, and what stands on them stays inside and apart', () => {
-  for (const [w, h] of [[360, 640], [390, 844], [430, 932], [768, 1024], [844, 390], [932, 430], [1024, 768], [1280, 720], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440]] as const) for (const ratio of [1, 1.5, 2, 3]) {
-    const frame = frameOf(w, h, ratio); assert.ok(Number.isInteger(frame.px)); assert.ok(frame.columns * frame.cell <= w + 0.5); assert.ok(frame.rows * frame.cell <= h + 0.5); if (!frame.phone) assert.ok(frame.cell >= 24, `${w} ${frame.cell}`); assert.equal(frame.columns % 2, 0);
-    const plan = planOf(frame); const cells = (hole: readonly [number, number, number, number]) => { const out: string[] = []; for (let c = Math.floor(hole[0]); c < Math.ceil(hole[0] + hole[2]); c++) for (let r = Math.floor(hole[1]); r < Math.ceil(hole[1] + hole[3]); r++) out.push(`${c} ${r}`); return out; }; const said = new Set<string>(); for (const name of ['logo', 'search', ...(frame.phone ? [] : ['cubes'] as const), 'key', 'panel'] as const) { const hole = plan[name]; assert.ok(hole[0] >= 0 && hole[1] >= 0 && hole[0] + hole[2] <= frame.columns && hole[1] + hole[3] <= frame.rows, `${name} at ${w}x${h}`); for (const cell of cells(hole)) { assert.ok(!said.has(cell), `${name} lies over something at ${w}x${h}`); said.add(cell); } }
+const WINDOWS = [[360, 640], [390, 844], [430, 932], [768, 1024], [820, 1180], [844, 390], [932, 430], [1024, 768], [1280, 720], [1366, 657], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440]] as const;
+test('every window is divided into whole cubes on whole points, and the land begins on their lines', () => {
+  for (const [w, h] of WINDOWS) for (const ratio of [1, 1.5, 2, 3]) {
+    const frame = frameOf(w, h, ratio); const size = `${w}x${h} at ${ratio}`; assert.ok(Math.abs(frame.cell * frame.ratio - Math.round(frame.cell * frame.ratio)) < 1e-6, size); assert.ok(frame.columns * frame.cell <= w + 0.5, size); assert.ok(frame.rows * frame.cell <= h + 0.5, size); assert.equal(frame.columns % 2, 0); assert.ok(frame.cell >= 14, size); assert.ok(Math.abs((frame.cx - frame.x0) / frame.cell - frame.columns / 2) < 1e-6); assert.ok(Math.abs((frame.cy - frame.y0) / frame.cell - frame.mid) < 1e-6); if (frame.phone) assert.ok(frame.columns >= 14, size);
   }
 });
+test('what stands on every screen stays on the page and off each other, whatever the window', () => {
+  const wide = [['tc', [[21, 1, 22, 1]]], ['tc', [[26, 3, 12, 1]]], ['tr', [[61, 1, 2, 2]]], ['bl', [[3, 29, 7, 4]]], ['bc', [[30, 32, 4, 4]]]] as const; const phone = [['tc', [[4, 2, 8, 1]]], ['tr', [[13, 2, 2, 2]]], ['bl', [[1, 23, 14, 3]]], ['bl', [[1, 27, 14, 1]]], ['bc', [[5, 28, 6, 4]]]] as const;
+  for (const [w, h] of WINDOWS) { const frame = frameOf(w, h, 2); const taken = new Set<number>(); for (const [hold, holes] of frame.phone ? phone : wide) for (const [c, r] of cellsOf(holesOf(frame, hold, holes))) { assert.ok(c >= 0 && r >= 0 && c < frame.columns && r < frame.rows, `${hold} at ${w}x${h}: ${c} ${r} of ${frame.columns} ${frame.rows}`); assert.ok(!taken.has(spotKey(c, r)), `${hold} lies over something at ${w}x${h}`); taken.add(spotKey(c, r)); } }
+});
 test('the camera comes to rest on the lines and ends where it was sent', () => { const camera = new Camera(); camera.half = 0.5; camera.fly(0, 120.4, -60.2); for (let t = 0; t < 4; t += 0.016) camera.step(t); assert.equal(camera.moving, false); assert.deepEqual([camera.x, camera.v, camera.z], [120, -59.5, 1].map((v, i) => (i === 1 ? camera.end.v : v))); assert.equal(Number.isInteger(camera.v - 0.5), true); camera.zoom(2, 5, 0); assert.equal(camera.z, 2); camera.zoom(99, 0, 0); assert.ok(camera.z <= 2.4); });
-test('stones never lie on each other', () => {
-  const apart = (all: readonly { x: number; y: number; size: number }[], part: number) => all.every((a, i) => all.slice(i + 1).every((b) => Math.hypot(a.x - b.x, a.y - b.y) > (a.size + b.size) * part));
-  const next = chance(3); for (const many of [1, 2, 7, 26]) { const laid = round(Array.from({ length: many }, () => next())); assert.equal(laid.length, many); assert.ok(apart(laid, 0.32), `${many} round one`); const box = boundsOf([{ x: 0, y: 0, size: 2.9, shape: -1 }, ...laid]); assert.ok(Number.isFinite(box.left) && box.right > box.left); }
-  for (const many of [1, 3, 30, 72]) { const shares = Array.from({ length: many }, () => next() ** 3 * 0.1).sort((a, b) => b - a); const ties = Array.from({ length: many }, (_, i): [number, number, number] => [i, Math.floor(next() * many), 1]).filter(([a, b]) => a !== b); const laid = heaps(shares, ties); assert.equal(laid.length, many); assert.ok(laid.every((one) => Number.isFinite(one.x) && one.size > 0)); assert.ok(apart(laid, 0.3), `${many} in heaps`); }
-  assert.equal(branch([{ x: 0, y: 0, size: 2 }] as never, { x: 5, y: 0, size: 1 } as never, 4).length, 4);
+test('stones never lie on each other, and whoever is heavier gets the larger one', () => {
+  const reach = ({ shape }: Laid) => PENCIL_DARK[shape]; const size = (one: Laid) => Math.sqrt(reach(one)[6] * reach(one)[7]) * one.size; const inner = (one: Laid) => (Math.min(reach(one)[6], reach(one)[7]) / 2) * one.size;
+  for (const phone of [false, true]) for (const [name, lay, many] of [['round', round, [1, 2, 7, 11, 26]], ['spread', spread, [1, 3, 30, 98]]] as const) for (const n of many) {
+    const laid = lay(n, phone); assert.ok(laid.length > 0 && laid.length <= n, `${name} ${n}`); laid.slice(1).forEach((one, i) => assert.ok(size(one) <= size(laid[i]) + 1e-6)); laid.forEach((a, i) => laid.slice(i + 1).forEach((b) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > (inner(a) + inner(b)) * 0.9, `${name} ${n}${phone ? ' on a phone' : ''}: ${Math.round(a.x)} ${Math.round(a.y)} and ${Math.round(b.x)} ${Math.round(b.y)}`)));
+  }
 });

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { around, canTake, EYES, FACES, FAR, HOME, inside, keyOf, placeFor, placeOf, TEAM } from '../../shared/land.ts';
+import { around, canTake, FAR, HOME, inside, keyOf, placeFor, placeOf, TEAM } from '../../shared/land.ts';
 
 const addressOf = (i: number) => createHash('sha256').update(String(i)).digest('hex');
 test('a place and its number say the same', () => { for (const [x, y] of [[0, 0], [-1, -1], [FAR, -FAR], [-FAR, FAR], [47, 12]] as const) assert.deepEqual(placeOf(keyOf(x, y)), { x, y }); });
-test('the first screen is the team’s: 42 cubes, a face and nine beside it, eight of them with a flower', () => {
-  assert.equal(TEAM.length, 42); assert.equal(FACES, 32); assert.equal(TEAM.filter((one) => one.role === 'validator').length, 8); assert.ok(TEAM.every((one) => inside(one, HOME))); assert.equal(new Set(TEAM.map(({ x, y }) => keyOf(x, y))).size, 42);
-  const taken = new Set(TEAM.map(({ x, y }) => keyOf(x, y))); for (const eye of EYES) { assert.equal(eye.length, 3); assert.ok(eye.every(({ x, y }) => !taken.has(keyOf(x, y)))); }
+test('the first screen is the team’s: a face of 32 cubes, three of them with a flower', () => {
+  assert.equal(TEAM.length, 32); assert.equal(TEAM.filter((one) => one.role === 'validator').length, 3); assert.equal(TEAM.filter((one) => one.role === 'developer').length, 0, 'there is no developer yet'); assert.ok(TEAM.every((one) => inside(one, HOME))); assert.equal(new Set(TEAM.map(({ x, y }) => keyOf(x, y))).size, 32);
+  assert.deepEqual(TEAM[21], { x: 5, y: 2, role: 'validator' }, 'the one with a name stands at x 5, y 2');
 });
 test('nobody can take a cube on the first screen or beyond the end', () => { assert.equal(canTake({ x: 0, y: 0 }), false); assert.equal(canTake({ x: 32, y: 0 }), true); assert.equal(canTake({ x: 0, y: 18 }), true); assert.equal(canTake({ x: 0, y: -19 }), true); assert.equal(canTake({ x: FAR, y: 0 }), true); assert.equal(canTake({ x: FAR + 1, y: 0 }), false); assert.equal(canTake({ x: 40.5, y: 0 }), false); });
 test('five thousand wallets find a cube of their own, the same one every time', () => {

@@ -1,13 +1,18 @@
-/** Names for a network that does not exist: flowers, stones and what grows between them. No person is meant by any of them. */
-export const NAMES = 'papatya gelincik lavanta sardunya defne sumbul nergis kardelen begonya mimoza zambak menekse karanfil orkide yasemin ihlamur adacayi kekik nane reyhan biberiye civanpercemi yonca sarmasik egrelti yosun cimen feslegen ortanca manolya bazalt kuvars obsidyen granit mermer kehribar oniks akik turkuaz mercan sedef yakut zumrut lapis ametist opal jasper kalsit traverten cakil kum kaya tas kil toprak dag vadi irmak pinar dere kiyi koy ada liman tepe yayla ova bozkir orman koru fidan tohum filiz tomurcuk yaprak dal kok govde polen arpa bugday zeytin incir nar ayva dut cinar mese kayin sedir ardic selvi akasya'.split(' ');
-export const TITLES = ['Papatya, sabah', 'Taşın gölgesi', 'İlk yaprak', 'Çimen üstünde küp', 'Mor saatler', 'Yağmurdan sonra', 'Bir çakıl, iki gölge', 'Gece ızgarası', 'Sessiz çiçek', 'Kıyıda dört yaprak', 'Anahtarın sesi', 'Yosunlu duvar', 'Kuzeyden bir taş', 'Uyuyan tomurcuk', 'Beyaz zemin', 'Dönen halka', 'Tohum defteri', 'Toprak kokusu', 'Küçük arazi', 'İnce sap', 'Rüzgâr çizgisi', 'Kırık obsidyen', 'Uzun yaz', 'Kökler', 'Açık küp', 'Parıltı, sekiz uçlu', 'Bahçe kapısı', 'Yarım ay taşı', 'Sarı nokta', 'Nane ve kuvars'];
-export const TAGS = ['#foto', '#çizim', '#ses', '#bahçe', '#taş', '#gece', '#deneme', '#eskiz'];
-export const SITES: readonly [string, 'site' | 'page'][] = [['Tohum takası defteri', 'site'], ['Taş fotoğrafları', 'page'], ['Balkon bahçesi', 'page'], ['Seramik atölyesi', 'site'], ['Yürüyüş notları', 'page'], ['Çay bahçesi, menü', 'site'], ['Küçük heykeller', 'site'], ['Kuş sesleri', 'page'], ['Zeytinlik günlüğü', 'page'], ['Eski haritalar', 'site'], ['Izgara çizimleri', 'page'], ['Mahalle kütüphanesi', 'site']];
-/** Goods and the hands they go through, from the first to the last. */
-export const GOODS: readonly { title: string; tag: string; hands: readonly string[]; arrived: boolean }[] = [
-  { title: 'Çay, ilk hasat', tag: 'gıda', hands: ['caylik', 'kurutma-evi', 'liman-depo', 'kara-yolu', 'cay-ocagi'], arrived: true },
-  { title: 'Zeytinyağı, 2026', tag: 'gıda', hands: ['zeytinlik', 'tas-degirmen', 'liman-depo', 'ada-bakkal'], arrived: true },
-  { title: 'Seramik kâse', tag: 'el işi', hands: ['kil-evi', 'firin-7', 'kara-yolu', 'tas-raf'], arrived: false },
-  { title: 'Yün kilim', tag: 'dokuma', hands: ['yayla-yun', 'boyahane', 'dokuma-hane', 'liman-depo', 'kara-yolu'], arrived: false },
-  { title: 'Kuvars mercek', tag: 'cam', hands: ['ocak-3', 'mercek-evi', 'liman-depo'], arrived: false },
+/**
+ * Who is in the example network. The people and the pictures are those of his
+ * first page, and there are few of them on purpose: nothing here pretends to
+ * be a crowd. Everybody else is a cube without a name.
+ */
+/** Where they stand, and how much BUD each began with. Beyza's cube is one of the first screen. */
+export const PEOPLE: readonly (readonly [name: string, x: number, y: number, bud: number, btc?: number, eth?: number])[] = [
+  ['ayaz', 61, -40, 21_400], ['merve', -48, 11, 9_260, 0.31], ['eurymede', 39, 22, 15_800], ['cheesecake', -36, -25, 6_420], ['avocado', 44, 6, 4_100, 0, 6.2], ['elif', -114, 46, 48_740], ['deniz', -58, -14, 12_900], ['kerem', 70, 18, 18_300, 0.12], ['umut', 36, -21, 2_750], ['defne', -44, 27, 7_600, 0, 2.1], ['leyla', 58, -8, 11_350],
 ];
+/** What went between them, the last first: how long ago in hours, from, to, how much of what. */
+export const WENT: readonly (readonly [hours: number, from: string, to: string, amount: number, token: 'BUD' | 'BTC' | 'ETH'])[] = [
+  [3, 'beyza', 'ayaz', 1200, 'BUD'], [19, 'merve', 'beyza', 0.02, 'BTC'], [32, 'beyza', 'eurymede', 340, 'BUD'], [70, 'avocado', 'beyza', 1.5, 'ETH'], [149, 'beyza', 'cheesecake', 90, 'BUD'], [168, 'ayaz', 'beyza', 2400, 'BUD'], [190, 'elif', 'beyza', 1200, 'BUD'], [214, 'beyza', 'deniz', 260, 'BUD'], [260, 'kerem', 'beyza', 610, 'BUD'], [301, 'beyza', 'umut', 45, 'BUD'], [340, 'defne', 'beyza', 180, 'BUD'], [388, 'beyza', 'leyla', 420, 'BUD'],
+  [44, 'elif', 'leyla', 860, 'BUD'], [96, 'kerem', 'elif', 1500, 'BUD'], [131, 'elif', 'merve', 320, 'BUD'], [177, 'avocado', 'elif', 140, 'BUD'],
+];
+/** The pictures that are NFTs, who made them, and through whose hands they went. */
+export const PICTURES: readonly { title: string; tags: readonly string[]; hands: readonly string[] }[] = [{ title: 'bahçe', tags: ['#garden'], hands: ['ayaz', 'eurymede', 'beyza'] }, { title: 'sızan ışık', tags: ['#garden'], hands: ['ayaz', 'beyza'] }, { title: 'kırılma', tags: ['#garden'], hands: ['merve', 'beyza'] }, { title: 'gri bahçe', tags: ['#garden'], hands: ['ayaz', 'beyza'] }];
+/** Goods and the hands they go through, from the first to the last. */
+export const GOODS: readonly { title: string; tag: string; hands: readonly string[]; places: readonly (readonly [number, number])[]; arrived: boolean }[] = [{ title: 'Lavanta balı', tag: '#go', hands: ['tarla', 'atolye', 'depo', 'magaza'], places: [[-71, 24], [-63, 31], [-52, 36], [-40, 33]], arrived: true }];

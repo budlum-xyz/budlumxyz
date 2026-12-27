@@ -1,28 +1,51 @@
 /**
- * How the page is divided. The cubes of the page and those of the land are the
- * same size where the land lies still, and stand on the same lines, so that a
- * place for something can be made by taking cubes of the land away. A cube is
- * a whole number of the screen's points wide: that keeps every line sharp.
+ * How the page is divided. The design is drawn on 64 by 36 cubes, and on 14
+ * by 32 for a phone; here it is told how large a cube is and where it stands
+ * on this screen. A cube is a whole number of the screen's points wide, which
+ * keeps every line sharp, and the page and the land stand on the same lines:
+ * a place for something is made by taking cubes away.
  */
-import { cells } from '../own/cells.ts';
-
+export type Edges = { top: number; right: number; bottom: number; left: number };
 export type Frame = {
   width: number; height: number; /** Points of the screen to one of the page. */ ratio: number;
-  /** A cube in points of the screen, and in the page's measure. */ px: number; cell: number;
+  /** A cube in the page's measure, and one unit of the drawing: a cube is 60 of them, on a phone 72. */ cell: number; unit: number;
   /** Whole cubes beside and above each other, and where the first of them begins. */ columns: number; rows: number; x0: number; y0: number;
-  /** The middle, on a line between two cubes. */ cx: number; cy: number; /** Half a cube down where the rows are odd. */ half: number;
-  phone: boolean; /** Wide and with little height, as a phone that lies on its side. */ low: boolean;
+  /** The row whose upper line is the 0 of the land, and that point on the page. */ mid: number; cx: number; cy: number;
+  phone: boolean;
 };
-/** What is pressed is one cube high, so with a pointer a cube is at least this large. */
-const PRESS = 24;
-/** What a phone keeps for itself at its edges: a notch, the bar one swipes home with. */
-export type Edges = { top: number; right: number; bottom: number; left: number };
-export function frameOf(width: number, height: number, dense: number, { top, right, bottom, left }: Edges = { top: 0, right: 0, bottom: 0, left: 0 }): Frame {
-  const ratio = Math.min(2, Math.max(1, dense || 1)); const { columns: many, phone } = cells(width, height); const [wide, high] = [width - left - right, height - top - bottom]; const columns = phone ? many : Math.min(many, 2 * Math.floor(wide / PRESS / 2)); const px = Math.max(8, Math.floor((wide * ratio) / columns + 0.02)); const cell = px / ratio; const rows = Math.max(12, Math.floor(high / cell + 0.02));
-  const start = (all: number, many: number) => Math.round(((all - many * cell) / 2) * ratio) / ratio; const [x0, y0] = [left + start(wide, columns), top + start(high, rows)];
-  return { width, height, ratio, px, cell, columns, rows, x0, y0, cx: x0 + (columns / 2) * cell, cy: y0 + (rows / 2) * cell, half: rows % 2 ? 0.5 : 0, phone, low: !phone && rows < 23 };
+export const DRAWN = { wide: { columns: 64, rows: 36, unit: 60, mid: 18 }, phone: { columns: 14, rows: 32, unit: 72, mid: 14 } } as const;
+const between = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
+const NONE: Edges = { top: 0, right: 0, bottom: 0, left: 0 };
+
+export function frameOf(width: number, height: number, dense: number, edges: Edges = NONE): Frame {
+  const ratio = Math.min(2, Math.max(1, dense || 1)); const wide = width - edges.left - edges.right; const high = height - edges.top - edges.bottom;
+  const phone = (wide < 900 && high >= wide * 0.9) || (wide < 640 && high >= 480);
+  const wish = phone ? between(Math.min(wide / 15, high / 32), 15, 44) : between(Math.min(wide / 64, high / 36), Math.max(14, Math.min(24, high / 25, wide / 54)), 44);
+  const cell = Math.max(1, Math.floor(wish * ratio + 0.02)) / ratio; const columns = 2 * Math.floor(wide / cell / 2 + 0.01); const rows = Math.max(12, Math.floor(high / cell + 0.02));
+  const snap = (v: number) => Math.round(v * ratio) / ratio; const x0 = edges.left + snap((wide - columns * cell) / 2); const y0 = edges.top + (phone ? 0 : snap((high - rows * cell) / 2));
+  const mid = phone ? Math.ceil((4 + rows - 9) / 2) : Math.floor(rows / 2);
+  return { width, height, ratio, cell, unit: cell / (phone ? DRAWN.phone.unit : DRAWN.wide.unit), columns, rows, x0, y0, mid, cx: x0 + (columns / 2) * cell, cy: y0 + mid * cell, phone };
 }
 /** Written on the root, for everything of the page that stands on the cubes. */
-export function sayFrame({ cell, columns, rows, x0, y0 }: Frame) {
-  const { style } = document.documentElement; for (const [name, value] of [['--c', `${cell}px`], ['--r', `${cell}px`], ['--x0', `${x0}px`], ['--y0', `${y0}px`], ['--columns', columns], ['--rows', rows]] as const) style.setProperty(name, String(value));
+export function sayFrame({ cell, unit, x0, y0, cx, cy, phone }: Frame) {
+  const root = document.documentElement; for (const [name, value] of [['--c', cell], ['--u', unit], ['--x0', x0], ['--y0', y0], ['--cx', cx], ['--cy', cy]] as const) root.style.setProperty(name, `${value}px`); root.dataset.shape = phone ? 'phone' : 'wide';
 }
+
+/** Which edge something keeps to when the page is larger or smaller than the drawing: across `l c r`, and down `t m b`. */
+export type Hold = `${'t' | 'm' | 'b'}${'l' | 'c' | 'r'}`;
+/** How many cubes the drawing is moved on this page. */
+export function moved(frame: Frame, hold: Hold): [columns: number, rows: number] {
+  const drawn = frame.phone ? DRAWN.phone : DRAWN.wide; const across = frame.columns - drawn.columns;
+  return [frame.phone ? across / 2 : hold[1] === 'l' ? 0 : hold[1] === 'r' ? across : across / 2, hold[0] === 't' ? 0 : hold[0] === 'b' ? frame.rows - drawn.rows : frame.mid - drawn.mid];
+}
+/** A point of the drawing on the page. */
+export function pointOf(frame: Frame, hold: Hold, x: number, y: number): [x: number, y: number] {
+  const [a, b] = moved(frame, hold); const start = frame.phone ? 0.5 : 0; const unit = frame.phone ? 72 : 60; return [frame.x0 + (x / unit - start + a) * frame.cell, frame.y0 + (y / unit + b) * frame.cell];
+}
+/** Cubes of the page: first column and row, how many columns and rows. */
+export type Hole = readonly [column: number, row: number, columns?: number, rows?: number];
+/** Cubes of the drawing as cubes of the page. A phone's drawing counts from one, for half a cube stands before the first. */
+export const holesOf = (frame: Frame, hold: Hold, holes: readonly Hole[]): Hole[] => { const [a, b] = moved(frame, hold); const start = frame.phone ? 1 : 0; return holes.map(([c, r, w = 1, h = 1]) => [c - start + a, r + b, w, h]); };
+/** One number for a cube of the page. */
+export const spotKey = (column: number, row: number) => (row + 512) * 4096 + (column + 512);
+export function cellsOf(holes: readonly Hole[]): [number, number][] { const seen = new Set<number>(); const out: [number, number][] = []; for (const [c, r, w = 1, h = 1] of holes) for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) { const key = spotKey(x, y); if (!seen.has(key)) { seen.add(key); out.push([x, y]); } } return out; }

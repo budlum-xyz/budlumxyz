@@ -8,14 +8,14 @@ The page only looks. It has no wallet inside and sends nothing to the chain.
 
 | | |
 |---|---|
-| `site/` | The page: React and two canvases, built with Vite. `src/world` is the land, `src/stones` the maps of stones, `src/ui` everything that opens. `src/own` and `src/look` are the drawings and colours of Garden 1.2, taken over from [budlum.com](https://github.com/budlum-xyz/budlum.com) as they are |
+| `site/` | The page: React and a few canvases, built with Vite. `src/world` is the land, `src/stones` what lies behind it, `src/ui` everything that opens. `src/art` holds the drawings as they were exported from Figma, each with the number it has there; the pictures are in `public/assets`. `src/own` is the flower and the pointer of Garden 1.2, taken over from [budlum.com](https://github.com/budlum-xyz/budlum.com) |
 | `server/` | Follows a node of Budlum and answers the page. [server/README.md](server/README.md) |
 | `shared/` | What both of them mean by the same words, the rules of the land, and the example network |
 | `wallet/` | The protocol's own wallet core, compiled for the browser: it makes the 24 words, the address, and the proof with which a cube is taken |
 | `deploy/` | systemd, Docker and Caddy for the server |
-| `index.html`, `404.html`, `assets/`, `fonts/`, … | The page as it is built. Nobody writes here by hand |
+| `index.html`, `404.html`, `assets/`, … | The page as it is built. Nobody writes here by hand |
 
-The drawings are in the Figma file of the brand, on the page `budlum.xyz`.
+The design is in the Figma file of the brand, on the page `budlum.xyz 1.2`: the drawings with their sources first, then the films, then every screen on three grounds, for a desk and for a phone. Nothing is drawn again here. What is needed is exported from there.
 
 ## To work on it
 
@@ -46,4 +46,4 @@ In the browser, and nowhere else: the wallets and applications somebody put on t
 
 ## Licences
 
-Bricolage Grotesque is under the SIL Open Font License, in `licenses/`. The brand's drawings and the typeface Budlum belong to Budlum.
+Bricolage Grotesque is under the SIL Open Font License, in `licenses/`. The brand's drawings belong to Budlum.

@@ -29,9 +29,11 @@ export function begin(): Promise<void> {
 
 /** Asked for, and what came: `undefined` while it is on its way. It is asked for again when `key` changes, and quietly when `fresh` does. */
 export type Asked<T> = { value: T | undefined; failed: boolean; again: () => void };
+/** When the network did not answer it is asked again, as long as somebody waits for it. */
+const AGAIN = 3000;
 export function useAsk<T>(key: string | null, ask: (source: Source) => Promise<T>, fresh: unknown = null): Asked<T> {
   const { source } = useNetwork(); const [had, setHad] = useState<{ key: string; value: T } | null>(null); const [failed, setFailed] = useState(false); const [turn, setTurn] = useState(0); const latest = useRef(ask); latest.current = ask;
-  useEffect(() => { if (!source || key === null) return; let here = true; setFailed(false); latest.current(source).then((value) => { if (here) setHad({ key, value }); }, () => { if (here) setFailed(true); }); return () => { here = false; }; }, [source, key, turn, fresh]);
+  useEffect(() => { if (!source || key === null) return; let here = true; setFailed(false); let later = 0; latest.current(source).then((value) => { if (here) setHad({ key, value }); }, () => { if (!here) return; setFailed(true); later = window.setTimeout(() => setTurn((n) => n + 1), AGAIN); }); return () => { here = false; window.clearTimeout(later); }; }, [source, key, turn, fresh]);
   return { value: had && had.key === key ? had.value : undefined, failed: failed && had?.key !== key, again: () => setTurn((n) => n + 1) };
 }
 /** A number that goes on when something happened to one of these wallets: for whatever shows them. */

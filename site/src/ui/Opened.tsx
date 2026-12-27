@@ -1,28 +1,26 @@
-/** Whatever is open right now, and what is just going. */
-import { useGoing } from '../own/going.ts';
-import { addressOf, useView, type View } from '../store.ts';
-import { Goes, useStage } from './bits.tsx';
-import { Ecosystem } from './Ecosystem.tsx';
-import { Go } from './Go.tsx';
-import { TokenMap, WalletMap } from './Map.tsx';
-import { Market } from './Market.tsx';
-import { NftPanel, Nfts } from './Nfts.tsx';
-import { KnownPanel, OpenPanel, PlacePanel } from './Open.tsx';
-import { Own, useOwn } from './Own.tsx';
-import { Swap } from './Swap.tsx';
-import { BlockOf, One, Table } from './Transfers.tsx';
-import { WalletPanel } from './Wallet.tsx';
+/** Whatever is open, and what was open a moment ago: one goes while the other comes, and nothing is cut off. */
+import { plain } from '../pictures.ts';
+import { useView, type View } from '../store.ts';
+import { say, type Word } from '../words.ts';
+import { Leaving, useStays } from './bits.tsx';
+import { EcosystemSheet } from './Ecosystem.tsx';
+import { GoSheet } from './Go.tsx';
+import { MarketSheet } from './Market.tsx';
+import { NftSheet, NftsSheet } from './Nfts.tsx';
+import { KnownSheet, OpenSheet, PlaceSheet } from './Open.tsx';
+import { OwnSheet } from './Own.tsx';
+import { saidOf } from './Search.tsx';
+import { SwapSheet } from './Swap.tsx';
+import { WalletSheet } from './Wallet.tsx';
 
-/** What stays the same place while something in it changes. */
-const nameOf = (view: View): string => { switch (view.at) { case 'wallet': return `wallet ${view.who}`; case 'map': return `map ${view.who}`; case 'go': case 'ecosystem': case 'place': return view.at; default: return addressOf(view) || 'land'; } };
-function Whatever({ view }: { view: View }) {
-  switch (view.at) {
-    case 'wallet': return <WalletPanel who={view.who} part={view.part} />; case 'map': return <WalletMap who={view.who} other={view.other} />; case 'token': return <TokenMap token={view.token} />; case 'nfts': return <Nfts words={view.words} />; case 'nft': return <NftPanel id={view.id} />;
-    case 'transfers': return <Table who={view.who} />; case 'block': return <BlockOf block={view.block} />; case 'transfer': return <One hash={view.hash} />; case 'place': return <PlacePanel x={view.x} y={view.y} />; case 'open': return <OpenPanel x={view.x} y={view.y} />; case 'known': return <KnownPanel x={view.x} y={view.y} />;
-    case 'go': return <Go way={view.way} />; case 'ecosystem': return <Ecosystem of={view.of} />; case 'participation': return <Swap />; default: return null;
-  }
-}
+/** What a page is called for whoever listens to it. */
+const NAMED: Partial<Record<View['at'], Word>> = { transfer: 'transfer', known: 'words', own: 'own', nfts: 'nft', nft: 'nft', go: 'way', market: 'price', ecosystem: 'app', participation: 'change' };
+/** Views with the same key are one page: it stays, and only a part of it changes. */
+function keyOf(view: View): string { switch (view.at) { case 'wallet': return `wallet ${plain(view.who)}`; case 'transfer': return view.who ? `wallet ${plain(view.who)}` : `transfer ${view.hash}`; case 'place': case 'open': case 'known': return `${view.at} ${view.x} ${view.y}`; case 'nfts': return `nfts ${view.owner ?? ''}`; case 'nft': return `nft ${view.id}`; default: return view.at; } }
+function Sheet({ view }: { view: View }) { switch (view.at) { case 'wallet': case 'transfer': return <WalletSheet view={view} />;
+  case 'place': return <PlaceSheet x={view.x} y={view.y} />; case 'open': return <OpenSheet x={view.x} y={view.y} />; case 'known': return <KnownSheet x={view.x} y={view.y} />; case 'own': return <OwnSheet />; case 'nfts': return <NftsSheet owner={view.owner} />; case 'nft': return <NftSheet id={view.id} />;
+  case 'go': return <GoSheet />; case 'market': return <MarketSheet price={view.price} />; case 'ecosystem': return <EcosystemSheet open={view.open} />; case 'participation': return <SwapSheet />; default: return null; } }
 export function Opened() {
-  const view = useView(); const which = useStage((shown) => shown.which); const { cubes } = useOwn(); const market = useGoing(view.at === 'market', 1000);
-  return <>{market && <Market open={market === 'here'} />}{which === 'own' && <div className="comes"><Own cubes={cubes} /></div>}<Goes of={nameOf(view)}><Whatever view={view} /></Goes></>;
+  const view = useView(); const all = useStays(view, keyOf, 520);
+  return <>{all.map(({ value, key, leaves }) => <section key={key} className={`sheet is-${value.at}`} data-leaves={leaves || undefined} inert={leaves} aria-hidden={leaves || undefined} aria-label={saidOf(value) || say(NAMED[value.at] ?? 'land')}><Leaving value={leaves}><Sheet view={value} /></Leaving></section>)}</>;
 }

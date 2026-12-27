@@ -1,24 +1,28 @@
-/** The ecosystem: the apps that are used most, by their kind. Each word and each app stands in a place of its own. */
-import { useEffect, useMemo, useState } from 'react';
-import type { App, Category } from '../../../shared/types.ts';
-import { count } from '../../../shared/amounts.ts';
-import { useApps, useAppsTold } from '../net/known.ts';
-import { go, toggleApp, useKept } from '../store.ts';
+/** An app is a window in the ground: its sign stands in it, and behind it lies its own world. */
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useApps } from '../net/known.ts';
+import { GARDEN, signOf } from '../pictures.ts';
+import { go, kept, toggleApp } from '../store.ts';
 import { useWords } from '../words.ts';
-import { AppSign, Cut, SignButton, useClear, useFrame, Waits } from './bits.tsx';
-import { wideOf } from './Names.tsx';
-import { planOf } from './plan.ts';
-import { Title, Turns } from './Title.tsx';
+import { stage } from '../world/stage.ts';
+import { cellsOf, holesOf, spotKey, type Frame, type Hole } from '../world/frame.ts';
+import { letters, place, Press, useEmpty, useFrame, useHoles, useLeaving, useLight } from './bits.tsx';
+import { PANE_PHONE, PANE_WIDE } from './pane.ts';
 
-const KINDS: readonly (Category | 'all')[] = ['all', 'budlum', 'defi', 'dearts', 'desci', 'social', 'games', 'ai', 'rwa', 'storage', 'infra'];
-export function Ecosystem({ of }: { of: Category | 'all' }) {
-  const frame = useFrame(); const apps = useApps(); const told = useAppsTold(); const { t, language } = useWords(); const { apps: kept } = useKept(); useClear(); const list = useMemo(() => apps.filter((one) => of === 'all' || one.category === of), [apps, of]); const [at, setAt] = useState(0); useEffect(() => setAt(0), [of]); if (!frame) return null; const { mid, first } = planOf(frame); const line = frame.phone ? 2 : 1; const { low } = frame; const middle = low ? Math.floor(mid / 2) : mid;
-  // The kinds lie beside each other, each as wide as its word, with a cube between them; where there is no more room they go on below.
-  const words = KINDS.map((kind) => ({ kind, wide: Math.ceil((wideOf(t(`of.${kind}`)) + 18) / frame.cell) })); const room = low ? mid - 2 : frame.columns - (frame.phone ? 2 : 12); const rows: (typeof words)[] = [[]]; for (const word of words) { const now = rows[rows.length - 1]; const had = now.reduce((sum, one) => sum + one.wide + 1, 0); if (now.length && had + word.wide > room) rows.push([word]); else now.push(word); } const top = first;
-  const tall = 2; const step = low ? tall : tall + 1; const from = low ? 3 : top + rows.length * (line + 1) + 1; const wide = frame.phone ? 16 : low ? Math.floor(frame.columns - mid - 1) : Math.min(22, Math.max(16, Math.round(560 / frame.cell))); const left = frame.phone ? 1 : low ? Math.floor(mid) : Math.round(mid - wide / 2); const fits = Math.max(2, Math.floor((frame.rows - from - (low ? 2 : 4)) / step)); const from_ = at * (fits - 1); const shown = list.slice(from_, from_ + fits - 1); const further = list.length > from_ + fits - 1;
-  return <><Title word="ecosystem" onClose={() => go({ at: 'land' })} /><nav aria-label={t('hot')} className="comes">{rows.map((row, r) => { let at = Math.round(middle - (row.reduce((sum, one) => sum + one.wide + 1, 0) - 1) / 2); return row.map(({ kind, wide: w }) => { const x = at; at += w + 1; return <Cut key={kind} at={[x, top + r * (line + 1), w, line]} className="kind"><button type="button" className={kind === of ? 'is-here' : ''} aria-current={kind === of ? 'page' : undefined} onClick={() => go({ at: 'ecosystem', of: kind }, { instead: true })}>{t(`of.${kind}`)}</button></Cut>; }); })}</nav>
-    <section aria-label={t('hot')} className="comes">{!told ? <Cut at={[mid - 4, from, 8, 2]}><Waits /></Cut> : <ol key={`${of} ${at}`} className="apps">{shown.map((app, i) => <li key={app.id}><Cut at={[left, from + i * step, wide, tall]} className="app"><AppRow app={app} place={from_ + i + 1} kept={kept.includes(app.id)} uses={`${count(app.uses, language)} ${t('uses')}`} /></Cut></li>)}<li><Cut at={[left, from + shown.length * step, wide, tall]} className="app is-free"><span className="app-place">{list.length + 1}</span><span className="app-sign is-empty" aria-hidden="true" /><div><p>{t('yourApp')}</p><p className="is-soft">{list.length ? t('yourAppSays') : t('noApps')}</p></div><a className="is-link" href="https://budlum.com/docs/" rel="noopener">{t('open')}</a></Cut></li></ol>}</section><Turns at={at} further={further} label={t('more')} onTurn={setAt} /></>;
+/** The window on this page: on a low one it is smaller, in the same steps. */
+function paneOf(frame: Frame): { cells: readonly Hole[]; box: readonly [x: number, y: number, size: number] } {
+  if (frame.phone) return { cells: PANE_PHONE, box: [36, 288, 1008] }; const k = Math.min(1, (frame.mid - 4) / 12, (frame.rows - 4 - frame.mid) / 12); if (k === 1) return { cells: PANE_WIDE, box: [840, 360, 1440] }; const order = new Map(PANE_WIDE.map(([c, r], i) => [spotKey(c, r), i])); const cells: [Hole, number][] = [];
+  for (let r = 6; r < 30; r++) for (let c = 14; c < 38; c++) { const i = order.get(spotKey(Math.floor((c + 0.5 - 26) / k + 26), Math.floor((r + 0.5 - 18) / k + 18))); if (i !== undefined) cells.push([[c, r], i]); }
+  return { cells: cells.sort((a, b) => a[1] - b[1]).map(([one]) => one), box: [(26 - 12 * k) * 60, (18 - 12 * k) * 60, 1440 * k] };
 }
-function AppRow({ app, place, kept, uses }: { app: App; place: number; kept: boolean; uses: string }) {
-  const { t } = useWords(); return <><span className="app-place">{place}</span><AppSign app={app} /><div><p>{app.name}</p><p className="is-green">{t(`of.${app.category}`)}</p></div><span className="app-uses is-soft">{uses}</span><SignButton name="key" on={kept} label={t(kept ? 'saved' : 'keepApp')} size={22} onPress={() => toggleApp(app.id)} />{app.url ? <a className="button" href={app.url} target="_blank" rel="noopener">{t('open')}</a> : <span className="button is-line is-still">{t('soon')}</span>}</>;
+export function EcosystemSheet({ open }: { open: boolean }) {
+  const frame = useFrame(); const leaving = useLeaving(); const { t } = useWords(); const apps = useApps(); const app = apps.find((one) => one.id === GARDEN.id) ?? GARDEN; const phone = frame?.phone ?? false; const pane = useMemo(() => (frame ? paneOf(frame) : null), [frame]); const [painting, setPainting] = useState<HTMLImageElement | null>(null); useEmpty('ground', 'gather', 'mc', phone ? [[540, 792]] : [[1590, 1050]]);
+  useEffect(() => { const image = new Image(); image.src = '/assets/garden-painting.webp'; void image.decode().then(() => setPainting(image), () => undefined); }, []); const shown = open && painting !== null;
+  useEffect(() => { if (!frame || !painting || !pane || leaving || !open) return; const [bx, by, size] = pane.box; const at = place(frame, 'mc', bx, by); stage.behind({ image: painting, x: at.left as number, y: at.top as number, width: size * frame.unit, height: size * frame.unit, cells: new Set(cellsOf(holesOf(frame, 'mc', pane.cells)).map(([c, r]) => spotKey(c, r))) }); return () => stage.behind(null); }, [frame, painting, pane, leaving, open]);
+  /** It opens from its middle on, in the order of the drawing. */
+  const order = useMemo(() => new Map(frame && pane ? pane.cells.map(([c, r], i) => { const [[x, y]] = holesOf(frame, 'mc', [[c, r]]); return [spotKey(x, y), i]; }) : []), [frame, pane]); const few: readonly Hole[] = phone ? [[7, 10, 2, 2]] : [[25, 16, 3, 3], [25, 19, 3, 1]];
+  useHoles('pane', pane ? [['mc', shown ? pane.cells : few]] : null, (c, r) => { const i = order.get(spotKey(c, r)); return i === undefined ? null : (Math.sqrt(i) / Math.sqrt(order.size || 1)) * 0.62; }); useHoles('pane-name', shown ? [phone ? ['bc', [[4, 18, 8, 1], [5, 19, 6, 2]]] : ['mc', [[43, 14, 12, 2], [43, 17, 6, 2]]]] : null); useLight('pane', phone ? { hold: 'mc', x: 540, y: 792, rx: shown ? 900 : 420, ry: shown ? 1000 : 420, lines: shown ? 0.9 : 0.6, glow: 0.06 } : { hold: 'mc', x: 1590, y: 1050, rx: shown ? 1500 : 620, ry: shown ? 1300 : 560, lines: shown ? 0.8 : 0.7, glow: shown ? 0.05 : 0.1 }); if (!frame) return null; const u = frame.unit; const [x, y, s] = phone ? [468, 720, 144] : [1500, 960, 180];
+  return <><Press hold="mc" x={x} y={y} w={s} h={s} className="pane-sign comes" aria-label={app.name} aria-expanded={open} onClick={() => go({ at: 'ecosystem', open: !open })}><i className="who is-picture fills" style={{ backgroundImage: `url(${signOf(app) ?? ''})` }} /></Press>
+    <span className={`put say is-bold pane-name comes${shown ? ' is-out' : ''}`} style={{ ...place(frame, 'mc', x + s / 2, y + s + (phone ? 9 : 21)), fontSize: letters(frame, phone ? 72 : 76), '--x': `${((phone ? 540 : 2604) - (x + s / 2)) * u}px`, '--y': `${phone ? (place(frame, 'bc', 0, 1358).top as number) - (place(frame, 'mc', 0, y + s + 9).top as number) : (854 - (y + s + 21)) * u}px`, '--k': phone ? 0.62 : 0.56 } as CSSProperties}>{app.name}</span>
+    {shown && app.url && <a className="button comes pane-open" href={app.url} target="_blank" rel="noopener noreferrer" style={{ ...(phone ? place(frame, 'bc', 390, 1457, 300, 110) : place(frame, 'mc', 2604, 1038, 200, 84)), position: 'absolute', textDecoration: 'none', fontSize: letters(frame, phone ? 48 : 34), '--late': '.5s' } as CSSProperties} onClick={() => { if (!kept().apps.includes(app.id)) toggleApp(app.id); }}>{t('open')}</a>}</>;
 }

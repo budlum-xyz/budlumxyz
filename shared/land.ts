@@ -18,13 +18,8 @@ export const placeOf = (key: number): Place => ({ x: (key % 2_097_152) - 1_048_5
 
 /** The team's cubes as they stand in the drawing: column and row on a page of 64 by 36, those with a flower marked. */
 const FACE = ['27 14', '26 15 *', '27 15', '28 15', '26 16', '28 16', '26 17', '28 17', '26 18', '28 18', '26 19', '27 19', '28 19', '27 20', '30 19', '31 20', '32 20', '33 19', '36 14', '35 15', '36 15', '37 15 *', '35 16', '37 16 *', '35 17', '37 17', '35 18', '37 18', '35 19', '36 19', '37 19', '36 20'];
-const BESIDE = ['41 14 *', '42 14', '43 14 *', '41 15', '42 15 *', '43 15', '41 16 *', '42 16', '43 16 *', '39 22'];
 const read = (all: string[]) => all.map((one) => { const [column, row, flower] = one.split(' '); return { x: Number(column) - 32, y: 17 - Number(row), role: (flower ? 'validator' : 'person') as Role }; });
-export const TEAM: readonly (Place & { role: Role })[] = [...read(FACE), ...read(BESIDE)];
-/** How many of them are the face: they come first. */
-export const FACES = FACE.length;
-/** The middle of each eye is empty: three cubes above each other, in which something looks about. */
-export const EYES: readonly (readonly Place[])[] = ([[27, 16, 18], [36, 16, 18]] as const).map(([column, from, to]) => Array.from({ length: to - from + 1 }, (_, i) => ({ x: column - 32, y: 17 - from - i })));
+export const TEAM: readonly (Place & { role: Role })[] = read(FACE);
 
 const byte = (address: Address, i: number) => Number.parseInt(address.slice(i * 2, i * 2 + 2), 16) || 0;
 const word = (address: Address, i: number) => byte(address, i) * 256 + byte(address, i + 1);
