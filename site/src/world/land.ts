@@ -19,7 +19,7 @@ type Gone = { column: number; row: number; from: number; a: number; b: 0 | 1 };
 type Petal = { x: number; y: number; from: number; hold: number; part: number; kept: boolean };
 type Run = { way: readonly Place[]; from: number; pace: number; token: string; to: Address | null; dive: boolean; rise: boolean; told: boolean };
 /** A picture behind the ground: where it lies on the page, and through which cubes of the page it is seen. */
-export type Seen = { image: HTMLImageElement; x: number; y: number; width: number; height: number; cells: ReadonlySet<number> };
+export type Seen = { image: HTMLImageElement; x: number; y: number; width: number; height: number; /** Each of them with the moment from which it is seen there, or no more. */ cells: ReadonlyMap<number, { from: number; on: boolean }> };
 export type Mood = 'calm' | 'sad';
 /**
  * How everybody leaves the ground when something else needs it: into the thing
@@ -113,7 +113,7 @@ export class LandPainter {
     const one: Lit = had ? Object.assign(had, light, { gone: false }) : { ...light, lines_: new Track(0), glow_: new Track(0), gone: false }; if (this.quiet) { one.lines_.set(light.lines); one.glow_.set(light.glow); } else { one.lines_.to(t, long, light.lines, 'o'); one.glow_.to(t, long, light.glow, 'o'); } this.lights.set(name, one); this.again();
   }
   /** A picture that is seen where the cubes are gone, or none. */
-  behind(view: Seen | null, t: number) { if (view) { this.view = view; if (this.quiet || this.seenBy.end !== 1) this.seenBy.set(1); } else if (this.view) { if (this.quiet) this.view = null; else this.seenBy.to(t, 0.34, 0, 'o'); } this.again(); } private readonly seenBy = new Track(0);
+  behind(view: Seen | null, t: number) { if (view) { this.view = view; if (this.quiet) this.seenBy.set(1); else if (this.seenBy.end !== 1) this.seenBy.to(t, 0.34, 1, 'o'); this.viewed = Math.max(...[...view.cells.values()].map((one) => one.from)) + 0.4; } else if (this.view) { if (this.quiet) this.view = null; else this.seenBy.to(t, 0.34, 0, 'o'); } this.again(); } private readonly seenBy = new Track(0); private viewed = 0;
 
   // The ground hears.
   touch(px: number, py: number, t: number) { const { x, y } = this.at(px, py); const key = keyOf(x, y); if (key === this.under) return; this.leave(t); this.under = key; if (!this.taken({ x, y })) this.petals.set(key, { x, y, from: t, hold: Infinity, part: 1, kept: true }); this.again(); }
@@ -142,7 +142,7 @@ export class LandPainter {
     this.lines(brush, 'cell', ox, oy, u); this.shine(brush, t, ox, oy, u); this.opened(brush, t, ox, oy, u); this.holes(brush, t); this.people(brush, t, ox, oy, u); this.money(brush, t, ox, oy, u); this.place(brush, t, ox, oy, u); brush.globalCompositeOperation = 'destination-over'; this.glow(brush, t, ox, oy, u); brush.globalCompositeOperation = 'source-over'; return busy;
   }
   private busy(t: number): boolean {
-    if (this.view && this.seenBy.end === 0 && !this.seenBy.busy(t)) this.view = null; if (this.dim.busy(t) || this.seenBy.busy(t) || this.sad.busy(t) || this.look.busy(t) || this.runs.length || this.petals.size > (this.petals.has(this.under) ? 1 : 0) + (this.stood ? 1 : 0) || t - this.shakes < 0.9 || (t > this.winkAt && t < this.winkAt + 0.3)) { this.tidy(t); return true; }
+    if (this.view && this.seenBy.end === 0 && !this.seenBy.busy(t)) this.view = null; if (this.dim.busy(t) || this.seenBy.busy(t) || (this.view && t < this.viewed) || this.sad.busy(t) || this.look.busy(t) || this.runs.length || this.petals.size > (this.petals.has(this.under) ? 1 : 0) + (this.stood ? 1 : 0) || t - this.shakes < 0.9 || (t > this.winkAt && t < this.winkAt + 0.3)) { this.tidy(t); return true; }
     if (this.away) { if (t - this.away.from < ALL_GONE + 0.1) return true; this.away.before = null; if (!this.away.on) this.away = null; } if (this.lifted && t - this.lifted.from < 0.5) return true; if (this.spot && t - this.spot.from < 0.5) return true; for (const one of this.stands.values()) if (t < one.from + one.long) return true; else if (one.b === 0) this.stands.delete(keyOf(one.cube.x, one.cube.y));
     for (const [key, one] of this.gone) if (t < one.from + COMES) return true; else if (one.b === 0) this.gone.delete(key); for (const one of this.lights.values()) if (one.lines_.busy(t) || one.glow_.busy(t)) return true; for (const from of this.turns.values()) if (t - from < 1.2) return true;
     for (const one of this.petals.values()) if (one.kept && t - one.from < 0.5) return true; if (this.order.length !== this.stands.size) this.sort(); this.turns.clear(); return false;
@@ -182,7 +182,7 @@ export class LandPainter {
     const { frame, view, sprites } = this; if (!frame || !sprites) return; const { ratio } = frame; const c = frame.cell * ratio; const start = [frame.x0 * ratio, frame.y0 * ratio] as const; const clear = this.seenBy.now(t);
     for (const [key, { column, row, ...one }] of this.gone) {
       const part = this.missing({ column, row, ...one }, t); if (part <= 0) continue; const x = Math.round(start[0] + column * c); const y = Math.round(start[1] + row * c); brush.clearRect(x, y, c, c);
-      if (view?.cells.has(key) && clear > 0) { const k = c * (0.2 + 0.8 * part); const a = x + (c - k) / 2; const b = y + (c - k) / 2; const { image } = view; const sx = image.naturalWidth / (view.width * ratio); const sy = image.naturalHeight / (view.height * ratio); brush.globalAlpha = part * clear; brush.drawImage(image, (a - view.x * ratio) * sx, (b - view.y * ratio) * sy, k * sx, k * sy, a, b, k, k); brush.globalAlpha = 1; }
+      const own = view?.cells.get(key); const lit = own ? (own.on ? curve('o', (t - own.from) / GOES) : 1 - curve('o', (t - own.from) / GOES)) * clear : 0; if (view && lit > 0) { const k = c * (0.2 + 0.8 * part); const a = x + (c - k) / 2; const b = y + (c - k) / 2; const { image } = view; const sx = image.naturalWidth / (view.width * ratio); const sy = image.naturalHeight / (view.height * ratio); brush.globalAlpha = part * lit; brush.drawImage(image, (a - view.x * ratio) * sx, (b - view.y * ratio) * sy, k * sx, k * sy, a, b, k, k); brush.globalAlpha = 1; }
       if (part < 1) this.sprite(brush, 'cell', x, y, c, 1 - 0.9 * part, 1 - part);
     }
   }

@@ -122,11 +122,14 @@ body { background: var(--ground); color: var(--ink); font: 400 15px/1.2 'Bricola
 .cost { position: absolute; display: grid; justify-items: center; } .cost-lies { display: flex; align-items: flex-end; gap: calc(var(--u) * 60); transform-origin: 50% 0; transform: rotateX(56deg); } .cost .digits svg { opacity: 0; scale: 1 0; transform-origin: 50% 0; transition: scale .5s var(--out), opacity .2s var(--out); transition-delay: calc(var(--i) * .05s); } .cost .say { opacity: 0; transition: opacity .3s var(--out); line-height: 1; } .room.is-near .cost .digits svg { opacity: 1; scale: 1; } .room.is-near .cost .say { opacity: 1; transition-delay: .3s; }
 
 /* A window. */
-.pane-name { translate: -50% 0; transform-origin: 50% 0; transform: scale(var(--k)); transition: transform .62s cubic-bezier(.5, 0, .1, 1), translate .62s cubic-bezier(.5, 0, .1, 1); } .pane-name.is-out { translate: 0 0; transform: translate(var(--x), var(--y)); } [data-shape='phone'] .pane-name.is-out { translate: -50% 0; } .sheet[data-leaves] .pane-name, .sheet[data-leaves] .pane-sign, .sheet[data-leaves] .swap-token { animation: goes .2s var(--out) both; } .pane-sign { box-shadow: 0 0 calc(var(--u) * 60) var(--halo); }
+.pane-name { transition: translate .62s cubic-bezier(.5, 0, .1, 1); } [data-shape='phone'] .pane-name { translate: -50% 0; } .pane-name.is-out { translate: var(--x) var(--y); } [data-shape='phone'] .pane-name.is-out { translate: -50% var(--y); } .pane-sign::after { content: ''; position: absolute; inset: calc(var(--u) * -300); } [data-shape='phone'] .pane-sign::after { inset: calc(var(--u) * -216); } .pane-sign[aria-expanded='true']::after { content: none; } .sheet[data-leaves] .pane-name, .sheet[data-leaves] .pane-sign, .sheet[data-leaves] .swap-token { animation: goes .2s var(--out) both; } .pane-sign { box-shadow: 0 0 calc(var(--u) * 60) var(--halo); }
 .swap-much.is-centred { transform: translateX(-50%); }
 
 /* On a phone what is found stands where the four words are: they come back when it is gone. */
 .places { transition: opacity .3s var(--out); } .places.is-away { opacity: 0; transition-duration: .16s; }
+
+/* On a phone the ring needs the place of what is open: that steps back until a colour is chosen. */
+[data-shape='phone'] .page:has(.ring) :is(.sheet, .depths) { opacity: .1; pointer-events: none; } .sheet, .depths { transition: opacity .3s var(--out); }
 
 /* What is shown is an example: said on every page, and quietly. */
 .tells { translate: 0 -50%; } .tells.is-right { translate: -100% -50%; }
