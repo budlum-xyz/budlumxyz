@@ -9,7 +9,7 @@ import { readAsked } from '../asked.ts';
 import { chance } from '../chance.ts';
 import { BUD, whole } from '../amounts.ts';
 import { canTake, inside, keyOf, placeFor, TEAM } from '../land.ts';
-import type { Address, App, Block, Box, Claim, Cube, Found, Grade, Holders, Kind, Land, Live, Network, Nft, Page, Site, Source, Status, Step, Taken, Tie, Tile, Token, Transfer, Wallet, Way } from '../types.ts';
+import type { Address, App, Block, Box, Claim, Cube, Found, Grade, Holders, Kind, Land, Live, Nft, Page, Site, Source, Status, Step, Taken, Tie, Tile, Token, Transfer, Wallet, Way } from '../types.ts';
 import { GOODS, NAMES, SITES, TAGS, TITLES } from './words.ts';
 
 const HOUR = 3_600_000; const DAY = 24 * HOUR; const SLOT = 3000; const START = Date.UTC(2026, 8, 1); const PEOPLE = 1360; const PAST = 9200; const PAGE = 30;
@@ -24,10 +24,6 @@ const COINS: readonly Coin[] = [
   { id: 'SOL', name: 'Solana', network: 'solana', consensus: 'poh', decimals: 9, price: 780, week: 0.064, part: 0.93 },
   { id: 'ATOM', name: 'Cosmos', network: 'cosmos', consensus: 'bft', decimals: 6, price: 41, week: -0.008, part: 0.97 },
   { id: 'APT', name: 'Aptos', network: 'aptos', consensus: 'bft', decimals: 8, price: 52, week: 0.017, part: 1 },
-];
-const NETWORKS: readonly Omit<Network, 'height'>[] = [
-  { id: 'budlum', name: 'Budlum', consensus: 'own', own: true }, { id: 'echo-pow', name: 'Echo · PoW', consensus: 'pow', own: true }, { id: 'echo-bft', name: 'Echo · BFT', consensus: 'bft', own: true }, { id: 'echo-poa', name: 'Echo · PoA', consensus: 'poa', own: true },
-  { id: 'bitcoin', name: 'Bitcoin', consensus: 'pow', own: false }, { id: 'ethereum', name: 'Ethereum', consensus: 'pos', own: false }, { id: 'solana', name: 'Solana', consensus: 'poh', own: false }, { id: 'cosmos', name: 'Cosmos', consensus: 'bft', own: false }, { id: 'aptos', name: 'Aptos', consensus: 'bft', own: false },
 ];
 const APPS: readonly Omit<App, 'uses' | 'people' | 'developer'>[] = [
   { id: 'garden', name: 'Garden', category: 'social', url: 'https://budlum.com/garden/', verified: true, attested: true, sign: 'garden' },
@@ -134,7 +130,6 @@ export class Example implements Source {
     const cubes: Cube[] = []; for (const { cube } of this.people) if (inside(cube, box)) cubes.push(cube);
     return { cubes, tiles: TILES.filter(({ x, y }) => x + 1 >= box.left && x <= box.right && y + 1 >= box.low && y <= box.high) };
   }
-  async networks(): Promise<Network[]> { return NETWORKS.map((one, i) => ({ ...one, height: Math.floor((this.now() - Date.UTC(2020, 0, 1)) / [3000, 60_000, 2000, 4000, 600_000, 12_000, 400, 6000, 250][i]) })); }
   async cubes(who: readonly Address[]): Promise<Cube[]> { return who.flatMap((one) => { const had = this.byAddress.get(one); return had ? [had.cube] : []; }); }
   async wallet(who: string): Promise<Wallet | null> {
     const one = this.find(who); if (!one) return null; const worth = (token: string, amount: string) => { const coin = COINS.find(({ id }) => id === token); return coin ? whole(amount, coin.decimals) * (coin.price ?? 0) : 0; };

@@ -103,7 +103,8 @@ class Stage {
   lead(places: readonly Place[] | null, done = 0) { this.painter?.lead(places, done, seconds()); this.go(); }
   cornerOf(place: Place): [number, number] { return this.painter?.cornerOf(place.x, place.y) ?? [0, 0]; }
   /** Everybody steps aside but for these; `null` brings them back. */
-  clear(keep: readonly string[] | null) { this.painter?.clear(keep, seconds()); this.go(); }
+  clear(keep: readonly string[] | null) { const asked = this.wish !== undefined; this.wish = keep; if (!asked) queueMicrotask(() => { const wish = this.wish ?? null; this.wish = undefined; this.painter?.clear(wish, seconds()); this.go(); }); }
+  /** What was said last counts: one place lets go in the same moment in which the next one asks. */ private wish: readonly string[] | null | undefined;
   cubeAt(place: Place) { return this.painter?.cubeAt(place) ?? null; }
   free(place: Place) { return this.painter ? !this.painter.cubeAt(place) && !this.painter.tileAt(place) : true; }
 

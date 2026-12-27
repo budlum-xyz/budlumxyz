@@ -43,7 +43,6 @@ export type Status = {
   block: number; final: number; at: number; /** Milliseconds from block to block. */ slot: number;
   wallets: number; validators: number; transfers: number;
 };
-export type Network = { id: string; name: string; consensus: Consensus; /** Whether it runs under Budlum's own roof. */ own: boolean; height: number | null };
 export type Token = {
   id: string; symbol: string; name: string; network: string; consensus: Consensus; decimals: number;
   supply: string; holders: number;
@@ -95,7 +94,6 @@ export type Source = {
   readonly example: boolean;
   status(): Promise<Status>;
   land(box: Box): Promise<Land>;
-  networks(): Promise<Network[]>;
   wallet(who: string): Promise<Wallet | null>;
   /** Cubes of these addresses, for names beside them. */ cubes(who: readonly Address[]): Promise<Cube[]>;
   transfers(ask: { who?: string; other?: string; token?: string; before?: string }): Promise<Page<Transfer>>;

@@ -5,11 +5,11 @@ import type { Address, Place } from './types.ts';
 export type Asked = { words: string; /** Without what does not matter: small letters, no spaces round it. */ plain: string; address: Address | null; name: string | null; place: Place | null; block: number | null };
 /** Letters of Turkish that a name on the chain cannot have. */
 const PLAIN: Record<string, string> = { ı: 'i', ğ: 'g', ü: 'u', ş: 's', ö: 'o', ç: 'c', â: 'a', î: 'i', û: 'u' };
-export const plainOf = (text: string) => text.trim().toLocaleLowerCase('en').replace(/i̇/g, 'i').replace(/[ığüşöçâîû]/g, (one) => PLAIN[one]);
+export const plainOf = (text: string) => text.trim().toLocaleLowerCase('en').replace(/i̇/g, 'i').replace(/[ığüşöçâîû]/g, (one) => PLAIN[one] ?? one);
 const NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)?\.bud$/;
 const NUMBER = '[-−+]?\\d{1,7}';
 const PLACE = new RegExp(`^(?:x\\s*[:=]?\\s*)?(${NUMBER})\\s*[,;/\\s]\\s*(?:y\\s*[:=]?\\s*)?(${NUMBER})$|^x\\s*[:=]?\\s*(${NUMBER})\\s*y\\s*[:=]?\\s*(${NUMBER})$`, 'i');
-const numberOf = (text: string) => Number(text.replace('−', '-'));
+const numberOf = (text = '') => Number(text.replace('−', '-'));
 
 export function readAsked(text: string): Asked {
   const words = text.trim(); const plain = plainOf(words); const hex = plain.replace(/^0x/, ''); const found = PLACE.exec(plain); const place = found ? { x: numberOf(found[1] ?? found[3]), y: numberOf(found[2] ?? found[4]) } : null;

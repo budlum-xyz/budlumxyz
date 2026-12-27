@@ -1,5 +1,5 @@
 /** Small parts that many places of the page are made of. */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { Component, createRef, useEffect, useLayoutEffect, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import { useSyncExternalStore } from 'react';
 import { GRADES, type App, type Cube, type Grade, type Role, type Token } from '../../../shared/types.ts';
 import { shortOf } from '../../../shared/amounts.ts';
@@ -58,11 +58,21 @@ export function useRows(cell: number): [ref: (node: HTMLElement | null) => void,
   useLayoutEffect(() => { if (!node) return; const read = () => setRows(Math.ceil((node.offsetHeight - 1) / cell)); read(); const seen = new ResizeObserver(read); seen.observe(node); return () => seen.disconnect(); }, [node, cell]);
   return [setNode, rows];
 }
-/** What closed is still seen going for a moment: its cubes come back under it. */
-export function Goes({ of, long = 150, children }: { /** Another word for something else. */ of: string; long?: number; children: ReactNode }) {
-  const [old, setOld] = useState<{ of: string; what: ReactNode } | null>(null); const last = useRef<{ of: string; what: ReactNode }>({ of, what: children });
-  useLayoutEffect(() => { if (last.current.of !== of) { setOld(last.current); const timer = window.setTimeout(() => setOld(null), long); last.current = { of, what: children }; return () => window.clearTimeout(timer); } last.current = { of, what: children }; });
-  return <>{old && old.of !== of && <div key={`old ${old.of}`} className="is-going" inert aria-hidden="true">{old.what}</div>}<div key={of} className="comes">{children}</div></>;
+/**
+ * What closed is still seen going for a moment, while its cubes come back
+ * under it. It is only a picture of it: the thing itself is gone at once, so
+ * that it lets go of the land before the next one takes hold of it.
+ */
+export class Goes extends Component<{ of: string; /** Another word for something else. */ long?: number; children: ReactNode }> {
+  private readonly here = createRef<HTMLDivElement>(); private readonly gone = createRef<HTMLDivElement>(); private timer = 0;
+  override getSnapshotBeforeUpdate(before: Readonly<{ of: string }>): HTMLElement | null {
+    const { current } = this.here; if (!current || before.of === this.props.of || !current.childElementCount) return null; const picture = current.cloneNode(true) as HTMLElement; const [from, to] = [current.querySelectorAll('canvas'), picture.querySelectorAll('canvas')];
+    to.forEach((canvas, i) => { const had = from[i]; canvas.width = had.width; canvas.height = had.height; if (had.width && had.height) canvas.getContext('2d')?.drawImage(had, 0, 0); }); for (const one of picture.querySelectorAll('[id]')) one.removeAttribute('id'); const down = [...current.querySelectorAll('.panel-body, .table-scroll')].map((one) => one.scrollTop); picture.querySelectorAll<HTMLElement>('.panel-body, .table-scroll').forEach((one, i) => { one.dataset.down = String(down[i]); });
+    picture.className = 'is-going'; picture.inert = true; picture.setAttribute('aria-hidden', 'true'); return picture;
+  }
+  override componentDidUpdate(_: unknown, __: unknown, picture: HTMLElement | null) { const { current } = this.gone; if (!picture || !current) return; window.clearTimeout(this.timer); current.replaceChildren(picture); for (const one of picture.querySelectorAll<HTMLElement>('[data-down]')) one.scrollTop = Number(one.dataset.down); this.timer = window.setTimeout(() => current.replaceChildren(), this.props.long ?? 150); }
+  override componentWillUnmount() { window.clearTimeout(this.timer); }
+  override render() { return <><div ref={this.gone} /><div key={this.props.of} ref={this.here} className="comes">{this.props.children}</div></>; }
 }
 /** The colours of the page for whatever is painted by hand. */
 export const paintOf = (...names: string[]) => names.map((name) => colourOf(name));

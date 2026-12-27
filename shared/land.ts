@@ -24,7 +24,7 @@ export const TEAM: readonly (Place & { role: Role })[] = [...read(FACE), ...read
 /** How many of them are the face: they come first. */
 export const FACES = FACE.length;
 /** The middle of each eye is empty: three cubes above each other, in which something looks about. */
-export const EYES: readonly (readonly Place[])[] = [[27, 16, 18], [36, 16, 18]].map(([column, from, to]) => Array.from({ length: to - from + 1 }, (_, i) => ({ x: column - 32, y: 17 - from - i })));
+export const EYES: readonly (readonly Place[])[] = ([[27, 16, 18], [36, 16, 18]] as const).map(([column, from, to]) => Array.from({ length: to - from + 1 }, (_, i) => ({ x: column - 32, y: 17 - from - i })));
 
 const byte = (address: Address, i: number) => Number.parseInt(address.slice(i * 2, i * 2 + 2), 16) || 0;
 const word = (address: Address, i: number) => byte(address, i) * 256 + byte(address, i + 1);

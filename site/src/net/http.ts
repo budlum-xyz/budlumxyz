@@ -1,5 +1,5 @@
 /** The network as the server of budlum.xyz tells it. Its answers have the words of shared/types.ts, so nothing is translated here. */
-import type { Address, App, Block, Box, Claim, Cube, Found, Holders, Land, Live, Network, Nft, Page, Source, Status, Taken, Tie, Token, Transfer, Wallet, Way } from '../../../shared/types.ts';
+import type { Address, App, Block, Box, Claim, Cube, Found, Holders, Land, Live, Nft, Page, Source, Status, Taken, Tie, Token, Transfer, Wallet, Way } from '../../../shared/types.ts';
 
 const LONG = 12_000;
 export class Http implements Source {
@@ -10,7 +10,7 @@ export class Http implements Source {
   }
   /** What is not there is `null`, and nothing went wrong. */
   private async maybe<T>(path: string): Promise<T | null> { try { return await this.ask<T>(path); } catch (error) { if ((error as { status?: number }).status === 404) return null; throw error; } }
-  status = () => this.ask<Status>('status'); networks = () => this.ask<Network[]>('networks'); tokens = () => this.ask<Token[]>('tokens'); apps = () => this.ask<App[]>('apps'); ways = () => this.ask<Way[]>('ways');
+  status = () => this.ask<Status>('status'); tokens = () => this.ask<Token[]>('tokens'); apps = () => this.ask<App[]>('apps'); ways = () => this.ask<Way[]>('ways');
   land = (box: Box) => this.ask<Land>('land', box); cubes = (who: readonly Address[]) => (who.length ? this.ask<Cube[]>('cubes', { who: who.join(',') }) : Promise.resolve([]));
   wallet = (who: string) => this.maybe<Wallet>(`wallets/${encodeURIComponent(who)}`); ties = (who: string) => this.ask<Tie[]>(`wallets/${encodeURIComponent(who)}/ties`); holders = (token: string) => this.maybe<Holders>(`tokens/${encodeURIComponent(token)}/holders`);
   transfers = (ask: { who?: string; other?: string; token?: string; before?: string }) => this.ask<Page<Transfer>>('transfers', ask); nfts = (ask: { owner?: string; words?: string; before?: string }) => this.ask<Page<Nft>>('nfts', ask);
