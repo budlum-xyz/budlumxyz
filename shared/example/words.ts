@@ -1,0 +1,13 @@
+/** Names for a network that does not exist: flowers, stones and what grows between them. No person is meant by any of them. */
+export const NAMES = 'papatya gelincik lavanta sardunya defne sumbul nergis kardelen begonya mimoza zambak menekse karanfil orkide yasemin ihlamur adacayi kekik nane reyhan biberiye civanpercemi yonca sarmasik egrelti yosun cimen feslegen ortanca manolya bazalt kuvars obsidyen granit mermer kehribar oniks akik turkuaz mercan sedef yakut zumrut lapis ametist opal jasper kalsit traverten cakil kum kaya tas kil toprak dag vadi irmak pinar dere kiyi koy ada liman tepe yayla ova bozkir orman koru fidan tohum filiz tomurcuk yaprak dal kok govde polen arpa bugday zeytin incir nar ayva dut cinar mese kayin sedir ardic selvi akasya'.split(' ');
+export const TITLES = ['Papatya, sabah', 'Taşın gölgesi', 'İlk yaprak', 'Çimen üstünde küp', 'Mor saatler', 'Yağmurdan sonra', 'Bir çakıl, iki gölge', 'Gece ızgarası', 'Sessiz çiçek', 'Kıyıda dört yaprak', 'Anahtarın sesi', 'Yosunlu duvar', 'Kuzeyden bir taş', 'Uyuyan tomurcuk', 'Beyaz zemin', 'Dönen halka', 'Tohum defteri', 'Toprak kokusu', 'Küçük arazi', 'İnce sap', 'Rüzgâr çizgisi', 'Kırık obsidyen', 'Uzun yaz', 'Kökler', 'Açık küp', 'Parıltı, sekiz uçlu', 'Bahçe kapısı', 'Yarım ay taşı', 'Sarı nokta', 'Nane ve kuvars'];
+export const TAGS = ['#foto', '#çizim', '#ses', '#bahçe', '#taş', '#gece', '#deneme', '#eskiz'];
+export const SITES: readonly [string, 'site' | 'page'][] = [['Tohum takası defteri', 'site'], ['Taş fotoğrafları', 'page'], ['Balkon bahçesi', 'page'], ['Seramik atölyesi', 'site'], ['Yürüyüş notları', 'page'], ['Çay bahçesi, menü', 'site'], ['Küçük heykeller', 'site'], ['Kuş sesleri', 'page'], ['Zeytinlik günlüğü', 'page'], ['Eski haritalar', 'site'], ['Izgara çizimleri', 'page'], ['Mahalle kütüphanesi', 'site']];
+/** Goods and the hands they go through, from the first to the last. */
+export const GOODS: readonly { title: string; tag: string; hands: readonly string[]; arrived: boolean }[] = [
+  { title: 'Çay, ilk hasat', tag: 'gıda', hands: ['caylik', 'kurutma-evi', 'liman-depo', 'kara-yolu', 'cay-ocagi'], arrived: true },
+  { title: 'Zeytinyağı, 2026', tag: 'gıda', hands: ['zeytinlik', 'tas-degirmen', 'liman-depo', 'ada-bakkal'], arrived: true },
+  { title: 'Seramik kâse', tag: 'el işi', hands: ['kil-evi', 'firin-7', 'kara-yolu', 'tas-raf'], arrived: false },
+  { title: 'Yün kilim', tag: 'dokuma', hands: ['yayla-yun', 'boyahane', 'dokuma-hane', 'liman-depo', 'kara-yolu'], arrived: false },
+  { title: 'Kuvars mercek', tag: 'cam', hands: ['ocak-3', 'mercek-evi', 'liman-depo'], arrived: false },
+];

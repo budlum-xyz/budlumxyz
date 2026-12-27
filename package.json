@@ -1,0 +1,37 @@
+{
+  "name": "budlum.xyz",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The land of Budlum: every cube is a wallet, and everything on the network can be found.",
+  "homepage": "https://budlum.xyz",
+  "repository": { "type": "git", "url": "https://github.com/budlum-xyz/budlumxyz.git" },
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "dev": "vite site",
+    "check": "tsc -p site && tsc -p server",
+    "build": "npm run check && vite build site && node scripts/publish.ts",
+    "preview": "node scripts/preview.ts",
+    "server": "node server/src/main.ts",
+    "test": "node --test \"tests/unit/*.test.ts\" \"tests/server/*.test.ts\"",
+    "test:built": "node --test \"tests/built/*.test.ts\"",
+    "test:e2e": "playwright test",
+    "test:all": "npm test && npm run build && npm run test:built && npm run test:e2e",
+    "wallet": "sh wallet/build.sh"
+  },
+  "dependencies": {
+    "@fontsource/bricolage-grotesque": "^5.3.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.2"
+  }
+}

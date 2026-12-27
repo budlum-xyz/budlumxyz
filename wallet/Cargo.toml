@@ -1,0 +1,33 @@
+[package]
+name = "budlum-xyz-wallet"
+version = "0.1.0"
+edition = "2021"
+description = "Opens a Budlum wallet in the browser and signs the place it takes on budlum.xyz"
+license = "LicenseRef-PolyForm-Shield-1.0.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The protocol's own wallet core. `npm run wallet` puts the protocol, at the
+# commit named in wallet/PROTOCOL, beside this file as `.protocol`.
+budlum-wallet-core = { path = ".protocol/crates/wallet-core" }
+ed25519-dalek = "=3.0.0"
+ml-dsa = { version = "=0.1.2", features = ["alloc", "zeroize"] }
+sha3 = "0.12"
+hex = "0.4"
+zeroize = "=1.9.1"
+wasm-bindgen = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+overflow-checks = true
+
+[workspace]
+# What lies in .protocol is the protocol's and keeps its own workspaces.
+exclude = [".protocol"]
