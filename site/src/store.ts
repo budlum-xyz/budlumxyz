@@ -56,3 +56,8 @@ export const dropWallet = (address: string) => write({ ...keeps, wallets: keeps.
 export const toggleApp = (id: string) => write({ ...keeps, apps: keeps.apps.includes(id) ? keeps.apps.filter((one) => one !== id) : [...keeps.apps, id] });
 /** Somewhere not far from the first screen to begin looking for a cube. */
 export function nextFree() { const turn = Math.random() * Math.PI * 2; const far = 44 + Math.random() * 60; return { x: Math.round(Math.cos(turn) * far * 1.2), y: Math.round(Math.sin(turn) * far * 0.8) }; }
+
+/** Whether somebody is here for the first time and has not done anything yet. */
+const FRESH = 'budlum.known'; let fresh = (() => { try { return typeof window !== 'undefined' && !window.localStorage.getItem(FRESH); } catch { return false; } })(); const fresher = new Set<() => void>();
+export const useFresh = () => useSyncExternalStore((one) => { fresher.add(one); return () => { fresher.delete(one); }; }, () => fresh, () => fresh);
+export function begun() { if (!fresh) return; fresh = false; try { window.localStorage.setItem(FRESH, '1'); } catch { /* It is said once more next time. */ } fresher.forEach((one) => one()); }

@@ -8,7 +8,6 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { shortOf } from '../../../shared/amounts.ts';
 import { useAsk, usePages } from '../net/network.ts';
 import { learn } from '../net/known.ts';
-import { Sign } from '../own/Sign.tsx';
 import { go } from '../store.ts';
 import { ago, exactly, useWords } from '../words.ts';
 import { stage } from '../world/stage.ts';
@@ -16,7 +15,7 @@ import { Copy, Cut, Failed, Goes, useClear, useFrame, Waits } from './bits.tsx';
 import { Panel } from './Panel.tsx';
 import { planOf } from './plan.ts';
 import { Thing } from './Thing.tsx';
-import { Title } from './Title.tsx';
+import { Title, Turns } from './Title.tsx';
 import { Fact, Who } from './Transfers.tsx';
 
 export function Nfts({ words }: { words: string }) {
@@ -27,12 +26,12 @@ export function Nfts({ words }: { words: string }) {
   if (!frame || !plan) return null; const left = Math.round((frame.columns - (across * (side + 1) - 1)) / 2);
   return <><Title word={words ? `NFT · ${words}` : 'NFT'} onClose={() => go({ at: 'land' })} />{page.failed ? <Cut at={[plan.mid - 6, 10, 12, 5]}><Failed again={page.again} /></Cut> : !page.value ? <Cut at={[plan.mid - 3, 10, 6, 2]}><Waits /></Cut> : !list.length ? <Cut at={[plan.mid - 6, 10, 12, 2]}><p className="note">{t('noNfts')}</p></Cut>
     : <Goes of={`${words} ${at}`} long={420}><ul className="falls">{shown.map((nft, i) => { const [column, row] = [i % across, Math.floor(i / across)]; const hole = [left + column * (side + 1), top + row * (side + cap + 1), side, side + cap] as const; return <li key={nft.id}><Cut at={hole} className="fallen" style={{ '--i': (down - 1 - row) * 3 + ((column * 7) % across) * 0.8 } as CSSProperties}><button type="button" onClick={() => go({ at: 'nft', id: nft.id })}><Thing nft={nft} /><span>{nft.title}</span></button></Cut></li>; })}</ul></Goes>}
-    {(at > 0 || further) && <div className="turns">{at > 0 && <Cut at={[plan.mid - (frame.phone ? 7 : 9), frame.rows - 3, 2, 2]}><button type="button" className="turn is-up" aria-label={t('back')} title={t('back')} onClick={() => setAt(at - 1)}><Sign name="tip" size={24} /></button></Cut>}{further && <Cut at={[plan.mid + (frame.phone ? 5 : 7), frame.rows - 3, 2, 2]}><button type="button" className="turn" aria-label={t('nftDown')} title={t('nftDown')} onClick={() => setAt(at + 1)}><Sign name="tip" size={24} /></button></Cut>}</div>}</>;
+    <Turns at={at} further={further} label={t('nftDown')} onTurn={setAt} /></>;
 }
 export function NftPanel({ id }: { id: string }) {
   const { t, language } = useWords(); const { value: way, failed, again } = useAsk(`way ${id}`, (source) => source.way(id)); const owner = useMemo(() => way?.who.find((one) => one.address === way.nft.owner), [way]); const frame = useFrame();
   useEffect(() => { if (!way) return; learn(way.who); if (owner && frame) { stage.choose(owner); stage.fly(owner, { side: frame.phone ? 0 : planOf(frame).side }); return () => stage.choose(null); } }, [way, owner, frame]);
   return <Panel title={way?.nft.title ?? 'NFT'} label="NFT" onClose={() => go({ at: 'land' })}>{failed ? <Failed again={again} /> : way === undefined ? <Waits /> : way === null ? <p className="note">{t('nothing')}</p> : <>
-    <div className="thing-large"><Thing nft={way.nft} /></div><dl><Fact name={t('nftOwner')}><Who address={way.nft.owner} /></Fact><Fact name={t('nftAuthor')}><Who address={way.nft.author} /></Fact><Fact name={t('what')}>{t(`thing.${way.nft.kind}`)}{way.nft.tags.length > 0 && <span className="is-soft"> {way.nft.tags.join(' ')}</span>}{!way.nft.open && <span className="is-soft"> · {t('nftSealed')}</span>}</Fact><Fact name={t('when')}><span title={exactly(way.nft.at, language)}>{ago(way.nft.at, language)}</span></Fact><Fact name={t('sign')}><span className="mono">{shortOf(way.nft.object, 7)}</span><Copy text={way.nft.object} label={t('copy')} /></Fact></dl>
+    <div className="thing-large"><Thing nft={way.nft} /></div>{way.nft.title.length > 28 && <p className="thing-title">{way.nft.title}</p>}<dl><Fact name={t('nftOwner')}><Who address={way.nft.owner} /></Fact><Fact name={t('nftAuthor')}><Who address={way.nft.author} /></Fact><Fact name={t('what')}>{t(`thing.${way.nft.kind}`)}{way.nft.tags.length > 0 && <span className="is-soft"> {way.nft.tags.join(' ')}</span>}{!way.nft.open && <span className="is-soft"> · {t('nftSealed')}</span>}</Fact><Fact name={t('when')}><span title={exactly(way.nft.at, language)}>{ago(way.nft.at, language)}</span></Fact><Fact name={t('sign')}><span className="mono">{shortOf(way.nft.object, 7)}</span><Copy text={way.nft.object} label={t('copy')} /></Fact></dl>
     {way.steps.length > 1 && <><h3 className="part-head">{t('steps')}</h3><ol className="steps">{way.steps.map((step) => <li key={step.hash}><Who address={step.to} /><button type="button" className="is-link step-when" title={exactly(step.at, language)} onClick={() => go({ at: 'block', block: step.block })}>{ago(step.at, language)}</button></li>)}</ol><button type="button" className="button is-line" onClick={() => go({ at: 'go', way: way.nft.id })}>go</button></>}{way.nft.url && <a className="button" href={way.nft.url} target="_blank" rel="noopener noreferrer">{t('open')}</a>}</>}</Panel>;
 }

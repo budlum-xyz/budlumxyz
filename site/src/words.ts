@@ -5,7 +5,7 @@ export const LANGUAGES = ['tr', 'en'] as const; export type Language = (typeof L
 const WORDS = {
   title: ['Budlum · Konsensüslerin konsensüsü', 'Budlum · Consensus of consensuses'],
   land: ['Arazi. Oklarla gez, artı ve eksiyle yakınlaş, Enter ile ortadaki küpü aç.', 'The land. Move with the arrows, come closer with plus and minus, open the cube in the middle with Enter.'],
-  home: ['Başlangıca dön', 'Back to the beginning'], close: ['Kapat', 'Close'], back: ['Geri', 'Back'], more: ['Devamı', 'More'], copy: ['Kopyala', 'Copy'], copied: ['Kopyalandı', 'Copied'], open: ['Aç', 'Open'], again: ['Yeniden dene', 'Try again'], loading: ['Aranıyor', 'Looking'],
+  hint: ['Her küp bir cüzdan. Boş bir küp seç, yerini aç.', 'Every cube is a wallet. Choose a free one and open yours.'], home: ['Başlangıca dön', 'Back to the beginning'], close: ['Kapat', 'Close'], back: ['Geri', 'Back'], more: ['Devamı', 'More'], copy: ['Kopyala', 'Copy'], copied: ['Kopyalandı', 'Copied'], open: ['Aç', 'Open'], again: ['Yeniden dene', 'Try again'], loading: ['Aranıyor', 'Looking'],
   failed: ['Ağ yanıt vermedi.', 'The network did not answer.'], menu: ['Renkler ve dil', 'Colours and language'], ground: ['Zemini değiştir', 'Change the ground'], ink: ['Yazıyı değiştir', 'Change the writing'], ring: ['Renk çemberi', 'Colour ring'], hue: ['Renk', 'Colour'], language: ['English', 'Türkçe'],
   example: ['örnek ağ', 'example network'], exampleSays: ['Herkese açık Budlum düğümü henüz yok. Buradaki cüzdanların, adların, tutarların ve fiyatların hepsi örnektir.', 'There is no public Budlum node yet. Every wallet, name, amount and price here is an example.'], block: ['blok', 'block'],
   // Search

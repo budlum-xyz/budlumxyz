@@ -11,12 +11,13 @@ import { putOn, useLook } from '../look/look.ts';
 import { KEY } from '../own/key.ts';
 import { SIGNS } from '../own/signs.ts';
 import { useGoing } from '../own/going.ts';
-import { go, useView, type View } from '../store.ts';
+import { go, nextFree, useFresh, useKept, useView, type View } from '../store.ts';
 import { useNetwork } from '../net/network.ts';
 import { speak, useWords } from '../words.ts';
 import { stage } from '../world/stage.ts';
 import { Cut, on, useFrame, useStage } from './bits.tsx';
 import { showMenu, useMenu } from './menu.ts';
+import { wideOf } from './Names.tsx';
 import { planOf } from './plan.ts';
 
 export function Name() {
@@ -59,10 +60,16 @@ export function KeyDrawing() {
   return <svg viewBox="0 0 400 192" aria-hidden="true"><defs><linearGradient id="key-light" x1="0" y1="0.42" x2="1" y2="0.58"><stop offset="0" className="key-1" /><stop offset="0.24" className="key-2" /><stop offset="0.49" className="key-3" /><stop offset="0.77" className="key-2" /><stop offset="1" className="key-1" /></linearGradient></defs><path className="key-body" d={KEY} /><path d={KEY} fill="url(#key-light)" /></svg>;
 }
 
-/** Where one is, and which block the network has made last. */
+/** For whoever is here for the first time: what this is, and where to begin. It is gone as soon as somebody does anything here. */
+export function Hint() {
+  const frame = useFrame(); const view = useView(); const which = useStage((shown) => shown.which); const { t } = useWords(); const fresh = useFresh(); const { wallets } = useKept(); if (!frame || !fresh || wallets.length || view.at !== 'land' || which !== 'land') return null; const { mid, hint: [, row, most, high] } = planOf(frame); const parts = t('hint').split(/(?<=\.) /); const face = '400 14.5px "Bricolage Grotesque", sans-serif'; const wide = Math.min(most, 2 * Math.ceil(((high > 1 ? Math.max(...parts.map((one) => wideOf(one, face))) : wideOf(t('hint'), face)) + 34) / frame.cell / 2));
+  return <Cut at={[mid - wide / 2, row, wide, high]} className="hint comes"><button type="button" onClick={() => go({ at: 'place', ...nextFree() })}>{parts.map((one, i) => <span key={one}>{i ? ` ${one}` : one}</span>)}</button></Cut>;
+}
+
+/** Where one is, or where the pointer is, and which block the network has made last. */
 export function Foot() {
-  const frame = useFrame(); const at = useStage((shown) => shown.at); const which = useStage((shown) => shown.which); const { status } = useNetwork(); const { t, language } = useWords(); if (!frame) return null; const { foot: [c, r] } = planOf(frame); const right: CSSProperties = frame.phone ? { ...on([c, r, 16, 1]) } : { position: 'absolute', right: `calc(100vw - var(--x0) - var(--c) * ${c})`, top: `calc(var(--y0) + var(--c) * ${r})`, height: 'var(--c)' };
+  const frame = useFrame(); const at = useStage((shown) => shown.at); const point = useStage((shown) => shown.point); const which = useStage((shown) => shown.which); const { status } = useNetwork(); const { t, language } = useWords(); if (!frame) return null; const { foot: [c, r] } = planOf(frame); const right: CSSProperties = frame.phone ? { ...on([c, r, 16, 1]) } : { position: 'absolute', right: `calc(100vw - var(--x0) - var(--c) * ${c})`, top: `calc(var(--y0) + var(--c) * ${r})`, height: 'var(--c)' };
   const own = frame.phone ? '' : undefined; return <div className="foot" style={right} data-hole={frame.phone ? undefined : ''}>
-    {which === 'land' && <button type="button" className="foot-at" data-hole={own} title={t('home')} onClick={() => { go({ at: 'land' }); stage.home(); }}><span className="hush">{t('place')}</span><i>x</i>{at.x}<i>y</i>{at.y}</button>}
+    {which === 'land' && <button type="button" className="foot-at" data-at={`${at.x} ${at.y}`} data-hole={own} title={t('home')} onClick={() => { go({ at: 'land' }); stage.home(); }}><span className="hush">{t('place')}</span><i>x</i>{(point ?? at).x}<i>y</i>{(point ?? at).y}</button>}
     {status && <button type="button" className="foot-block" data-hole={own} onClick={() => go({ at: 'transfers', who: null })}>{t('block')} <b>{count(status.block, language)}</b></button>}{status?.example && <span className="foot-example" data-hole={own} title={t('exampleSays')} tabIndex={0} role="note" aria-label={`${t('example')}. ${t('exampleSays')}`}>{t('example')}</span>}</div>;
 }
