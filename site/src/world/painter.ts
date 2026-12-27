@@ -24,6 +24,8 @@ type Skin = Record<(typeof NAMES)[number], string>;
 export type Tone = 'full' | 'empty' | 'chosen';
 type Put = { cube: Cube; born: number; gone: number; /** Out of the way for a while: since when, or back again. */ away: boolean; since: number };
 type Lit = { from: number; hold: number; to: number; part: number; kept: boolean; strong: boolean };
+/** Who has the wider flower. */
+const WIDE: Record<Role, number> = { person: 0, validator: 1, developer: 2 }; /** How long a cube takes to become another one. */ const TURN = 0.72;
 /** Room round a drawing for petals that reach over the edge of their cube, in cubes. */
 const ROOM = 0.24;
 const leaves = typeof Path2D === 'undefined' ? null : new Path2D(PETALS);
@@ -32,11 +34,11 @@ const wait = (x: number, wide: number, high: number, down: number) => (high <= 2
 function noise(x: number, y: number): number { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
 /** One cube of the brand page, its corner at 0, 0 and `size` points wide. */
-export function drawCube(pen: CanvasRenderingContext2D, size: number, tone: Tone, role: Role, skin: Pick<Skin, 'cube' | 'cube-line' | 'cube-flower' | 'none' | 'none-line' | 'pick' | 'pick-line' | 'pick-leaf'>, turn = 0) {
+export function drawCube(pen: CanvasRenderingContext2D, size: number, tone: Tone, role: Role, skin: Pick<Skin, 'cube' | 'cube-line' | 'cube-flower' | 'none' | 'none-line' | 'pick' | 'pick-line' | 'pick-leaf'>, turn = 0, /** How far its flower is open: at 0 all its petals lie on the first four. */ open = 1) {
   if (!leaves) return; const fine = Math.max(4, CUBE / size); const [body, line, flower, leaf] = tone === 'chosen' ? [skin.pick, skin['pick-line'], skin['pick-line'], skin['pick-leaf']] : tone === 'empty' ? [skin.none, skin['none-line'], skin['none-line'], skin.none] : [skin.cube, skin['cube-line'], skin['cube-flower'], skin.cube];
   pen.save(); pen.scale(size / CUBE, size / CUBE); pen.fillStyle = body; pen.fillRect(0, 0, CUBE, CUBE); pen.strokeStyle = line; pen.lineWidth = fine; pen.strokeRect(fine / 2, fine / 2, CUBE - fine, CUBE - fine);
   const figure = (degrees: number, edge: string | null) => { pen.save(); pen.translate(CUBE / 2, CUBE / 2); pen.rotate((degrees * Math.PI) / 180); pen.translate(-CUBE / 2, -CUBE / 2); pen.fillStyle = leaf; pen.fill(leaves); if (edge) { pen.clip(leaves); pen.strokeStyle = edge; pen.lineWidth = fine * 2; pen.stroke(leaves); } pen.restore(); };
-  if (role === 'person') figure(0, tone === 'chosen' ? null : line); else if (role === 'validator') { figure(0, flower); figure(45 + turn, flower); } else for (const degrees of [-22, 22, 0, 45]) figure(degrees + (degrees === 45 ? turn : 0), flower);
+  if (role === 'person') figure(0, tone === 'chosen' ? null : line); else if (role === 'validator') { figure(0, flower); figure(45 * open + turn, flower); } else for (const degrees of [-22, 22, 0, 45]) figure(degrees * open + (degrees === 45 ? turn : 0), flower);
   pen.restore();
 }
 /** What an application's tile shows: its own picture, or the letters of its name as long as there is none. */
@@ -45,7 +47,7 @@ export type Mark = HTMLImageElement | string;
 export class Painter {
   readonly camera = new Camera(); frame: Frame | null = null; private skin: Skin | null = null; private readonly base: CanvasRenderingContext2D; private readonly over: CanvasRenderingContext2D;
   private puts = new Map<number, Put>(); private going: Put[] = []; private tiles: Tile[] = []; private tilesBorn = 0; private marks: Record<string, Mark> = {}; /** By address, for what happens to somebody. */ private readonly where = new Map<Address, number>();
-  private holes: readonly Hole[] = []; private covered = new Map<number, true>(); private readonly gone = new Map<number, number>(); private readonly back = new Map<number, number>(); private busyTo = 0; private readonly lit = new Map<number, Lit>(); private readonly spins = new Map<number, number>(); private under = -1; private overWas = false;
+  private holes: readonly Hole[] = []; private covered = new Map<number, true>(); private readonly gone = new Map<number, number>(); private readonly back = new Map<number, number>(); private busyTo = 0; private readonly lit = new Map<number, Lit>(); private readonly spins = new Map<number, number>(); /** Cubes that were something else a moment ago. */ private readonly turns = new Map<number, { from: number; empty: boolean; role: Role }>(); private under = -1; private overWas = false;
   private chosen: number | null = null; private readonly sprites = new Map<string, HTMLCanvasElement>(); private spriteSize = 0; private dirty = true; private readonly eyes: { cells: readonly Place[]; at: number; since: number }[] = []; private blink = 0; /** Whether nothing may move. */ quiet = false;
 
   private readonly low: HTMLCanvasElement; private readonly high: HTMLCanvasElement;
@@ -54,7 +56,7 @@ export class Painter {
   size(frame: Frame) {
     const had = this.frame; this.frame = frame; this.camera.half = frame.half; for (const canvas of [this.low, this.high]) { canvas.width = Math.round(frame.width * frame.ratio); canvas.height = Math.round(frame.height * frame.ratio); }
     if (!had || had.half !== frame.half) { const { x, v, z } = this.camera.end; const [a, b] = this.camera.rest(x, v + (had ? 0 : frame.half)); this.camera.set(a, b, z); }
-    this.gone.clear(); this.back.clear(); this.covered.clear(); this.dirty = true;
+    this.gone.clear(); this.back.clear(); this.covered.clear(); this.turns.clear(); this.dirty = true;
   }
   /** The colours are read again when the ground, the writing or the ring has turned. */
   dress(place: Element) { this.skin = Object.fromEntries(NAMES.map((name) => [name, colourOf(name, place)])) as Skin; this.sprites.clear(); this.dirty = true; }
@@ -83,8 +85,10 @@ export class Painter {
   /** These wallets are there now. New ones come up one after another, from `from` on, and those that are gone go. */
   put(cubes: readonly Cube[], tiles: readonly Tile[], t: number, { all = false, from }: { /** Nobody else is there any more. */ all?: boolean; from?: Place } = {}) {
     const next = new Set<number>(); const late = (x: number, y: number) => (this.quiet ? 0 : from ? Math.min(1.1, Math.hypot(x - from.x, y - from.y) * 0.016) : noise(x, y) * 0.35);
-    for (const cube of cubes) {
-      const key = keyOf(cube.x, cube.y); next.add(key); const had = this.puts.get(key); const was = cube.address ? this.where.get(cube.address) : undefined; if (was !== undefined && was !== key) { const old = this.puts.get(was); if (old && old.cube.address === cube.address) { this.puts.delete(was); this.going.push({ ...old, gone: t }); } }
+    for (const one of cubes) {
+      // A copy: whoever gave it may go on changing theirs, and what changed is to be seen.
+      const cube = { ...one }; const key = keyOf(cube.x, cube.y); next.add(key); const had = this.puts.get(key); const was = cube.address ? this.where.get(cube.address) : undefined; if (was !== undefined && was !== key) { const old = this.puts.get(was); if (old && old.cube.address === cube.address) { this.puts.delete(was); this.going.push({ ...old, gone: t }); } }
+      if (had && !this.quiet && t - had.born > 0.7 && had.cube.address === cube.address && (had.cube.empty !== cube.empty || had.cube.role !== cube.role)) this.turns.set(key, { from: t, empty: had.cube.empty, role: had.cube.role });
       if (cube.address) this.where.set(cube.address, key); this.puts.set(key, { cube, born: had ? had.born : this.quiet ? -9 : t + late(cube.x, cube.y), gone: Infinity, away: had ? had.away : this.clears !== null && !this.clears.has(cube.address), since: had ? had.since : -9 });
     }
     if (all) for (const [key, one] of this.puts) if (!next.has(key)) { this.puts.delete(key); if (this.where.get(one.cube.address) === key) this.where.delete(one.cube.address); if (!this.quiet) this.going.push({ ...one, gone: t + late(one.cube.x, one.cube.y) }); }
@@ -113,7 +117,7 @@ export class Painter {
   /** It was moved by hand: the places of the page are over other cubes now. */
   moved(t: number) { this.cover(t, false); this.dirty = true; }
   /** The land is elsewhere now, by whole cubes, and nobody should see it: whoever is still on the way out goes on where they were. */
-  shift(dx: number, dv: number) { this.going = this.going.map((one) => ({ ...one, cube: { ...one.cube, x: one.cube.x + dx, y: one.cube.y - dv } })); const moved = <T>(all: Map<number, T>) => { const had = [...all]; all.clear(); for (const [key, value] of had) { const { x, y } = placeOf(key); all.set(keyOf(x + dx, y - dv), value); } }; moved(this.gone); moved(this.back); moved(this.covered); moved(this.lit); this.under = -1; }
+  shift(dx: number, dv: number) { this.going = this.going.map((one) => ({ ...one, cube: { ...one.cube, x: one.cube.x + dx, y: one.cube.y - dv } })); const moved = <T>(all: Map<number, T>) => { const had = [...all]; all.clear(); for (const [key, value] of had) { const { x, y } = placeOf(key); all.set(keyOf(x + dx, y - dv), value); } }; moved(this.gone); moved(this.back); moved(this.covered); moved(this.turns); moved(this.lit); this.under = -1; }
   /** Whether a cube of the ground is there right now. */
   private there(key: number, t: number) { const gone = this.gone.get(key); if (gone !== undefined) return t < gone; const back = this.back.get(key); return back === undefined || t >= back; }
 
@@ -201,7 +205,7 @@ export class Painter {
     for (const [key, put] of this.puts) show(put, key, false); if (this.going.length) { this.going = this.going.filter((put) => t < put.gone + 0.3); for (const put of this.going) show(put, -1, true); }
     const rank = (one: Shown) => (one.key === this.chosen ? 3 : one.put.cube.role === 'person' ? 0 : 1); shown.sort((a, b) => rank(a) - rank(b)); const shade = this.shadeOf(size);
     for (const { a, b, k, alpha } of shown) { base.globalAlpha = alpha; const [w, m] = [(u + 2 * far) * k, u / 2]; base.drawImage(shade, a + m - w / 2, b + m - w / 2, w, w); }
-    for (const { put: { cube }, a, b, k, alpha, key } of shown) { base.globalAlpha = alpha; const body = this.bodyOf(key === this.chosen ? 'chosen' : cube.empty ? 'empty' : 'full', cube.role, size); const whole = (body.width / size) * u; if (k === 1 && Math.abs(u - size) < 0.001) { const pad = Math.ceil(size * ROOM); base.drawImage(body, Math.round(a) - pad, Math.round(b) - pad); } else base.drawImage(body, a + u / 2 - (whole * k) / 2, b + u / 2 - (whole * k) / 2, whole * k, whole * k); }
+    for (const { put: { cube }, a, b, k, alpha, key } of shown) { base.globalAlpha = alpha; const was = this.turns.get(key); const body = this.bodyOf(key === this.chosen ? 'chosen' : cube.empty || was?.empty ? 'empty' : 'full', was && WIDE[was.role] < WIDE[cube.role] ? was.role : cube.role, size); const whole = (body.width / size) * u; if (k === 1 && Math.abs(u - size) < 0.001) { const pad = Math.ceil(size * ROOM); base.drawImage(body, Math.round(a) - pad, Math.round(b) - pad); } else base.drawImage(body, a + u / 2 - (whole * k) / 2, b + u / 2 - (whole * k) / 2, whole * k, whole * k); }
     base.globalAlpha = 1; for (const tile of this.tiles) this.paintTile(tile, t, ox, oy, u);
   }
   /** An application: two cubes wide, two high, with its mark. */
@@ -218,6 +222,12 @@ export class Painter {
     for (const [key, from] of this.spins) {
       const w = (t - from) / 0.9; if (w >= 1) { this.spins.delete(key); continue; } more = true; const put = this.puts.get(key); if (!put || put.away || w < 0 || !this.there(key, t)) continue; const [a, b] = at(put.cube.x, put.cube.y); if (outside(a, b)) continue; this.overWas = true;
       over.save(); over.translate(a, b); drawCube(over, u, key === this.chosen ? 'chosen' : put.cube.empty ? 'empty' : 'full', put.cube.role, skin, 90 * curve('b', w)); over.restore();
+    }
+    // It fills from its middle, or runs empty; and its petals open into the flower, or close.
+    for (const [key, was] of this.turns) {
+      const w = clamp((t - was.from) / TURN); const put = this.puts.get(key); more = true; if (w >= 1 || !put) { this.turns.delete(key); this.dirty = true; } if (!put || put.away || !this.there(key, t)) continue; const { cube } = put; const [a, b] = at(cube.x, cube.y); if (outside(a, b)) continue; this.overWas = true;
+      const [fills, drains] = [was.empty && !cube.empty, !was.empty && cube.empty]; const wider = WIDE[cube.role] - WIDE[was.role]; const k = fills ? 0.16 + 0.84 * curve('b', w) : drains ? 1 - 0.84 * curve('i', w) : 1;
+      over.save(); over.globalAlpha = fills ? Math.min(1, w * 6) : drains ? 1 - curve('i', w) : 1; over.translate(a + u / 2, b + u / 2); over.scale(k, k); over.translate(-u / 2, -u / 2); drawCube(over, u, key === this.chosen ? 'chosen' : drains || !cube.empty ? 'full' : 'empty', wider < 0 ? was.role : cube.role, skin, 0, wider > 0 ? curve('b', w) : wider < 0 ? 1 - curve('i', w) : 1); over.restore();
     }
     for (const [key, lit] of this.lit) {
       if (t > lit.to) { this.lit.delete(key); continue; } more ||= !lit.kept || t < lit.from + 0.6; if (t < lit.from) continue; const { x, y } = placeOf(key); const [a, b] = at(x, y); if (outside(a, b) || !this.there(key, t)) continue; const light = this.light(lit, t); if (!light) continue; const put = this.cubeAt({ x, y }); if (!put && this.tileAt({ x, y })) continue;

@@ -37,7 +37,7 @@ All of it is JSON, in the words of `shared/types.ts`, and may be read from any p
 | `GET /v1/nfts?owner&words&before`, `/{id}/way` | NFTs, and every hand one went through |
 | `GET /v1/apps`, `/v1/ways`, `/v1/search?words` | Applications, goods on their way, and everything at once |
 | `POST /v1/places` | Somebody takes a cube |
-| `GET /v1/live` | Server-sent events: `block`, each time one is made |
+| `GET /v1/live` | Server-sent events: `block`, each time one is made, with its transfers and whose cube got a flower or lost it (`turned`) |
 | `GET /health` | 200 while the node answers |
 
 ## Places
