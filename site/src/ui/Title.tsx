@@ -10,6 +10,6 @@ export function Title({ word, onClose }: { word: string; onClose: () => void }) 
 }
 /** Page after page of a full place: his tips on both sides of the key, up to the ones before and down to the next. */
 export function Turns({ at, further, label, onTurn }: { at: number; /** There are more. */ further: boolean; label: string; onTurn: (at: number) => void }) {
-  const frame = useFrame(); const { t } = useWords(); if (!frame) return null; const { mid, key: [, row] } = planOf(frame); const top = frame.low ? row - 1 : row;
+  const frame = useFrame(); const { t } = useWords(); if (!frame) return null; const { mid, key: [, row] } = planOf(frame); const top = frame.low || (!frame.phone && frame.columns < 44) ? row - 1 : row;
   return <>{at > 0 && <Cut at={[mid - (frame.phone ? 7 : 9), top, 2, 2]}><button type="button" className="turn is-up" aria-label={t('back')} title={t('back')} onClick={() => onTurn(at - 1)}><Sign name="tip" size={24} /></button></Cut>}{further && <Cut at={[mid + (frame.phone ? 5 : 7), top, 2, 2]}><button type="button" className="turn" aria-label={label} title={label} onClick={() => onTurn(at + 1)}><Sign name="tip" size={24} /></button></Cut>}</>;
 }

@@ -1,5 +1,5 @@
 /** Small parts that many places of the page are made of. */
-import { Component, createRef, useEffect, useLayoutEffect, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { Component, createRef, useEffect, useLayoutEffect, useState, type ComponentProps, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import { useSyncExternalStore } from 'react';
 import { GRADES, type App, type Cube, type Grade, type Role, type Token } from '../../../shared/types.ts';
 import { shortOf } from '../../../shared/amounts.ts';
@@ -22,7 +22,7 @@ export const lineOf = (frame: Frame) => (frame.cell >= 26 ? 1 : 2);
 /** On the cubes of the page: the first column and row, how many of each. */
 export const on = ([c, r, w, h]: Hole): CSSProperties => ({ position: 'absolute', left: `calc(var(--x0) + var(--c) * ${c})`, top: `calc(var(--y0) + var(--c) * ${r})`, width: `calc(var(--c) * ${w})`, height: `calc(var(--c) * ${h})` });
 /** A place cut out of the ground: the cubes under it are taken away, and nothing is laid there instead. */
-export function Cut({ at, open = true, style, children, ...rest }: { at: Hole; /** Whether its cubes are gone. */ open?: boolean } & HTMLAttributes<HTMLDivElement>) { return <div {...rest} style={{ ...on(at), ...style }} data-hole={open ? at.join(' ') : undefined}>{children}</div>; }
+export function Cut({ at, open = true, style, children, ...rest }: { at: Hole; /** Whether its cubes are gone. */ open?: boolean } & ComponentProps<'div'>) { return <div {...rest} style={{ ...on(at), ...style }} data-hole={open ? at.join(' ') : undefined}>{children}</div>; }
 
 /** A cube of the brand page in the text: the plain one, the flower, the wide flower. */
 export function CubeSign({ role = 'person', empty = false, size, picked = false }: { role?: Role; empty?: boolean; size?: number | string; picked?: boolean }) {
@@ -57,6 +57,12 @@ export function useRows(cell: number): [ref: (node: HTMLElement | null) => void,
   const [rows, setRows] = useState(0); const [node, setNode] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => { if (!node) return; const read = () => setRows(Math.ceil((node.offsetHeight - 1) / cell)); read(); const seen = new ResizeObserver(read); seen.observe(node); return () => seen.disconnect(); }, [node, cell]);
   return [setNode, rows];
+}
+/** For what scrolls: where it goes on above or below, its edge is soft there. */
+export function useSoft(): (node: HTMLElement | null) => void {
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  useEffect(() => { if (!node) return; const read = () => { node.classList.toggle('goes-up', node.scrollTop > 1); node.classList.toggle('goes-on', node.scrollTop + node.clientHeight < node.scrollHeight - 2); }; read(); node.addEventListener('scroll', read, { passive: true }); const seen = new ResizeObserver(read); seen.observe(node); for (const one of node.children) seen.observe(one); return () => { node.removeEventListener('scroll', read); seen.disconnect(); }; }, [node]);
+  return setNode;
 }
 /**
  * What closed is still seen going for a moment, while its cubes come back

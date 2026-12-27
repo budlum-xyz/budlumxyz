@@ -13,7 +13,7 @@ import { useAsk, useNetwork } from '../net/network.ts';
 import { useTokens } from '../net/known.ts';
 import { go, now, useView, type View } from '../store.ts';
 import { useWords, type Word } from '../words.ts';
-import { AppSign, CubeSign, Cut, Failed, nameOf, SignButton, TokenSign, useFrame, useRows, Waits } from './bits.tsx';
+import { AppSign, CubeSign, Cut, Failed, nameOf, SignButton, TokenSign, useFrame, useRows, useSoft, Waits } from './bits.tsx';
 import { planOf } from './plan.ts';
 import { Sign } from '../own/Sign.tsx';
 import { Thing } from './Thing.tsx';
@@ -59,8 +59,8 @@ export function Search() {
 
 const GROUP: Record<Found['kind'], Word> = { wallet: 'wallets', site: 'sites', token: 'tokens', app: 'apps', nft: 'nfts', block: 'blocks', transfer: 'transfers', place: 'places' };
 function Results({ plain, waiting, failed, again, rest, nfts, at, onTake, onNfts }: { plain: string; waiting: boolean; failed: boolean; again: () => void; rest: Found[]; nfts: Found[]; at: number; onTake: (one: Found) => void; onNfts: () => void }) {
-  const frame = useFrame(); const { t, language } = useWords(); const [inner, rows] = useRows(frame?.cell ?? 30); if (!frame) return null; const { found: [c, r, w, h] } = planOf(frame); const high = Math.min(h, Math.max(2, rows)); let i = -1; const groups: [Found['kind'], Found[]][] = []; for (const one of rest) { const last = groups.at(-1); if (last?.[0] === one.kind) last[1].push(one); else groups.push([one.kind, [one]]); }
-  return <Cut at={[c, r, w, high]} className="found comes" id="found" role={rest.length || nfts.length ? 'listbox' : 'region'} aria-label={t('find')}><div className="found-inner" ref={inner}>
+  const frame = useFrame(); const { t, language } = useWords(); const [inner, rows] = useRows(frame?.cell ?? 30); const soft = useSoft(); if (!frame) return null; const { found: [c, r, w, h] } = planOf(frame); const high = Math.min(h, Math.max(2, rows)); let i = -1; const groups: [Found['kind'], Found[]][] = []; for (const one of rest) { const last = groups.at(-1); if (last?.[0] === one.kind) last[1].push(one); else groups.push([one.kind, [one]]); }
+  return <Cut at={[c, r, w, high]} ref={soft} className="found comes" id="found" role={rest.length || nfts.length ? 'listbox' : 'region'} aria-label={t('find')}><div className="found-inner" ref={inner}>
     {!plain ? <Market /> : failed ? <Failed again={again} /> : waiting ? <Waits /> : !rest.length && !nfts.length ? <div className="found-none"><p><b>{t('nothing')}</b></p><p>{t('nothingSays')}</p></div> : <>
       {groups.map(([kind, all]) => <div key={kind} role="group" aria-label={t(GROUP[kind])}><h3 className="found-head" aria-hidden="true">{t(GROUP[kind])}</h3>{all.map((one) => { i += 1; const own = i; return <button key={own} type="button" id={`found-${own}`} role="option" aria-selected={at === own} className="line" onClick={() => onTake(one)}><Row one={one} language={language} /></button>; })}</div>)}
       {nfts.length > 0 && <div role="group" aria-label={t('nfts')}><h3 className="found-head" aria-hidden="true">{t('nfts')}</h3><div className="found-nfts">{nfts.slice(0, frame.phone ? 3 : 6).map((one) => one.kind === 'nft' && <button key={one.nft.id} type="button" role="option" aria-selected="false" className="found-nft" title={one.nft.title} aria-label={one.nft.title} onClick={() => onTake(one)}><Thing nft={one.nft} /></button>)}<button type="button" role="option" aria-selected="false" className="found-all" onClick={onNfts}><Sign name="tip" size={20} /><span>{t('more')}</span></button></div></div>}</>}

@@ -29,7 +29,7 @@ export class Follower {
   private lay(t: number, grown = false) { if (this.at) this.flowers.set([{ id: ID, kind: this.kind, here: true }], [this.stand(this.at)], t, { grown }); }
   private readonly free = (place: Place) => this.land.free(place);
   /** Whether the whole of it is on the page there, and nothing of the page behind it. */
-  private readonly room = (place: Place) => { const { frame } = this.land; if (!frame) return false; const [a, b] = this.land.middleOf(place); const u = frame.cell * this.land.camera.z; if (!(a > u * 2 && a < frame.width - u * 2 && b > u * 5 && b < frame.height - u * 1.2)) return false; for (let dy = 0; dy <= 4; dy++) for (let dx = -1; dx <= 2; dx++) if (this.land.taken({ x: place.x + dx, y: place.y + dy })) return false; return true; };
+  private readonly room = (place: Place) => { const { frame } = this.land; if (!frame) return false; const [a, b] = this.land.middleOf(place); const u = frame.cell * this.land.camera.z; if (!(a > u * 2 && a < frame.width - u * 2 && b > u * 5 && b < frame.height - u * 2.3)) return false; for (let dy = 0; dy <= 4; dy++) for (let dx = -1; dx <= 2; dx++) { const there = { x: place.x + dx, y: place.y + dy }; if (this.land.taken(there) || this.land.tileAt(there)) return false; } return true; };
   /** How many wallets its leaves and its head would hide there. */
   private readonly hides = (place: Place) => { let many = 0; for (let dy = 0; dy <= 3; dy++) for (let dx = -1; dx <= 1; dx++) if (this.land.cubeAt({ x: place.x + dx, y: place.y + dy })) many += 1; return many; };
   /** The nearest place for it: where it hides nobody, or else where it only stands on nobody. */
@@ -47,9 +47,10 @@ export class Follower {
       if (!edge || !this.flowers.size) { this.at = to; this.hidden = false; this.lay(t); this.land.stand(to, t + 0.5); this.lands = t + 1.2; return; }
       const from = nearest(edge, this.free, 6); if (!from) return; this.at = from; this.lay(t, true); this.go(to, t); return;
     }
-    if (!this.free(at) || !this.room(at)) { const to = this.spot(at, 30); if (to) this.go(to, t, true); else if (!this.hidden) this.hide(t); return; }
+    // On its way it may touch down where it could not stay: only where it is going has to have room.
+    const goal = this.todo[this.todo.length - 1] ?? at; if (!this.free(goal) || !this.room(goal)) { const to = this.spot(at, 30); if (to) this.go(to, t, true); else if (!this.hidden) this.hide(t); return; }
     if (this.hidden) { this.hidden = false; this.lay(t); this.land.stand(at, t + 0.4); this.lands = t + 1.2; return; }
-    if (!wants || !this.sees) return; const far = Math.hypot(wants.x - at.x, wants.y - at.y); const rests = t - this.sees.at > 0.28; if (far < 6.5 || (!rests && far < 15)) return; const to = near(wants, at, this.free, this.room, this.hides); if (to && Math.hypot(to.x - at.x, to.y - at.y) > 2) this.go(to, t);
+    if (!wants || !this.sees) return; const far = Math.hypot(wants.x - goal.x, wants.y - goal.y); const rests = t - this.sees.at > 0.28; if (far < 6.5 || (!rests && far < 15)) return; const to = near(wants, at, this.free, this.room, this.hides); if (to && Math.hypot(to.x - goal.x, to.y - goal.y) > 2) this.go(to, t);
   }
   private go(to: Place, t: number, over = false) { const { at } = this; if (!at) return; const way = wayTo(at, to, this.free); this.todo = way ? hops(at, way, this.free) : over || Math.hypot(to.x - at.x, to.y - at.y) < 9 ? [to] : []; this.lands = Math.min(this.lands, t); }
   private hide(t: number) { this.hidden = true; this.todo = []; this.land.stand(null, t); if (this.flowers.size) this.flowers.set([], [], t, { grown: this.quiet }); }
