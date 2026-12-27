@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Category, Cube } from '../../shared/types.ts';
 
-export type Part = 'all' | 'tokens' | 'nfts' | 'transfers';
+export type Part = 'all' | 'tokens' | 'nfts';
 export type View =
   | { at: 'land' } | { at: 'wallet'; who: string; part: Part } | { at: 'map'; who: string; other: string | null } | { at: 'token'; token: string }
   | { at: 'found'; words: string } | { at: 'nfts'; words: string } | { at: 'nft'; id: string } | { at: 'transfers'; who: string | null } | { at: 'block'; block: number } | { at: 'transfer'; hash: string }
@@ -24,7 +24,7 @@ export function addressOf(view: View): string {
 export function readAddress(hash: string): View {
   const [at, ...rest] = hash.replace(/^#?\/?/, '').split('/').map((part) => { try { return decodeURIComponent(part); } catch { return ''; } }); const one = rest[0]; const two = rest[1]; const [x, y] = (one ?? '').split(',').map(whole);
   switch (at) {
-    case 'wallet': return one ? { at, who: one, part: two === 'tokens' || two === 'nfts' || two === 'transfers' ? two : 'all' } : { at: 'land' }; case 'map': return one ? { at, who: one, other: two || null } : { at: 'land' }; case 'token': return one ? { at, token: one } : { at: 'land' };
+    case 'wallet': return one ? { at, who: one, part: two === 'tokens' || two === 'nfts' ? two : 'all' } : { at: 'land' }; case 'map': return one ? { at, who: one, other: two || null } : { at: 'land' }; case 'token': return one ? { at, token: one } : { at: 'land' };
     case 'search': return { at: 'found', words: one ?? '' }; case 'nfts': return { at, words: one ?? '' }; case 'nft': return one ? { at, id: one } : { at: 'land' }; case 'transfers': return { at, who: one || null }; case 'block': return whole(one) !== null || /^\d{1,12}$/.test(one ?? '') ? { at, block: Number(one) } : { at: 'land' }; case 'transfer': return one ? { at, hash: one } : { at: 'land' };
     case 'at': return x !== null && y !== null && x !== undefined && y !== undefined ? { at: 'place', x, y } : { at: 'land' }; case 'open': return x !== null && y !== null && x !== undefined && y !== undefined ? { at, x, y } : { at: 'land' }; case 'known': return { at, x: x ?? null, y: y ?? null };
     case 'go': return { at, way: one || null }; case 'market': case 'participation': case 'own': return { at }; case 'ecosystem': return { at, of: (one as Category) || 'all' }; default: return { at: 'land' };
@@ -53,3 +53,5 @@ export const useKept = () => useSyncExternalStore((one) => { keepers.add(one); r
 export const keepWallet = (one: Kept) => write({ ...keeps, wallets: [...keeps.wallets.filter((had) => had.address !== one.address), one] });
 export const dropWallet = (address: string) => write({ ...keeps, wallets: keeps.wallets.filter((had) => had.address !== address) });
 export const toggleApp = (id: string) => write({ ...keeps, apps: keeps.apps.includes(id) ? keeps.apps.filter((one) => one !== id) : [...keeps.apps, id] });
+/** Somewhere not far from the first screen to begin looking for a cube. */
+export function nextFree() { const turn = Math.random() * Math.PI * 2; const far = 44 + Math.random() * 60; return { x: Math.round(Math.cos(turn) * far * 1.2), y: Math.round(Math.sin(turn) * far * 0.8) }; }

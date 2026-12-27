@@ -84,8 +84,8 @@ export class Painter {
   put(cubes: readonly Cube[], tiles: readonly Tile[], t: number, { all = false, from }: { /** Nobody else is there any more. */ all?: boolean; from?: Place } = {}) {
     const next = new Set<number>(); const late = (x: number, y: number) => (this.quiet ? 0 : from ? Math.min(1.1, Math.hypot(x - from.x, y - from.y) * 0.016) : noise(x, y) * 0.35);
     for (const cube of cubes) {
-      const key = keyOf(cube.x, cube.y); next.add(key); const had = this.puts.get(key); const was = this.where.get(cube.address); if (was !== undefined && was !== key) { const old = this.puts.get(was); if (old && old.cube.address === cube.address) { this.puts.delete(was); this.going.push({ ...old, gone: t }); } }
-      this.where.set(cube.address, key); this.puts.set(key, { cube, born: had ? had.born : this.quiet ? -9 : t + late(cube.x, cube.y), gone: Infinity, away: had ? had.away : this.clears !== null && !this.clears.has(cube.address), since: had ? had.since : -9 });
+      const key = keyOf(cube.x, cube.y); next.add(key); const had = this.puts.get(key); const was = cube.address ? this.where.get(cube.address) : undefined; if (was !== undefined && was !== key) { const old = this.puts.get(was); if (old && old.cube.address === cube.address) { this.puts.delete(was); this.going.push({ ...old, gone: t }); } }
+      if (cube.address) this.where.set(cube.address, key); this.puts.set(key, { cube, born: had ? had.born : this.quiet ? -9 : t + late(cube.x, cube.y), gone: Infinity, away: had ? had.away : this.clears !== null && !this.clears.has(cube.address), since: had ? had.since : -9 });
     }
     if (all) for (const [key, one] of this.puts) if (!next.has(key)) { this.puts.delete(key); if (this.where.get(one.cube.address) === key) this.where.delete(one.cube.address); if (!this.quiet) this.going.push({ ...one, gone: t + late(one.cube.x, one.cube.y) }); }
     if (all) { this.tiles = [...tiles]; this.tilesBorn = t; } else for (const tile of tiles) if (!this.tiles.some((one) => one.app === tile.app)) { this.tiles.push(tile); this.tilesBorn = t; }

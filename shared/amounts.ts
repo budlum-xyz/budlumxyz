@@ -24,7 +24,7 @@ export function exact(amount: string, decimals: number, language: string): strin
   const all = BigInt(amount || '0'); const one = 10n ** BigInt(decimals); const rest = (all % one).toString().padStart(decimals, '0').replace(/0+$/, '');
   const mark = writer(language, false, 1).format(1.1).charAt(1); return `${new Intl.NumberFormat(language).format(all / one)}${rest ? `${mark}${rest}` : ''}`;
 }
-export const percent = (part: number, language: string) => { const n = part * 100; return new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: n >= 10 ? 0 : n >= 1 ? 1 : 2 }).format(part); };
+export const percent = (part: number, language: string) => { const n = part * 100; if (n > 0 && n < 0.01) return `<${new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 2 }).format(0.0001)}`; return new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: n >= 10 ? 0 : n >= 1 ? 1 : 2 }).format(part); };
 export const add = (a: string, b: string) => (BigInt(a) + BigInt(b)).toString();
 /** `8f58…03c3`: enough to tell two addresses apart, and the ends one compares. */
 export const shortOf = (address: string, ends = 5) => (address.length <= ends * 2 + 1 ? address : `${address.slice(0, ends)}…${address.slice(-ends)}`);

@@ -9,7 +9,7 @@ import { shortOf } from '../../../shared/amounts.ts';
 import { useAsk, useNetwork } from '../net/network.ts';
 import { learn, useApps } from '../net/known.ts';
 import { Sign } from '../own/Sign.tsx';
-import { go, useKept, useView, type View } from '../store.ts';
+import { go, nextFree, useKept, useView, type View } from '../store.ts';
 import { useWords } from '../words.ts';
 import { stage } from '../world/stage.ts';
 import { Cut, useFrame } from './bits.tsx';
@@ -36,5 +36,3 @@ export function Own({ cubes }: { cubes: readonly Cube[] }) {
   const names = cubes.map((cube) => ({ x: cube.x, y: cube.y, name: cube.name ?? shortOf(cube.address), more: cube.empty ? t('empty') : '', onPress: () => go({ at: 'wallet', who: cube.name ?? cube.address, part: 'all' }) }));
   return <><Names all={names} /><Cut at={[mid - 4 - (frame.phone ? 2 : 0), Math.min(frame.rows - (frame.low ? 5 : 7), half + low + 2), wide, line]} className="own-add comes"><button type="button" onClick={() => go({ at: 'known', x: null, y: null })}><Sign name="plus" size={16} /><span>{t('addWallet')}</span></button><button type="button" onClick={() => go({ at: 'place', ...nextFree() })}><Sign name="flower" size={16} /><span>{t('openNew')}</span></button></Cut><span className="hush">{ids.map((id) => apps.find((one) => one.id === id)?.name).join(', ')}</span></>;
 }
-/** Somewhere not far from the first screen where nobody stands yet. */
-export function nextFree() { const turn = Math.random() * Math.PI * 2; const far = 44 + Math.random() * 60; return { x: Math.round(Math.cos(turn) * far * 1.2), y: Math.round(Math.sin(turn) * far * 0.8) }; }

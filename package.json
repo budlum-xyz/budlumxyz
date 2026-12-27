@@ -9,7 +9,7 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "dev": "vite site",
-    "check": "tsc -p site && tsc -p server",
+    "check": "tsc -p site && tsc -p server && tsc -p tests",
     "build": "npm run check && vite build site && node scripts/publish.ts",
     "preview": "node scripts/preview.ts",
     "server": "node server/src/main.ts",

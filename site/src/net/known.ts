@@ -3,13 +3,14 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { Address, App, Cube, Token } from '../../../shared/types.ts';
 import { network, useNetwork } from './network.ts';
 
-type Known = { tokens: readonly Token[]; apps: readonly App[]; cubes: ReadonlyMap<Address, Cube | null> };
-let known: Known = { tokens: [], apps: [], cubes: new Map() }; const watchers = new Set<() => void>(); const say = (next: Partial<Known>) => { known = { ...known, ...next }; watchers.forEach((tell) => tell()); };
+type Known = { tokens: readonly Token[]; apps: readonly App[]; cubes: ReadonlyMap<Address, Cube | null>; /** Whether the apps were told, also when there are none. */ told: boolean };
+let known: Known = { tokens: [], apps: [], cubes: new Map(), told: false }; const watchers = new Set<() => void>(); const say = (next: Partial<Known>) => { known = { ...known, ...next }; watchers.forEach((tell) => tell()); };
 const watch = (tell: () => void) => { watchers.add(tell); return () => { watchers.delete(tell); }; };
 const asked = new Set<Address>(); let waits: Address[] = []; let timer = 0; const last = { tokens: 0, apps: 0 };
-function refresh(what: 'tokens' | 'apps') { const { source } = network(); if (!source || Date.now() - last[what] < 45_000) return; last[what] = Date.now(); if (what === 'tokens') void source.tokens().then((tokens) => say({ tokens }), () => { last.tokens = 0; }); else void source.apps().then((apps) => say({ apps }), () => { last.apps = 0; }); }
+function refresh(what: 'tokens' | 'apps') { const { source } = network(); if (!source || Date.now() - last[what] < 45_000) return; last[what] = Date.now(); if (what === 'tokens') void source.tokens().then((tokens) => say({ tokens }), () => { last.tokens = 0; }); else void source.apps().then((apps) => say({ apps, told: true }), () => { last.apps = 0; }); }
 export function useTokens(): readonly Token[] { const { source } = useNetwork(); useEffect(() => { refresh('tokens'); }, [source]); return useSyncExternalStore(watch, () => known.tokens, () => known.tokens); }
 export function useApps(): readonly App[] { const { source } = useNetwork(); useEffect(() => { refresh('apps'); }, [source]); return useSyncExternalStore(watch, () => known.apps, () => known.apps); }
+export const useAppsTold = () => useSyncExternalStore(watch, () => known.told, () => known.told);
 /** These are asked for together with everybody else who is missed in the same moment. */
 function wish(all: readonly Address[]) {
   for (const one of all) if (one && !known.cubes.has(one) && !asked.has(one)) { asked.add(one); waits.push(one); } if (!waits.length || timer) return;
@@ -19,4 +20,4 @@ export function learn(cubes: readonly Cube[], wished: readonly Address[] = []) {
 /** Whose cubes these are; whoever is not known yet comes a moment later. */
 export function useCubes(all: readonly Address[]): (address: Address) => Pick<Cube, 'address' | 'name' | 'role' | 'empty'> & Partial<Cube> { const key = all.join(); useEffect(() => { wish(key ? key.split(',') : []); }, [key]); const cubes = useSyncExternalStore(watch, () => known.cubes, () => known.cubes); return (address) => cubes.get(address) ?? { address, name: null, role: 'person', empty: false }; }
 /** Everything is forgotten when the page shows another network. */
-export function forget() { known = { tokens: [], apps: [], cubes: new Map() }; asked.clear(); waits = []; last.tokens = 0; last.apps = 0; watchers.forEach((tell) => tell()); }
+export function forget() { known = { tokens: [], apps: [], cubes: new Map(), told: false }; asked.clear(); waits = []; last.tokens = 0; last.apps = 0; watchers.forEach((tell) => tell()); }
