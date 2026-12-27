@@ -5,39 +5,55 @@
  */
 import { useSyncExternalStore } from 'react';
 import { readAsked } from '../../shared/asked.ts';
-import type { Category, Cube } from '../../shared/types.ts';
+import type { Cube } from '../../shared/types.ts';
 
-export type Part = 'all' | 'tokens' | 'nfts';
+export type Part = 'all' | 'tokens' | 'transfers';
 export type View =
-  | { at: 'land' } | { at: 'wallet'; who: string; part: Part } | { at: 'map'; who: string; other: string | null } | { at: 'token'; token: string }
-  | { at: 'found'; words: string } | { at: 'nfts'; words: string } | { at: 'nft'; id: string } | { at: 'transfers'; who: string | null } | { at: 'block'; block: number } | { at: 'transfer'; hash: string }
+  | { at: 'land' } | { at: 'wallet'; who: string; part: Part } | { at: 'transfer'; hash: string; who: string | null } | { at: 'map'; who: string; near: string | null } | { at: 'token'; token: string; near: string | null }
+  | { at: 'found'; words: string } | { at: 'nfts'; owner: string | null } | { at: 'nft'; id: string }
   | { at: 'place'; x: number; y: number } | { at: 'open'; x: number; y: number } | { at: 'known'; x: number | null; y: number | null }
-  | { at: 'go'; way: string | null } | { at: 'market' } | { at: 'ecosystem'; of: Category | 'all' } | { at: 'participation' } | { at: 'own' };
+  | { at: 'go' } | { at: 'market'; price: boolean } | { at: 'ecosystem'; open: boolean } | { at: 'participation' } | { at: 'own' };
 
 const safe = encodeURIComponent; const whole = (word: string | undefined) => (word !== undefined && /^-?\d{1,7}$/.test(word) ? Number(word) : null);
 export function addressOf(view: View): string {
   switch (view.at) {
-    case 'land': return ''; case 'wallet': return `wallet/${safe(view.who)}${view.part === 'all' ? '' : `/${view.part}`}`; case 'map': return `map/${safe(view.who)}${view.other ? `/${safe(view.other)}` : ''}`; case 'token': return `token/${safe(view.token)}`;
-    case 'found': return `search/${safe(view.words)}`; case 'nfts': return `nfts/${safe(view.words)}`; case 'nft': return `nft/${safe(view.id)}`; case 'transfers': return view.who ? `transfers/${safe(view.who)}` : 'transfers'; case 'block': return `block/${view.block}`; case 'transfer': return `transfer/${safe(view.hash)}`;
-    case 'place': return `at/${view.x},${view.y}`; case 'open': return `open/${view.x},${view.y}`; case 'known': return view.x === null ? 'known' : `known/${view.x},${view.y}`; case 'go': return view.way ? `go/${safe(view.way)}` : 'go'; case 'ecosystem': return view.of === 'all' ? 'ecosystem' : `ecosystem/${view.of}`; default: return view.at;
+    case 'land': return ''; case 'wallet': return `wallet/${safe(view.who)}${view.part === 'all' ? '' : `/${view.part}`}`; case 'transfer': return `transfer/${safe(view.hash)}${view.who ? `/${safe(view.who)}` : ''}`; case 'map': return `map/${safe(view.who)}${view.near ? `/${safe(view.near)}` : ''}`; case 'token': return `token/${safe(view.token)}${view.near ? `/${safe(view.near)}` : ''}`;
+    case 'found': return `search/${safe(view.words)}`; case 'nfts': return view.owner ? `nfts/${safe(view.owner)}` : 'nfts'; case 'nft': return `nft/${safe(view.id)}`;
+    case 'place': return `at/${view.x},${view.y}`; case 'open': return `open/${view.x},${view.y}`; case 'known': return view.x === null ? 'known' : `known/${view.x},${view.y}`; case 'market': return view.price ? 'market/price' : 'market'; case 'ecosystem': return view.open ? 'ecosystem/garden' : 'ecosystem'; default: return view.at;
   }
 }
 export function readAddress(hash: string): View {
-  const [at, ...rest] = hash.replace(/^#?\/?/, '').split('/').map((part) => { try { return decodeURIComponent(part); } catch { return ''; } }); const one = rest[0]; const two = rest[1]; const [x, y] = (one ?? '').split(',').map(whole);
+  const [at, ...rest] = hash.replace(/^#?\/?/, '').split('/').map((part) => { try { return decodeURIComponent(part); } catch { return ''; } }); const [one, two] = rest; const [x, y] = (one ?? '').split(',').map(whole); const land: View = { at: 'land' };
   switch (at) {
-    case 'wallet': return one ? { at, who: one, part: two === 'tokens' || two === 'nfts' ? two : 'all' } : { at: 'land' }; case 'map': return one ? { at, who: one, other: two || null } : { at: 'land' }; case 'token': return one ? { at, token: one } : { at: 'land' };
-    case 'search': return { at: 'found', words: one ?? '' }; case 'nfts': return { at, words: one ?? '' }; case 'nft': return one ? { at, id: one } : { at: 'land' }; case 'transfers': return { at, who: one || null }; case 'block': return whole(one) !== null || /^\d{1,12}$/.test(one ?? '') ? { at, block: Number(one) } : { at: 'land' }; case 'transfer': return one ? { at, hash: one } : { at: 'land' };
-    case 'at': return x !== null && y !== null && x !== undefined && y !== undefined ? { at: 'place', x, y } : { at: 'land' }; case 'open': return x !== null && y !== null && x !== undefined && y !== undefined ? { at, x, y } : { at: 'land' }; case 'known': return { at, x: x ?? null, y: y ?? null };
-    case 'go': return { at, way: one || null }; case 'market': case 'participation': case 'own': return { at }; case 'ecosystem': return { at, of: (one as Category) || 'all' }; default: return { at: 'land' };
+    case 'wallet': return one ? { at, who: one, part: two === 'tokens' || two === 'transfers' ? two : 'all' } : land; case 'transfer': return one ? { at, hash: one, who: two || null } : land; case 'map': return one ? { at, who: one, near: two || null } : land; case 'token': return one ? { at, token: one, near: two || null } : land;
+    // What was written on the way in the first version of the page still leads somewhere.
+    case 'transfers': return one ? { at: 'wallet', who: one, part: 'transfers' } : land;
+    case 'search': return one ? { at: 'found', words: one } : land; case 'nfts': return { at, owner: one || null }; case 'nft': return one ? { at, id: one } : land;
+    case 'at': return x !== null && y !== null && x !== undefined && y !== undefined ? { at: 'place', x, y } : land; case 'open': return x !== null && y !== null && x !== undefined && y !== undefined ? { at, x, y } : land; case 'known': return { at, x: x ?? null, y: y ?? null };
+    case 'go': case 'participation': case 'own': return { at }; case 'market': return { at, price: one === 'price' }; case 'ecosystem': return { at, open: one === 'garden' }; default: return land;
+  }
+}
+/** Where the cross leads when nothing was open before: one step back towards the land. */
+export function outOf(view: View): View {
+  switch (view.at) {
+    case 'wallet': return view.part === 'all' ? { at: 'land' } : { ...view, part: 'all' }; case 'transfer': return view.who ? { at: 'wallet', who: view.who, part: 'transfers' } : { at: 'land' }; case 'map': return view.near ? { ...view, near: null } : { at: 'wallet', who: view.who, part: 'all' }; case 'token': return view.near ? { ...view, near: null } : { at: 'land' };
+    case 'nft': return { at: 'nfts', owner: null }; case 'open': return { at: 'place', x: view.x, y: view.y }; case 'known': return view.x === null || view.y === null ? { at: 'own' } : { at: 'place', x: view.x, y: view.y }; case 'market': return view.price ? { at: 'market', price: false } : { at: 'land' }; case 'ecosystem': return view.open ? { at: 'ecosystem', open: false } : { at: 'land' }; default: return { at: 'land' };
   }
 }
 /** `budlum.xyz/papatya.bud` is a wallet as well: whatever stands there is looked for. */
 const start = (): View => { if (typeof window === 'undefined') return { at: 'land' }; const { hash, pathname } = window.location; if (hash.length > 1) return readAddress(hash); let word = ''; try { word = decodeURIComponent(pathname.replace(/^\/|\/$/g, '')); } catch { /* Nothing that can be read. */ } if (!word || /^(index|404)\.html$/.test(word)) return { at: 'land' }; const { name } = readAsked(word); return name ? { at: 'wallet', who: name, part: 'all' } : { at: 'found', words: word }; };
 let view = start(); const watchers = new Set<() => void>(); const tell = () => watchers.forEach((one) => one());
+/** How many steps one has made in this page: as long as there is one, the cross goes back over it. */
+type Step = { deep?: number; /** What was open before. */ from?: string };
+const step = (): Step => (typeof window === 'undefined' ? {} : (window.history.state as Step | null) ?? {}); const deep = () => Number(step().deep ?? 0);
 if (typeof window !== 'undefined') window.addEventListener('popstate', () => { view = readAddress(window.location.hash); tell(); });
 export function go(next: View, { instead = false }: { /** The last one is not kept for the way back. */ instead?: boolean } = {}) {
-  if (addressOf(next) === addressOf(view) && next.at === view.at) return; view = next; const said = addressOf(next); const url = `/${window.location.search}${said ? `#${said}` : ''}`; if (instead) window.history.replaceState(null, '', url); else window.history.pushState(null, '', url); tell();
+  const said = addressOf(next); const was = addressOf(view); if (said === was && next.at === view.at) return; const url = `/${window.location.search}${said ? `#${said}` : ''}`;
+  // Where one was a moment ago is a step back, not a step on: the way back never goes round in circles.
+  if (!instead && deep() > 0 && step().from === said) { window.history.back(); return; } view = next; if (instead) window.history.replaceState(step(), '', url); else window.history.pushState({ deep: deep() + 1, from: was } satisfies Step, '', url); tell();
 }
+/** One step back, always. */
+export function back() { if (view.at === 'land') return; if (deep() > 0) window.history.back(); else go(outOf(view), { instead: true }); }
 export const now = () => view;
 export const useView = () => useSyncExternalStore((one) => { watchers.add(one); return () => { watchers.delete(one); }; }, () => view, () => view);
 
@@ -56,8 +72,3 @@ export const dropWallet = (address: string) => write({ ...keeps, wallets: keeps.
 export const toggleApp = (id: string) => write({ ...keeps, apps: keeps.apps.includes(id) ? keeps.apps.filter((one) => one !== id) : [...keeps.apps, id] });
 /** Somewhere not far from the first screen to begin looking for a cube. */
 export function nextFree() { const turn = Math.random() * Math.PI * 2; const far = 44 + Math.random() * 60; return { x: Math.round(Math.cos(turn) * far * 1.2), y: Math.round(Math.sin(turn) * far * 0.8) }; }
-
-/** Whether somebody is here for the first time and has not done anything yet. */
-const FRESH = 'budlum.known'; let fresh = (() => { try { return typeof window !== 'undefined' && !window.localStorage.getItem(FRESH); } catch { return false; } })(); const fresher = new Set<() => void>();
-export const useFresh = () => useSyncExternalStore((one) => { fresher.add(one); return () => { fresher.delete(one); }; }, () => fresh, () => fresh);
-export function begun() { if (!fresh) return; fresh = false; try { window.localStorage.setItem(FRESH, '1'); } catch { /* It is said once more next time. */ } fresher.forEach((one) => one()); }

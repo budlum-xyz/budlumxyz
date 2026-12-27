@@ -1,38 +1,39 @@
 /**
- * One's own place. The key has turned, whoever stood on the ground is gone,
- * and only what one keeps is there: the wallets one after another with their
- * names, and the apps beside the key.
+ * One's own ground. The key has turned, whoever stood there is swept away, and
+ * what one keeps comes from where it stood: the wallets side by side, and the
+ * apps beside the key. The petals after the last one bring another.
  */
-import { useEffect, useMemo } from 'react';
-import type { Cube, Tile } from '../../../shared/types.ts';
-import { shortOf } from '../../../shared/amounts.ts';
-import { useAsk, useNetwork } from '../net/network.ts';
+import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react';
+import type { Cube } from '../../../shared/types.ts';
 import { learn, useApps } from '../net/known.ts';
-import { Sign } from '../own/Sign.tsx';
-import { go, nextFree, useKept, useView, type View } from '../store.ts';
-import { useWords } from '../words.ts';
+import { useAsk, useNetwork } from '../net/network.ts';
+import { calm } from '../own/paint.ts';
+import { GARDEN, nameOf, signOf } from '../pictures.ts';
+import { go, useKept, type Kept } from '../store.ts';
+import { placeText, useWords } from '../words.ts';
 import { stage } from '../world/stage.ts';
-import { Cut, useFrame } from './bits.tsx';
-import { Names } from './Names.tsx';
-import type { Frame } from '../world/frame.ts';
+import { pointOf, type Hole } from '../world/frame.ts';
+import { letters, Petals, place, Press, Say, useFrame, useHoles, useLeaving, useLight, Who } from './bits.tsx';
 
-/** Where they stand: in one column, in two when there are many, every second cube, their names on the right. */
-function laid(many: number, frame: Frame) { const high = Math.max(3, Math.floor((frame.rows - 20) / 2)); const columns = Math.min(frame.phone ? 1 : 4, Math.ceil(many / high)); const wide = frame.phone ? 0 : 12; return Array.from({ length: many }, (_, i) => { const column = Math.floor(i / high) % columns; const inColumn = Math.min(high, many - column * high); return { x: Math.round((column - (columns - 1) / 2) * wide) - (frame.phone ? 6 : 4), y: inColumn - 1 - (i % high) * 2 + 1 }; }); }
-/** Whether the page shows one's own place, or something that was opened from there. */
-const ownAt = (view: View) => view.at === 'own' || (view.at === 'known' && view.x === null);
-export function useOwn() {
-  const view = useView(); const { wallets, apps: ids } = useKept(); const { source } = useNetwork(); const frame = useFrame(); const inside = view.at === 'wallet' && stage.now().which === 'own' && wallets.some((one) => one.address === view.who || one.name === view.who); const open = ownAt(view) || inside; const all = wallets.map((one) => one.address); const fresh = useAsk(all.length && source ? `own ${all.join()}` : null, (from) => from.cubes(all));
-  useEffect(() => { if (fresh.value) learn(fresh.value); }, [fresh.value]); const places = useMemo(() => (frame ? laid(wallets.length, frame) : []), [frame, wallets.length]);
-  const cubes = useMemo(() => wallets.map((one, i): Cube => { const now = fresh.value?.find((cube) => cube.address === one.address); return { address: one.address, name: now?.name ?? one.name, role: now?.role ?? one.role, empty: now?.empty ?? true, claimed: true, ...(places[i] ?? { x: 0, y: 0 }) }; }), [wallets, fresh.value, places]);
-  const tiles = useMemo((): Tile[] => (frame ? ids.map((app, i) => ({ app, x: 3 + i * 3, y: -Math.floor(frame.rows / 2) + 2 })) : []), [ids, frame]);
-  useEffect(() => { stage.turn(open ? 'own' : 'land', open ? cubes : [], open ? tiles : []); }, [open, cubes, tiles]);
-  // On the land one's own cubes stand where one took them, also when the network does not know them.
-  useEffect(() => { stage.keep(wallets.filter((one) => one.mine).map((one) => { const now = fresh.value?.find((cube) => cube.address === one.address); return now ?? { address: one.address, name: one.name, role: one.role, x: one.x, y: one.y, empty: true, claimed: true }; })); }, [wallets, fresh.value, source]);
-  return { cubes };
+type Spot = { x: number; y: number; s: number };
+/** Where `many` of them stand: x and y of each, and how large it is. */
+function spots(many: number, phone: boolean): Spot[] {
+  if (phone) { const across = many > 6 ? 3 : 2; const down = Math.ceil(many / across); const s = many > 6 ? 180 : 216; const wide = across === 3 ? 324 : 504; const high = down > 2 ? 360 : 432; const top = down > 2 ? 360 : 504; const left = 540 - ((across - 1) * wide + s) / 2; return Array.from({ length: many }, (_, i) => ({ x: many === 1 ? 432 : Math.round((left + (i % across) * wide - 36) / 72) * 72 + 36, y: many === 1 ? 648 : top + Math.floor(i / across) * high, s })); }
+  const across = Math.min(6, Math.max(4, Math.ceil(many / 3))); const down = Math.ceil(many / across); return Array.from({ length: many }, (_, i) => { const row = Math.floor(i / across); const here = Math.min(across, many - row * across); return { x: 1860 - (here - 1) * 180 + (i % across) * 360 - (here - 1) % 1, y: 900 - (down - 1) * 210 + row * 420, s: 180 }; });
 }
-export function Own({ cubes }: { cubes: readonly Cube[] }) {
-  const frame = useFrame(); const { t } = useWords(); const apps = useApps(); const { apps: ids } = useKept(); if (!frame) return null; const mid = frame.columns / 2; const half = Math.floor(frame.rows / 2); const low = cubes.length ? -Math.min(...cubes.map((one) => one.y)) : 0; const wide = frame.phone ? 14 : Math.max(12, Math.ceil(330 / frame.cell)); const line = frame.phone ? 2 : Math.ceil(38 / frame.cell);
-  if (!cubes.length && !ids.length) { const high = Math.ceil(210 / frame.cell); return <Cut at={[mid - wide / 2, half - Math.ceil(high / 2) - 1, wide, high]} className="own-empty comes"><h2>{t('ownEmpty')}</h2><p>{t('ownEmptySays')}</p><div className="does is-column"><button type="button" className="button" onClick={() => go({ at: 'known', x: null, y: null })}>{t('haveOne')}</button><button type="button" className="button is-line" onClick={() => { const place = nextFree(); go({ at: 'place', ...place }); }}>{t('openNew')}</button></div></Cut>; }
-  const names = cubes.map((cube) => ({ x: cube.x, y: cube.y, name: cube.name ?? shortOf(cube.address), more: cube.empty ? t('empty') : '', onPress: () => go({ at: 'wallet', who: cube.name ?? cube.address, part: 'all' }) }));
-  return <><Names all={names} /><Cut at={[mid - 4 - (frame.phone ? 2 : 0), Math.min(frame.rows - (frame.low ? 5 : 7), half + low + 2), wide, line]} className="own-add comes"><button type="button" onClick={() => go({ at: 'known', x: null, y: null })}><Sign name="plus" size={16} /><span>{t('addWallet')}</span></button><button type="button" onClick={() => go({ at: 'place', ...nextFree() })}><Sign name="flower" size={16} /><span>{t('openNew')}</span></button></Cut><span className="hush">{ids.map((id) => apps.find((one) => one.id === id)?.name).join(', ')}</span></>;
+export function OwnSheet() {
+  const frame = useFrame(); const leaving = useLeaving(); const { t } = useWords(); const { source } = useNetwork(); const { wallets, apps: ids } = useKept(); const apps = useApps(); const phone = frame?.phone ?? false; const most = phone ? 8 : 17; const shown = wallets.slice(-most); const at = useMemo(() => spots(shown.length + 1, phone), [shown.length, phone]); const all = shown.map((one) => one.address); const fresh = useAsk(all.length ? `own ${all.join()}` : null, (from) => from.cubes(all)); useEffect(() => { if (fresh.value) learn(fresh.value); }, [fresh.value]); void source;
+  const hold = frame?.phone; useLayoutEffect(() => { const at = stage.now().frame; if (leaving || !at) { stage.turn('land'); return; } stage.turn('own', pointOf(at, 'bc', hold ? 540 : 1920, hold ? 2160 : 2040)); }, [leaving, hold]); const kept = ids.flatMap((id) => apps.find((one) => one.id === id) ?? (id === GARDEN.id ? GARDEN : [])).slice(0, phone ? 1 : 4); const c = phone ? 72 : 60; const cell = (v: number) => Math.round(phone ? (v - 36) / 72 + 1 : v / 60);
+  useHoles('own', [['mc', at.slice(0, shown.length).flatMap(({ x, y, s }): Hole[] => [[cell(x), Math.round(y / c), s / c, s / c], [cell(x), Math.round((y + s) / c), s / c, 2]])], ...(kept.length ? [['bc', phone ? [[10, 29, 5, 2]] : [[33, 33, 1 + kept.length * 5, 2]]] as ['bc', Hole[]]] : [])]); useLight('own', phone ? { hold: 'bc', x: 540, y: 2140, rx: 900, ry: 1300 } : { hold: 'bc', x: 1873, y: 1999, rx: 1700, ry: 1500 }); if (!frame) return null; const add = at[shown.length];
+  return <><ul className="kept">{shown.map((one, i) => <Mine key={one.address} kept={one} cube={fresh.value?.find((had) => had.address === one.address) ?? null} at={at[i]} i={i} phone={phone} />)}</ul>
+    <Press hold="mc" x={add.x} y={add.y} w={add.s} h={add.s} className={`adds comes${shown.length ? '' : ' is-first'}`} style={{ '--late': `${0.3 + shown.length * 0.05}s` } as CSSProperties} aria-label={t('add')} onClick={() => go({ at: 'known', x: null, y: null })}><Petals /></Press>
+    {kept.map((app, i) => <Press key={app.id} hold="bc" {...(phone ? { x: 684, y: 2088, w: 330, h: 144 } : { x: 1980 + i * 300, y: 1980, w: 280, h: 120 })} className="comes" style={{ '--late': '.5s' } as CSSProperties} aria-label={app.name} onClick={() => go({ at: 'ecosystem', open: false })}><span className="app-line"><i style={{ backgroundImage: `url(${signOf(app) ?? ''})` }} /><span className="say">{app.name}</span></span></Press>)}</>;
 }
+/** One of them: its cube comes over from where it stood, and turns on the way. */
+function Mine({ kept, cube, at, i, phone }: { kept: Kept; cube: Cube | null; at: Spot; i: number; phone: boolean }) {
+  const frame = useFrame(); const leaving = useLeaving(); const box = useRef<HTMLSpanElement>(null); const from = useRef(stage.cornerOf(kept));
+  useLayoutEffect(() => { const one = box.current; const parent = one?.offsetParent as HTMLElement | null; if (!one || !parent || !frame || calm()) return; const [x, y] = leaving ? stage.cornerOf(kept) : from.current; const seen = x > -frame.cell && y > -frame.cell && x < frame.width && y < frame.height; const k = frame.cell / one.offsetWidth; const here = parent.getBoundingClientRect(); const away = seen ? `translate(${x - here.left}px, ${y - here.top}px) scale(${k}) rotateY(-180deg)` : `translate(${(here.left < frame.width / 2 ? -1 : 1) * frame.cell * 5}px, 0) scale(.3) rotateY(-180deg)`; const move = leaving ? one.animate([{ transform: 'none', opacity: 1 }, { transform: away, opacity: 0.2 }], { duration: 440, easing: 'cubic-bezier(.5,0,.1,1)', fill: 'forwards' }) : one.animate([{ transform: away, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 640, delay: 60 + i * 50, easing: 'cubic-bezier(.5,0,.1,1)', fill: 'backwards' }); return () => { if (!leaving) move.finish(); }; }, [leaving]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!frame) return null; const u = frame.unit; const mid = (at.s / 2) * u; const who = cube ?? { ...kept, empty: false }; return <li><Press hold="mc" x={at.x} y={at.y} w={at.s} h={at.s * (phone ? 1.6 : 1.7)} className="mine" onClick={() => go({ at: 'wallet', who: kept.name ?? kept.address, part: 'all' })}>
+    <span ref={box} className="mine-who" style={{ width: at.s * u, height: at.s * u }}><Who cube={who} className="fills" /></span><span className="put say is-bold is-middle fades" style={{ left: mid, top: (at.s + (phone ? 14 : 24)) * u, fontSize: letters(frame, phone ? 48 : 40), '--late': `${0.42 + i * 0.05}s` } as CSSProperties}>{nameOf({ name: kept.name, address: kept.address }, 4)}</span><span className="put say tone-0 is-middle fades" style={{ left: mid, top: (at.s + (phone ? 74 : 76)) * u, fontSize: letters(frame, phone ? 36 : 30), '--late': `${0.46 + i * 0.05}s` } as CSSProperties}>{placeText(who.x, who.y)}</span></Press></li>;
+}
+export { place, Say };

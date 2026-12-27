@@ -1,55 +1,139 @@
 /**
- * A wallet, seen from outside: whose it is, where it stands, what is in it,
- * and to whom, where and with which app it sent something. There is no wallet
- * inside this page: nothing here can be sent.
+ * A wallet. Its cube has left the land, turns over on its way and stands at
+ * the head of the page: on its other side is whoever it belongs to. What it
+ * holds, what it sent and one of its transfers are the same page, and its head
+ * stays where it is while they change.
  */
-import { useEffect, useState } from 'react';
-import { amountOf, BUD, count, exact, shortOf, whole } from '../../../shared/amounts.ts';
-import type { Wallet } from '../../../shared/types.ts';
-import { useAsk, useNews, usePages } from '../net/network.ts';
-import { learn, useApps, useTokens } from '../net/known.ts';
-import { Sign } from '../own/Sign.tsx';
-import { dropWallet, go, keepWallet, useKept, type Part } from '../store.ts';
-import { ago, useWords } from '../words.ts';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { amountOf, BUD, count, whole } from '../../../shared/amounts.ts';
+import type { Cube, Place, Transfer, Wallet } from '../../../shared/types.ts';
+import { learn, useApps, useCubes, useTokens } from '../net/known.ts';
+import { useAsk, useNetwork, useNews, usePages } from '../net/network.ts';
+import { calm } from '../own/paint.ts';
+import { nameOf, personOf, signOf } from '../pictures.ts';
+import { back, dropWallet, go, keepWallet, useKept, useView, type View } from '../store.ts';
+import { placeText, useWords, when, type Language } from '../words.ts';
 import { stage } from '../world/stage.ts';
-import { AppSign, Copy, CubeSign, Failed, SignButton, TokenSign, useFrame, Waits } from './bits.tsx';
-import { Panel } from './Panel.tsx';
-import { planOf } from './plan.ts';
-import { Thing } from './Thing.tsx';
-import { More, TransferLine } from './Transfers.tsx';
+import type { Hole } from '../world/frame.ts';
+import { Digits, Hush, letters, Mark, Petals, place, Press, Put, Say, TokenSign, useEmpty, useFrame, useHoles, useLeaving, useLight, Way, Who } from './bits.tsx';
 
-/** Its cube is chosen on the land, and the land moves so that it is seen beside the panel. */
-export function useSeen(cube: { x: number; y: number } | null | undefined) {
-  const frame = useFrame(); const [x, y] = [cube?.x, cube?.y];
-  useEffect(() => {
-    if (x === undefined || y === undefined || !frame) return; stage.choose({ x, y }); const { side } = planOf(frame); if (stage.now().which === 'land' && !frame.phone) { const [px, py] = stage.cornerOf({ x, y }); const { cell } = frame; if (stage.now().z !== 1 || px < cell * 4 || px > frame.width - (side + 4) * cell || py < cell * 6 || py > frame.height - cell * 8) stage.fly({ x, y }, { side }); } else if (stage.now().which === 'land') stage.fly({ x, y });
-    return () => stage.choose(null);
-  }, [x, y, frame]);
+type Part = 'all' | 'tokens' | 'transfers' | 'approval';
+/** `1.200` or `0,02`: few enough letters for his numbers, whatever the amount is. */
+export function short(amount: string, decimals: number, language: Language): string { const n = whole(amount, decimals); return n >= 10_000_000 ? new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 }).format(n) : amountOf(amount, decimals, language, false); }
+/** What his numbers can write; the rest is said beside them. */
+const split = (said: string): [number: string, rest: string] => { const found = /^[<]?([\d.,]+)\s?(.*)$/.exec(said); return found ? [found[1], found[2]] : [said, '']; };
+
+/** The cube on its way from the land to the page, and back. */
+function Head({ cube, spin, from }: { cube: Cube | null; /** Whoever it belongs to is not known yet. */ spin: boolean; from: Place | null }) {
+  const frame = useFrame(); const leaving = useLeaving(); const { source } = useNetwork(); const box = useRef<HTMLDivElement>(null); const body = useRef<HTMLDivElement>(null); const came = useRef<Place | null>(from); const start = useRef(from); const phone = frame?.phone ?? false; const at = phone ? [36, 360, 216] : [2820, 240, 180]; const picture = personOf(cube, source?.example ?? false); const flower = cube !== null && cube.role !== 'person';
+  if (cube && !came.current) came.current = { x: cube.x, y: cube.y };
+  useLayoutEffect(() => {
+    const one = box.current; const inner = body.current; if (!one || !inner || calm() || !frame) return; const place_ = leaving ? came.current : start.current; const here = one.getBoundingClientRect(); const [x, y] = place_ ? stage.cornerOf(place_) : [here.left, here.top]; const k = (frame.cell * stage.now().z) / one.offsetWidth; const seen = place_ && x > -frame.cell && y > -frame.cell && x < frame.width && y < frame.height; const away = seen ? `translate(${x - one.offsetLeft}px, ${y - one.offsetTop}px) scale(${k})` : `translate(0, ${-frame.cell * 3}px) scale(.4)`;
+    const moves = leaving ? [one.animate([{ transform: 'none' }, { transform: away }], { duration: 480, easing: 'cubic-bezier(.5,0,.1,1)', fill: 'forwards' }), inner.animate([{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(360deg)' }], { duration: 460, easing: 'cubic-bezier(.37,0,.63,1)', fill: 'forwards' })] : [one.animate([{ transform: away, opacity: seen ? 1 : 0 }, { transform: 'none', opacity: 1 }], { duration: 640, easing: 'cubic-bezier(.5,0,.1,1)' })];
+    return () => { if (!leaving) for (const move of moves) move.finish(); };
+  }, [leaving]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!frame) return null; return <div ref={box} className={`put head${spin ? ' is-spinning' : ''}`} style={place(frame, 'tr', at[0], at[1], at[2], at[2])} data-testid="head"><div ref={body} className="head-body"><i className={`head-side who ${flower ? 'is-flower' : 'is-cube'}`} /><i className={`head-side is-back ${picture ? 'who is-picture' : `who ${flower ? 'is-flower' : 'is-cube'}`}`} style={picture ? { backgroundImage: `url(${picture})` } : undefined} /></div></div>;
 }
-export function WalletPanel({ who, part }: { who: string; part: Part }) {
-  const found = useAsk(`wallet ${who}`, (source) => source.wallet(who)); const address = found.value?.cube.address ?? null; const news = useNews(address); const fresh = useAsk(address ? `wallet ${who}` : null, (source) => source.wallet(who), news); const wallet = fresh.value ?? found.value; const { t } = useWords(); const { wallets } = useKept(); const kept = wallets.find((one) => one.address === address); const own = stage.now().which === 'own'; const cube = wallet?.cube;
-  useEffect(() => { if (cube) learn([cube]); }, [cube]); useSeen(own ? null : cube); const close = () => go(own ? { at: 'own' } : { at: 'land' }); const back = part === 'all' ? undefined : () => go({ at: 'wallet', who, part: 'all' }); const title = part === 'all' ? (wallet && wallet.cube.role !== 'person' ? t(wallet.cube.role) : t('wallet')) : part === 'tokens' ? t('tokens') : t('nfts');
-  return <Panel key={part} title={title} label={`${t('wallet')}, ${wallet?.cube.name ?? who}`} onClose={close} onBack={back} actions={wallet && <Keep wallet={wallet} kept={Boolean(kept)} />}>
-    {found.failed ? <Failed again={found.again} /> : wallet === undefined ? <Waits /> : wallet === null ? <Nobody who={who} /> : part === 'tokens' ? <Tokens wallet={wallet} /> : part === 'nfts' ? <Nfts wallet={wallet} /> : <All wallet={wallet} news={news} />}</Panel>;
+
+const HEAD_W: readonly Hole[] = [[46, 3], [47, 4, 13, 3]]; const HEAD_P: readonly Hole[] = [[1, 5, 13, 3], [14, 5]];
+/** Which cubes go for each part; whatever is not there keeps its cubes. */
+function holesOf(part: Part, phone: boolean, wallet: Wallet | null, rows: number, tokens: number): [('tr' | 'tl' | 'tc'), readonly Hole[]][] {
+  if (phone) {
+    if (part === 'approval') return [['tr', [[14, 5], [1, 5, 13, 4], [1, 10, 7, 6], [8, 10, 5, 6]]]]; if (part === 'transfers') return [['tr', HEAD_P], ['tr', [[1, 8, 9, 2], ...Array.from({ length: rows }, (_, i): Hole => [1, 11 + i * 2, i % 3 === 1 ? 13 : 14, 2])]]];
+    if (part === 'tokens') return [['tr', HEAD_P], ['tr', Array.from({ length: tokens }, (_, i): Hole => (i ? [1, 9 + i * 3, 11 - (i % 2), 2] : [1, 8, 13, 3]))]]; if (!wallet || wallet.cube.empty) return [['tr', [...HEAD_P, ...(wallet ? [[1, 8, 4, 2] as Hole] : [])]]];
+    return [['tr', [...HEAD_P, [1, 8, 10, 3], [1, 11, 12, 1], ...(rows ? [[1, 13, 6, 1] as Hole, ...Array.from({ length: rows }, (_, i): Hole => [1, 14 + i * 2, 14 - (i % 2), 2])] : []), ...(wallet.apps.length ? [[1, 14 + rows * 2, 8, 2] as Hole] : [])]]];
+  }
+  if (part === 'approval') return [['tr', [[46, 3], [47, 4, 13, 5], [47, 9, 10, 2], [47, 11, 12, 5], [47, 16, 9, 2], [47, 18, 7, 2], [58, 10], [59, 17], [56, 19]]]]; if (part === 'transfers') return [['tr', HEAD_W], ['tl', [[8, 6, 14, 2]]]];
+  if (part === 'tokens') return [['tr', [...HEAD_W, ...Array.from({ length: tokens }, (_, i): Hole => [47, 8 + i * 3, 11 - i * 1.5 > 6 ? Math.round(11 - i * 1.5) : 6, 2]), [59, 8], [57, 11], [56, 14], [49, 8 + tokens * 3]]]]; if (!wallet || wallet.cube.empty) return [['tr', [...HEAD_W, ...(wallet ? [[47, 8, 5, 2] as Hole] : [])]]];
+  return [['tr', [...HEAD_W, [47, 7, 11, 1], [47, 8, 10, 3], [46, 9, 1, 2], [59, 8], [58, 10], ...(rows ? [[47, 11, 12, 1], [47, 12, 13, 1 + rows], [60, 13], [46, 14]] as Hole[] : []), ...(wallet.apps.length ? [[47, 13 + rows, 9, 1], [47, 14 + rows, 6, 2], [54, 14 + rows], [47, 16 + rows, 4, 1], [57, 13 + rows], [53, 16 + rows]] as Hole[] : [])]]];
 }
-function Nobody({ who }: { who: string }) { const { t } = useWords(); return <div className="none"><p><b>{t('noSuch')}</b></p><p className="mono">{shortOf(who, 14)}</p></div>; }
-/** The key: one's own place knows this wallet from now on. Taking it off is asked for twice. */
-function Keep({ wallet, kept }: { wallet: Wallet; kept: boolean }) {
-  const { t } = useWords(); const [sure, setSure] = useState(false); useEffect(() => { if (!sure) return; const timer = window.setTimeout(() => setSure(false), 3000); return () => window.clearTimeout(timer); }, [sure]); const { address, name, x, y, role } = wallet.cube;
-  return <>{sure && <span className="sure" role="status">{t('sure')}</span>}<SignButton name="key" on={kept} label={kept ? (sure ? t('sure') : t('saved')) : t('save')} size={24} onPress={() => { if (!kept) keepWallet({ address, name, x, y, role, mine: false }); else if (sure) { dropWallet(address); setSure(false); } else setSure(true); }} /></>;
-}
-function All({ wallet, news }: { wallet: Wallet; news: number }) {
-  const { cube, holdings, nfts, stake, apps, sites } = wallet; const { t, language } = useWords(); const known = useApps(); const last = useAsk(`last ${cube.address}`, (source) => source.transfers({ who: cube.address }), news); const bud = holdings.find((one) => one.token === BUD)?.amount ?? '0'; const list = last.value?.list.slice(0, 4) ?? []; const to = (part: Part) => go({ at: 'wallet', who: cube.name ?? cube.address, part });
+
+export function WalletSheet({ view }: { view: Extract<View, { at: 'wallet' | 'transfer' }> }) {
+  const frame = useFrame(); const leaving = useLeaving(); const { t, language } = useWords(); const phone = frame?.phone ?? false; const one = useAsk(view.at === 'transfer' ? `transfer ${view.hash}` : null, (source) => source.transfer(view.at === 'transfer' ? view.hash : '')); const who = view.at === 'wallet' ? view.who : view.who ?? one.value?.from ?? null; const part: Part = view.at === 'transfer' ? 'approval' : view.part;
+  const found = useAsk(who ? `wallet ${who}` : null, (source) => source.wallet(who ?? '')); const last = useRef<Wallet | null>(null); const news = useNews(found.value?.cube.address ?? null); const fresh = useAsk(who && news ? `wallet ${who}` : null, (source) => source.wallet(who ?? ''), news); const wallet = fresh.value ?? found.value ?? (found.value === null ? null : last.current); if (wallet) last.current = wallet; const cube = wallet?.cube ?? null;
+  const [from] = useState<Place | null>(() => { const { over } = stage.now(); const known = over?.cube ?? null; return known && (known.name === who || known.address === who) ? known : null; }); const none = found.value === null; const { source } = useNetwork();
+  useEffect(() => { if (cube) learn([cube]); }, [cube]);
+  // Its cube has left the land. Where that is not seen, the land goes there first.
+  useLayoutEffect(() => {
+    if (leaving) { const timer = window.setTimeout(() => stage.lift(null), calm() ? 0 : 420); return () => window.clearTimeout(timer); } if (!cube || !frame) return; const { x, y } = cube; stage.lift(cube); const [px, py] = stage.cornerOf(cube); const c = frame.cell; const right = phone ? frame.width - c : frame.width - c * 19; const seen = phone ? true : px > c * 2 && px < right && py > c * 4 && py < frame.height - c * 3; if (!seen) stage.fly({ x, y }, { side: phone ? 0 : 15 }); return () => undefined;
+  }, [cube?.address, leaving]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!none || leaving) return; stage.mood('sad'); return () => stage.mood('calm'); }, [none, leaving]);
+  const free = frame ? (phone ? Math.max(0, Math.floor((frame.rows - 9 - 14 - (wallet?.apps.length ? 2 : 0)) / 2)) : Math.max(1, Math.min(4, frame.rows - 20))) : 0; const asked = usePages(cube && !cube.empty ? `last ${cube.address}` : null, (from_, before) => from_.transfers({ who: cube?.address ?? '', before }), news); const list = asked.value ?? []; const few = Math.min(phone ? Math.min(3, free) : free, list.length); const lines = frame ? (phone ? Math.max(1, Math.min(6, Math.floor((frame.rows - 9 - 11) / 2))) : Math.max(1, Math.min(8, Math.floor((frame.rows - (frame.rows < 34 ? 13 : 17)) / 3)))) : 1; const most = phone ? 3 : Math.max(1, Math.floor(((frame?.rows ?? 36) - 14) / 3)); const holds = wallet?.holdings.slice(0, most).length ?? 0;
+  useEmpty('wallet', 'gather', 'tr', [[144, 468]], phone && !none); useHoles('wallet', none || (!wallet && !one.value) ? [['tr', phone ? [[1, 5, 3, 3], [14, 5]] : [[46, 3], [47, 4, 3, 3]]]] : holesOf(part, phone, wallet, part === 'transfers' ? Math.min(lines, list.length) : few, holds)); useLight('wallet', none ? null : phone ? { hold: 'tr', x: 540, y: 900, rx: 1000, ry: 900, lines: 0.5, glow: 0.03 } : { hold: 'tr', x: 3240, y: 620, rx: 1250, ry: 1000, lines: 0.62, glow: 0.03 }); if (!frame) return null;
+  const close = phone ? [972, 360, 72] : [2760, 180, 60];
   return <>
-    <div className="face"><CubeSign role={cube.role} empty={cube.empty} /><div><p className="face-name">{cube.name ? <>{cube.name.replace(/\.bud$/, '')}<wbr />.bud</> : shortOf(cube.address)}</p><p className="mono">{shortOf(cube.address, 7)}<Copy text={cube.address} label={t('copy')} /></p><p><button type="button" className="is-link" onClick={() => stage.fly(cube)}><i>x</i> {cube.x} <i>y</i> {cube.y}</button></p>{!cube.claimed && <p className="is-soft">{t('claimedNot')}</p>}</div></div>
-    <p className="large" title={`${exact(bud, 6, language)} BUD`}><b>{amountOf(bud, 6, language, whole(bud) >= 1e8)}</b> <span>BUD</span></p>{stake && <p className="is-soft staked"><Sign name="flower" size={18} />{amountOf(stake, 6, language)} BUD {t('staked')}</p>}
-    <div className="holds"><button type="button" onClick={() => to('tokens')} disabled={!holdings.length}><b>{count(holdings.length, language)}</b> {t('oneToken')}</button><button type="button" onClick={() => to('nfts')} disabled={!nfts}><b>{count(nfts, language)}</b> NFT</button><button type="button" onClick={() => go({ at: 'map', who: cube.name ?? cube.address, other: null })}><Sign name="sparkle" size={18} />{t('whom')}</button></div>
-    <h3 className="part-head">{t('last')}</h3>{last.value === undefined ? <Waits /> : list.length ? <>{list.map((one) => <TransferLine key={one.hash} one={one} of={cube.address} />)}<button type="button" className="button is-line" onClick={() => go({ at: 'transfers', who: cube.name ?? cube.address })}>{t('allTransfers')}</button></> : <p className="note">{t('noTransfers')}</p>}
-    {apps.length > 0 && <><h3 className="part-head">{t('lastApps')}</h3><ul className="apps-used">{apps.slice(0, 4).map(({ app: id, uses, last: at }) => { const app = known.find((one) => one.id === id); return app && <li key={id}><AppSign app={app} /><div><p>{app.name}</p><p className="is-green">{t(`of.${app.category}`)}</p></div><span className="line-end">{count(uses, language)} {t('uses')}<br />{ago(at, language)}</span></li>; })}</ul></>}
-    {sites.length > 0 && <><h3 className="part-head">{t('its')}</h3>{sites.map((site) => <div key={site.name + site.title} className="line is-plain"><Sign name="page" size={20} /><b>{site.title}</b><span className="line-more">{site.name}</span>{site.url ? <a className="line-end is-link" href={site.url} target="_blank" rel="noopener noreferrer">{t('open')}</a> : <span className="line-end">{t(site.kind)}</span>}</div>)}</>}</>;
+    <Press hold="tr" x={close[0]} y={close[1]} w={close[2]} h={close[2]} className="close fades" aria-label={t('close')} onClick={back}><i className="close-petals" /></Press>
+    {!none && <Head cube={cube} spin={!cube} from={from} />}
+    {wallet && <>
+      {part !== 'approval' && <Name wallet={wallet} phone={phone} />}
+      {part === 'all' && <All wallet={wallet} phone={phone} list={list.slice(0, few)} language={language} />}
+      {part === 'tokens' && <Tokens wallet={wallet} phone={phone} most={most} />}
+      {part === 'transfers' && <Transfers wallet={wallet} phone={phone} list={list} total={asked.total ?? list.length} lines={lines} next={asked.next} />}
+      {part === 'approval' && one.value && <Approval one={one.value} me={wallet.cube} phone={phone} live={source !== null} />}</>}
+    <span className="hush" role="status">{none ? t('nothing') : !wallet ? t('waits') : ''}</span></>;
 }
-function Tokens({ wallet }: { wallet: Wallet }) {
-  const tokens = useTokens(); const { t, language } = useWords(); const list = wallet.holdings.flatMap(({ token: id, amount }) => { const token = tokens.find((one) => one.id === id); return token ? [{ token, amount, worth: token.price === null ? null : whole(amount, token.decimals) * token.price }] : []; }); if (!list.length) return <Waits />;
-  return <>{list.map(({ token, amount, worth }) => <button key={token.id} type="button" className="line holding" onClick={() => go({ at: 'token', token: token.id })}><TokenSign token={token} /><span className="holding-name"><b>{amountOf(amount, token.decimals, language)} {token.symbol}</b><span className="line-more">{token.name} {t('ofNetwork')}</span></span><span className="line-end">{worth === null || token.id === BUD ? '' : `≈ ${amountOf(String(Math.round(worth * 1e6)), 6, language)} BUD`}</span></button>)}</>;
+function Name({ wallet, phone }: { wallet: Wallet; phone: boolean }) {
+  const { cube } = wallet; const { t } = useWords(); const frame = useFrame(); const { wallets } = useKept(); const kept = wallets.some((one) => one.address === cube.address); const [copied, setCopied] = useState(false); useEffect(() => { if (!copied) return; const timer = window.setTimeout(() => setCopied(false), 1400); return () => window.clearTimeout(timer); }, [copied]); if (!frame) return null; const short_ = `${cube.address.slice(0, 9)}…${cube.address.slice(-7)}`; const x = phone ? 288 : 3060; const own = cube.name !== null; const [a, b, c] = phone ? (own ? [362, 448, 510] : [392, 392, 470]) : own ? [242, 310, 362] : [254, 254, 320];
+  const save = () => { const { address, name, x: x_, y, role } = cube; if (kept) dropWallet(address); else keepWallet({ address, name, x: x_, y, role, mine: false }); };
+  return <>
+    {own && <Say hold="tr" x={x} y={a} size={phone ? 60 : 52} bold className="comes" style={{ '--late': '.18s' } as CSSProperties}>{nameOf(cube)}</Say>}
+    <Press hold="tr" x={x} y={b} className={`say comes ${own ? 'tone-2' : 'is-bold'}`} style={{ fontSize: letters(frame, own ? (phone ? 38 : 34) : phone ? 48 : 40), '--late': '.22s' } as CSSProperties} aria-label={`${short_}, ${copied ? t('copied') : t('copy')}`} onClick={() => { void navigator.clipboard?.writeText(cube.address).then(() => setCopied(true), () => undefined); }}><span className={copied ? 'is-copied' : ''}>{short_}</span></Press>
+    <Press hold="tr" x={x} y={c} className="say comes tone-0" style={{ fontSize: letters(frame, phone ? 38 : 34), '--late': '.26s' } as CSSProperties} onClick={() => { go({ at: 'land' }); stage.fly(cube); }}><span>{placeText(cube.x, cube.y)}</span></Press>
+    <Press hold="tr" {...(phone ? { x: 900, y: 498, w: 119, h: 57 } : { x: 3490, y: 246, w: 99, h: 48 })} className={`save fades${kept ? ' is-kept' : ''}`} style={{ '--late': '.3s' } as CSSProperties} aria-label={t(kept ? 'saved' : 'save')} aria-pressed={kept} onClick={save}><Mark name="key" /></Press></>;
 }
-function Nfts({ wallet }: { wallet: Wallet }) { const { cube } = wallet; const page = usePages(`nfts ${cube.address}`, (source, before) => source.nfts({ owner: cube.address, before })); const { t } = useWords(); if (page.failed) return <Failed again={page.again} />; if (!page.value) return <Waits />; if (!page.value.length) return <p className="note">{t('noNfts')}</p>; return <><ul className="things">{page.value.map((nft) => <li key={nft.id}><button type="button" onClick={() => go({ at: 'nft', id: nft.id })}><Thing nft={nft} /><span>{nft.title}</span></button></li>)}</ul>{page.next && <More onPress={page.next} busy={page.busy} />}</>; }
+const late = (s: number) => ({ '--late': `${s}s` }) as CSSProperties;
+function All({ wallet, phone, list, language }: { wallet: Wallet; phone: boolean; list: Transfer[]; language: Language }) {
+  const { cube, holdings, nfts, apps } = wallet; const { t } = useWords(); const known = useApps(); const who = cube.name ?? cube.address; const bud = holdings.find((one) => one.token === BUD)?.amount ?? '0'; const [n, rest] = split(short(bud, 6, language)); const app = apps[0] && known.find((one) => one.id === apps[0].app); const y = phone ? 1044 + list.length * 144 - (3 - list.length) * 0 : 780 + list.length * 60 + 60;
+  if (cube.empty) return <Amount phone={phone} x={phone ? 48 : 2820} y={phone ? 598 : 498} high={phone ? 120 : 92} n="0" rest="BUD" />;
+  return <><Amount phone={phone} x={phone ? 48 : 2820} y={phone ? 620 : 498} high={phone ? 140 : 92} n={n} rest={`${rest}${rest ? ' ' : ''}BUD`} />
+    <Leads x={phone ? 48 : 2820} y={phone ? 802 : 618} phone={phone} late_={0.32} onPress={() => go({ at: 'wallet', who, part: 'tokens' })}>{`${count(holdings.length, language)} ${t('tokens')}`}</Leads>
+    {nfts > 0 && <Leads x={phone ? 396 : 3060} y={phone ? 802 : 618} phone={phone} late_={0.36} onPress={() => go({ at: 'nfts', owner: who })}>{`${count(nfts, language)} NFT`}</Leads>}
+    {list.length > 0 && <><Leads x={phone ? 48 : 2820} y={phone ? 946 : 730} phone={phone} late_={0.4} onPress={() => go({ at: 'wallet', who, part: 'transfers' })}>{t('transfers')}</Leads>{list.map((one, i) => <Line key={one.hash} one={one} me={cube} phone={phone} y={phone ? 1044 + i * 144 : 780 + i * 60} late_={0.42 + i * 0.05} />)}</>}
+    {app && <Press hold="tr" {...(phone ? { x: 48, y, w: 480, h: 120 } : { x: 2820, y, w: 480, h: 120 })} className="comes" style={late(0.62)} aria-label={app.name} onClick={() => go({ at: 'ecosystem', open: false })}><span className="app-line"><i style={{ backgroundImage: `url(${signOf(app) ?? ''})` }} /><span className="say">{app.name}</span></span></Press>}</>;
+}
+/** His numbers, and beside their foot what they count. */
+export function Amount({ x, y, high, n, rest, phone, hold = 'tr', tone = 2, late_ = 0.28, size }: { x: number; y: number; high: number; n: string; rest: string; phone: boolean; hold?: 'tr' | 'tl' | 'tc' | 'mc' | 'ml'; tone?: 0 | 1 | 2 | 3; late_?: number; size?: number }) { const frame = useFrame(); if (!frame) return null; const letter = size ?? (phone ? 42 : 36); return <Put hold={hold} x={x} y={y} className="amount rises" style={{ ...late(late_), gap: `calc(var(--u) * ${phone ? 28 : 26})` }}><Digits value={n} high={high} />{rest && <span className={`say tone-${tone} fades`} style={{ fontSize: letters(frame, letter), ...late(late_ + 0.12) }}>{rest}</span>}</Put>; }
+/** A word that leads further: his arrow beside it says so. */
+function Leads({ x, y, phone, late_, onPress, children }: { x: number; y: number; phone: boolean; late_: number; onPress: () => void; children: string }) { const frame = useFrame(); if (!frame) return null; return <Press hold="tr" x={x} y={y} className="leads comes" style={{ fontSize: letters(frame, phone ? 44 : 36), ...late(late_) }} onClick={onPress}><span className="say">{children}</span><span className="leads-way"><Mark name="send" /></span></Press>; }
+function Line({ one, me, phone, y, late_ }: { one: Transfer; me: Cube; phone: boolean; y: number; late_: number }) {
+  const frame = useFrame(); const tokens = useTokens(); const { t, language } = useWords(); const out = one.from === me.address; const cubes = useCubes([out ? one.to : one.from]); const other = cubes(out ? one.to : one.from); if (!frame) return null; const token = tokens.find((had) => had.id === one.token); const s = phone ? 72 : 60; const x0 = phone ? 36 : 2820; const at = phone ? [104, 372, 504, 608] : [84, 330, 420, 504]; const u = frame.unit; const size = letters(frame, phone ? 44 : 36); const amount = short(one.amount, token?.decimals ?? 6, language);
+  return <div className="comes" style={late(late_)}><Press hold="tr" x={x0} y={y} w={at[2] - (phone ? 12 : 8)} h={s} aria-label={`${amount} ${one.token}, ${t(out ? 'sent' : 'got')}`} onClick={() => go({ at: 'transfer', hash: one.hash, who: me.name ?? me.address })}><TokenSign token={one.token} className="line-token" /><span className="put say" style={{ left: at[0] * u, top: 0, lineHeight: `${s * u}px`, fontSize: size }}>{amount}</span><span className="put" style={{ left: at[1] * u, top: 0, width: s * u, height: s * u }}><Way out={out} /></span></Press>
+    <Press hold="tr" x={x0 + at[2]} y={y} w={phone ? 460 : 360} h={s} onClick={() => go({ at: 'wallet', who: other.name ?? other.address, part: 'all' })}><Who cube={other} className="line-token" /><span className="put say" style={{ left: (at[3] - at[2]) * u, top: 0, lineHeight: `${s * u}px`, fontSize: size }}>{nameOf(other, 4)}</span></Press></div>;
+}
+
+function Tokens({ wallet, phone, most }: { wallet: Wallet; phone: boolean; most: number }) {
+  const tokens = useTokens(); const { language } = useWords(); const list = wallet.holdings.slice(0, most).flatMap(({ token: id, amount }) => { const token = tokens.find((one) => one.id === id); return token ? [{ token, amount }] : []; });
+  return <>{list.map(({ token, amount }, i) => { const [n, rest] = split(short(amount, token.decimals, language)); const first = phone && i === 0; const y = phone ? (first ? 618 : 660 + i * 216) : 480 + i * 180; const s = first ? 144 : 120; return <Press key={token.id} hold="tr" x={phone ? 48 : 2820} y={y} w={phone ? 860 : 660} h={s} className="token-line" aria-label={`${n} ${rest} ${token.symbol}`} onClick={() => go({ at: 'token', token: token.id, near: null })}><span className="token-row"><span className="comes token-big" style={{ width: `calc(var(--u) * ${s})`, height: `calc(var(--u) * ${s})`, ...late(0.06 + i * 0.07) }}><TokenSign token={token.id} /></span><span className="amount rises" style={{ ...late(0.12 + i * 0.07), gap: `calc(var(--u) * ${phone ? 26 : 24})` }}><Digits value={n} high={first ? 140 : phone ? 108 : 76} /><span className="say tone-2" style={{ fontSize: `max(12.5px, calc(var(--u) * ${phone ? 42 : 34}))` }}>{`${rest}${rest ? ' ' : ''}${token.symbol}`}</span></span></span></Press>; })}</>;
+}
+
+/** All of them, one under the other over the land: each has a cube at its head, which shows how far it is approved. */
+function Transfers({ wallet, phone, list, total, lines, next }: { wallet: Wallet; phone: boolean; list: Transfer[]; total: number; lines: number; next: (() => void) | null }) {
+  const frame = useFrame(); const tokens = useTokens(); const { t, language } = useWords(); const me = wallet.cube; const cubes = useCubes(useMemo(() => list.map((one) => (one.from === me.address ? one.to : one.from)), [list, me.address])); const place_ = useRef<HTMLDivElement>(null); const narrow = !phone && (frame?.columns ?? 64) < 58; const shown = Math.min(lines, list.length); const [first, setFirst] = useState(0);
+  const low = !phone && (frame?.rows ?? 36) < 34; const left = low ? 660 : 480; useEmpty('lines', 'gather', phone ? 'tr' : 'tl', Array.from({ length: Math.max(1, shown) }, (_, i) => (phone ? [72, 864 + i * 144] : [left + 60, (low ? 600 : 660) + i * 180]) as [number, number]), list.length > 0);
+  useHoles('lines', phone || !frame ? null : [['tl', Array.from({ length: shown }, (_, i): Hole => [left / 60, (low ? 9 : 10) + i * 3, Math.min(frame.columns - left / 60 - 4, [46, 45, 47, 46, 48, 45, 47, 46][i % 8]), 2])]], (c, r) => (c - 8) * 0.008 + (r - 10) * 0.018);
+  const scroll = () => { const one = place_.current; if (!one || !frame) return; const at = Math.round(one.scrollTop / (frame.cell * (phone ? 2 : 3))); setFirst(at); if (next && one.scrollTop + one.clientHeight * 2 > one.scrollHeight) next(); }; if (!frame) return null; const u = frame.unit; const top = phone ? 792 : low ? 540 : 600; const step = phone ? 144 : 180;
+  return <><Amount phone={phone} hold={phone ? 'tr' : 'tl'} x={phone ? 48 : left} y={phone ? 606 : low ? 344 : 374} high={phone ? 120 : 92} n={count(total, language)} rest={t('transfer')} late_={0.08} size={phone ? 44 : 36} tone={2} />
+    <div ref={place_} className="put lines" style={{ ...place(frame, phone ? 'tr' : 'tl', phone ? 0 : left, top, phone ? 1080 : (frame.columns - left / 60 - 2) * 60, shown * step), scrollPaddingTop: 0 }} onScroll={scroll} tabIndex={list.length > shown ? 0 : -1} role="list" aria-label={t('transfers')}>
+      {list.map((one, i) => {
+        const out = one.from === me.address; const other = cubes(out ? one.to : one.from); const token = tokens.find((had) => had.id === one.token); const amount = short(one.amount, token?.decimals ?? 6, language); const [n, rest] = split(amount); const seen = i >= first - 1 && i <= first + lines; const open = () => go({ at: 'transfer', hash: one.hash, who: me.name ?? me.address }); const hash = `${one.hash.slice(0, 8)}…${one.hash.slice(-8)}`; const final = one.grade !== 'block';
+        return <div key={one.hash} role="listitem" className="line-row" style={{ height: step * u }}>{phone ? <>
+          <Press className="line-open comes" style={{ left: 36 * u, top: 36 * u, width: 460 * u, height: 72 * u, ...late(0.1 + (i % lines) * 0.045) }} onClick={open}><TokenSign token={one.token} className="line-token" /><span className="put say" style={{ left: 104 * u, top: -12 * u, fontSize: letters(frame, 44) }}>{amount}<Hush>{` ${one.token}, ${t(out ? 'sent' : 'got')}, `}</Hush></span><span className="put say tone-2" style={{ left: 104 * u, top: 44 * u, fontSize: letters(frame, 32) }}>{when(one.at, language)}</span><span className="put" style={{ left: 372 * u, top: 0, width: 72 * u, height: 72 * u }}><Way out={out} /></span></Press>
+          <Press className="line-open comes" style={{ left: 540 * u, top: 36 * u, width: 500 * u, height: 72 * u, ...late(0.12 + (i % lines) * 0.045) }} onClick={() => go({ at: 'wallet', who: other.name ?? other.address, part: 'all' })}><Who cube={other} className="line-token" /><span className="put say" style={{ left: 104 * u, top: -12 * u, fontSize: letters(frame, 44) }}>{nameOf(other, 4)}</span><span className="put say tone-0" style={{ left: 104 * u, top: 44 * u, fontSize: letters(frame, 32) }}>{hash}</span></Press></> : seen && <>
+          <Press className="line-open comes" style={{ left: 30 * u, top: 0, width: 760 * u, height: 120 * u, ...late(0.16 + (i % lines) * 0.05) }} aria-label={`${amount} ${one.token}, ${t(out ? 'sent' : 'got')}`} onClick={open}><i className={`put line-cube${final ? ' is-final' : ''}`} style={{ left: 0, top: 30 * u, width: 60 * u, height: 60 * u }} /><span className="put" style={{ left: 120 * u, top: 30 * u, width: 60 * u, height: 60 * u }}><TokenSign token={one.token} className="fills" /></span><span className="put amount" style={{ left: 204 * u, top: 26 * u }}><Digits value={n} high={68} />{rest && <span className="say tone-2" style={{ fontSize: letters(frame, 34) }}>{rest}</span>}</span><span className="put" style={{ left: 660 * u, top: 30 * u, width: 60 * u, height: 60 * u }}><Way out={out} /></span></Press>
+          <Press className="line-open comes" style={{ left: 810 * u, top: 0, width: 560 * u, height: 120 * u, ...late(0.2 + (i % lines) * 0.05) }} onClick={() => go({ at: 'wallet', who: other.name ?? other.address, part: 'all' })}><Who cube={other} className="put line-who" /><span className="put say is-bold" style={{ left: 144 * u, top: 34 * u, fontSize: letters(frame, 42) }}>{nameOf(other, 5)}</span></Press>
+          {!narrow && <span className="comes" style={late(0.24 + (i % lines) * 0.05)}><span className="put say tone-2" style={{ left: 1410 * u, top: 39 * u, fontSize: letters(frame, 34) }}>{when(one.at, language)}</span><span className="put say tone-2" style={{ left: 1830 * u, top: 39 * u, fontSize: letters(frame, 34) }}>{short(one.fee, 6, language)}</span><span className="put say tone-0" style={{ left: 2100 * u, top: 39 * u, fontSize: letters(frame, 34) }}>{hash}</span></span>}</>}</div>;
+      })}</div></>;
+}
+
+/** One transfer: from whom, what, to whom, and in one place how often it is approved. His four petals fill, and become a cube. */
+function Approval({ one, me, phone, live }: { one: Transfer; me: Cube; phone: boolean; live: boolean }) {
+  const frame = useFrame(); const tokens = useTokens(); const { t, language } = useWords(); const out = one.from === me.address; const id = out ? one.to : one.from; const cubes = useCubes([id]); const other = cubes(id); const { status } = useNetwork(); const token = tokens.find((had) => had.id === one.token); const done = one.grade !== 'block' || (status !== null && status.final >= one.block) ? 2 : 1; const [seen, setSeen] = useState(1); const there = other.x !== undefined && other.y !== undefined ? { x: other.x, y: other.y } : null;
+  useEffect(() => { if (done < 2) return; const timer = window.setTimeout(() => setSeen(2), calm() ? 0 : 1250); return () => window.clearTimeout(timer); }, [done]); useEffect(() => { if (!live || !there) return; const timer = window.setTimeout(() => (out ? stage.replay(me, there, one.token, id) : stage.replay(there, me, one.token, me.address)), 260); return () => window.clearTimeout(timer); }, [one.hash, there?.x, there?.y]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!frame) return null; const amount = short(one.amount, token?.decimals ?? 6, language); const f = (wide: number, small: number) => (phone ? small : wide);
+  return <><Say hold="tr" x={f(2910, 144)} y={f(447, 590)} size={f(36, 44)} bold middle className="fades" style={late(0.1)}>{nameOf(me, 4)}</Say>
+    <Put hold="tr" {...(phone ? { x: 432, y: 370, w: 108, h: 108 } : { x: 3120, y: 270, w: 120, h: 120 })} className="comes" style={late(0.12)}><TokenSign token={one.token} className="fills" /></Put><Say hold="tr" x={f(3180, 486)} y={f(397, 486)} size={f(36, 56)} middle className="fades" style={late(0.16)}>{amount}</Say><Put hold="tr" {...(phone ? { x: 450, y: 554, w: 72, h: 72 } : { x: 3147, y: 433, w: 66, h: 66 })} className="fades" style={late(0.2)}><Way out={out} /></Put>
+    <Press hold="tr" {...(phone ? { x: 720, y: 360, w: 216, h: 216 } : { x: 3420, y: 240, w: 180, h: 180 })} className="comes" style={late(0.2)} aria-label={nameOf(other)} onClick={() => go({ at: 'wallet', who: other.name ?? other.address, part: 'all' })}><Who cube={other} className="fills" /></Press><Say hold="tr" x={f(3510, 828)} y={f(449, 586)} size={f(36, 44)} middle className="fades" style={late(0.24)}>{nameOf(other, 4)}</Say>
+    <Put hold="tr" {...(phone ? { x: 72, y: 756, w: 360, h: 360 } : { x: 2820, y: 660, w: 240, h: 240 })} className={`approval fades${seen > 1 ? ' is-done' : ''}`} style={late(0.1)}><Petals full={seen > 1 ? 15 : 9} /><i className="who is-cube fills approval-cube" /></Put>
+    <Put hold="tr" {...(phone ? { x: 560, y: 756, w: 288, h: 360 } : { x: 3170, y: 660, w: 186, h: 232 })} className="count fades" style={{ ...late(0.14), '--at': seen - 1 } as CSSProperties} role="status" aria-label={`${seen} ${t('approved')}`}><span className="count-way"><Digits value="1" high={phone ? 360 : 232} /><Digits value="2" high={phone ? 360 : 232} /></span></Put></>;
+}
+export { useView };

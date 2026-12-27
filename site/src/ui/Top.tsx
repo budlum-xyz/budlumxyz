@@ -1,75 +1,51 @@
 /**
- * What stands on every screen, where it is drawn: the name in the middle, the
- * sparkle above on the right with the three cubes beside it, the four words
- * below on the left, the key in the middle below, and on the right the place
- * one is at. None of it lies on anything: the cubes are missing there.
+ * What stands on every screen, always in the same place: the name, the
+ * sparkle with the three grounds, the four words and the key. The cubes are
+ * gone where they stand. As long as the network is an example, it says so.
  */
-import { useEffect, useRef, type CSSProperties } from 'react';
-import { count } from '../../../shared/amounts.ts';
-import { CubesOf, Ring } from '../look/Choose.tsx';
-import { putOn, useLook } from '../look/look.ts';
-import { KEY } from '../own/key.ts';
-import { SIGNS } from '../own/signs.ts';
-import { useGoing } from '../own/going.ts';
-import { go, nextFree, useFresh, useKept, useView, type View } from '../store.ts';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { GROUNDS, putOn, snap, STEP, useLook } from '../look/look.ts';
 import { useNetwork } from '../net/network.ts';
-import { speak, useWords } from '../words.ts';
+import { go, useView, type View } from '../store.ts';
+import { useWords, type Word } from '../words.ts';
 import { stage } from '../world/stage.ts';
-import { Cut, on, useFrame, useStage } from './bits.tsx';
-import { showMenu, useMenu } from './menu.ts';
-import { wideOf } from './Names.tsx';
-import { planOf } from './plan.ts';
+import type { Hole } from '../world/frame.ts';
+import { letters, Mark, Press, Put, Say, tightOf, useFrame, useHoles, useStage, Written } from './bits.tsx';
 
-export function Name() {
-  const frame = useFrame(); const { t } = useWords(); if (!frame) return null; const { logo } = planOf(frame);
-  return <Cut at={logo} className="name"><button type="button" aria-label={`Budlum, ${t('home')}`} title={t('home')} onClick={() => { go({ at: 'land' }); stage.home(); }}><span className="wordmark" /></button></Cut>;
+const PLACES = [['go', { at: 'go' }], ['market', { at: 'market', price: false }], ['ecosystem', { at: 'ecosystem', open: false }], ['participation', { at: 'participation' }]] as const satisfies readonly (readonly [string, View])[];
+/** Where the four words stand: x, y, how wide and how high they can be pressed. */
+const WIDE = { go: [182, 1740, 120, 60], market: [182, 1800, 240, 60], ecosystem: [182, 1860, 330, 60], participation: [182, 1920, 430, 60] } as const;
+const PHONE = { go: [48, 1656, 160, 72], market: [480, 1656, 280, 72], ecosystem: [48, 1800, 400, 72], participation: [480, 1800, 540, 72] } as const;
+const HOLES = { wide: [['bl', [[3, 29, 2, 1], [3, 30, 4, 1], [3, 31, 5, 1], [3, 32, 7, 1]]], ['tr', [[61, 1, 2, 2]]]], phone: [['tc', [[4, 2, 8, 1]]], ['tr', [[13, 2, 2, 2]]], ['bl', [[1, 23, 2, 1], [7, 23, 4, 1], [1, 25, 6, 1], [7, 25, 8, 1]]]] } as const;
+/** The cubes of the key: they turn with it. */
+const LOCK = { wide: [[30, 33, 4, 2]], phone: [[5, 29, 6, 2]] } as const; const TURNED = { wide: [[30, 32, 2, 4]], phone: [[7, 28, 2, 4]] } as const;
+const NAMES: Record<(typeof GROUNDS)[number], Word> = { dark: 'black', colored: 'green', light: 'white' };
+
+export function Top() {
+  const { source } = useNetwork(); const frame = useFrame(); const view = useView(); const { t } = useWords(); const phone = frame?.phone ?? false; const own = view.at === 'own'; const tight = tightOf(frame); const away = useStage((shown) => shown.finds) && phone; useHoles('top', phone ? (away ? HOLES.phone.slice(0, 2) : HOLES.phone) : [['tc', [[21 + tight, 3, 22 - tight * 2, 1]]], ...HOLES.wide]); useHoles('lock', [['bc', (own ? TURNED : LOCK)[phone ? 'phone' : 'wide']]]); if (!frame) return null; const words = phone ? PHONE : WIDE; const here = PLACES.find(([, one]) => one.at === view.at)?.[0]; const said = { fontSize: letters(frame, phone ? 44 : 38) };
+  return <>
+    <Press hold="tc" {...(phone ? { x: 342, y: 156, w: 396, h: 48 } : { x: 1689, y: 62, w: 462, h: 56 })} className="name" aria-label={t('home')} onClick={() => { go({ at: 'land' }); stage.home(); }}><i className="logo" /></Press>
+    <Grounds />
+    <nav className={`places${here ? ' has-one' : ''}${away ? ' is-away' : ''}`} inert={away} aria-label={t('menu')}>{PLACES.map(([name, to]) => { const [x, y, w, h] = words[name]; return <Press key={name} hold="bl" x={x} y={y} w={w} h={h} className={here === name ? 'is-here' : ''} aria-label={name} aria-current={here === name ? 'page' : undefined} onClick={() => go(here === name ? { at: 'land' } : to)}><Written word={name} /></Press>; })}</nav>
+    {source?.example && <Say hold={phone ? 'bl' : 'br'} x={phone ? 48 : 3780} y={phone ? 2160 : 2039} size={phone ? 34 : 30} tone={3} className={`tells${phone ? '' : ' is-right'}`}>{t('example')}</Say>}
+    <Press hold="bc" {...(phone ? { x: 432, y: 2108, w: 216, h: 104 } : { x: 1830, y: 1996, w: 180, h: 87 })} className={`lock${own ? ' is-open' : ''}`} aria-label={t('own')} aria-pressed={own} onClick={() => go(own ? { at: 'land' } : { at: 'own' })}><Mark name="key" />{!own && <span className="says is-right" style={said}>{t('own')}</span>}</Press>
+  </>;
 }
 
-/** The sparkle turns into the cross, and beside it are the colours: the ground, the writing, and the ring under the third. */
-export function Sparkle() {
-  const frame = useFrame(); const open = useMenu(); const look = useLook(); const { t, language } = useWords(); const place = useRef<HTMLDivElement>(null); const button = useRef<HTMLButtonElement>(null); const going = useGoing(open, 240); const view = useView();
-  useEffect(() => {
-    if (!open) return; const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); showMenu(false); button.current?.focus(); } }; const press = (event: PointerEvent) => { if (!(event.target instanceof Node) || place.current?.contains(event.target)) return; if (frame?.phone || !(event.target instanceof Element) || !event.target.closest('.panel')) showMenu(false); };
-    document.addEventListener('keydown', key, true); document.addEventListener('pointerdown', press); return () => { document.removeEventListener('keydown', key, true); document.removeEventListener('pointerdown', press); };
-  }, [open, frame]);
-  useEffect(() => { if (frame?.phone) showMenu(false); }, [view, frame?.phone]);
-  if (!frame) return null; const { sparkle: [c, r], cubes, ring, inner, more } = planOf(frame, open); const cross = `${c} ${r + 1} 3 1;${c + 1} ${r} 1 1;${c + 1} ${r + 2} 1 1`;
+/** The sparkle turns, and beside it lie the three grounds; on the coloured one the ring under them turns its hue. */
+function Grounds() {
+  const frame = useFrame(); const [open, setOpen] = useState(false); const place = useRef<HTMLDivElement>(null); const { ground, hue } = useLook(); const { t } = useWords(); const view = useView(); const phone = frame?.phone ?? false; const ring = open && ground === 'colored'; const three: readonly Hole[] = phone ? [[9, 3, 4, 1]] : [[57, 2, 3, 1]]; const round: readonly Hole[] = phone ? [[10, 4, 2, 1], [9, 5, 4, 2], [10, 7, 2, 1]] : [[57, 4, 2, 1], [56, 5, 4, 2], [57, 7, 2, 1]];
+  useHoles('grounds', open ? [['tr', ring ? [...three, ...round] : three]] : null); useEffect(() => { setOpen(false); }, [view]);
+  useEffect(() => { if (!open) return; const press = (event: Event) => { if (event.target instanceof Node && !place.current?.contains(event.target)) setOpen(false); }; const key = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setOpen(false); } }; document.addEventListener('pointerdown', press); document.addEventListener('keydown', key, true); return () => { document.removeEventListener('pointerdown', press); document.removeEventListener('keydown', key, true); }; }, [open]);
+  if (!frame) return null; const at = phone ? { x: 612, y: 216, s: 72, gap: 96 } : { x: 3420, y: 120, s: 60, gap: 60 };
   return <div ref={place}>
-    <div className="sparkle" style={on([c, r, 3, 3])} data-hole={cross}><button ref={button} type="button" className={open ? 'is-open' : ''} aria-label={t('menu')} title={t('menu')} aria-expanded={open} aria-controls="colours" onClick={() => showMenu(!open)}><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="sparkle-light" x1="0.08" y1="0" x2="1" y2="0"><stop offset="0" className="sparkle-1" /><stop offset="1" className="sparkle-2" /></linearGradient></defs><path d={SIGNS.sparkle.body?.[0]} fill="url(#sparkle-light)" /></svg></button></div>
-    <div id="colours" hidden={!open && !going}>{(open || going) && <div className={going === 'goes' ? 'is-going' : 'comes is-quick'}>
-      <Cut at={cubes} className="colour-cubes"><CubesOf look={look} onLook={(next) => putOn(next)} names={{ ground: t('ground'), ink: t('ink'), ring: t('ring'), hue: t('hue') }} shown onShown={() => place.current?.querySelector<HTMLElement>('.ring')?.focus()} /></Cut>
-      <Cut at={ring} className="colour-ring"><Ring hue={look.hue} label={t('hue')} goes={going === 'goes'} onHue={(hue) => putOn({ hue })} /></Cut>
-      {frame.phone && <Cut at={inner}><Words inside /></Cut>}
-      <Cut at={more} className="colour-more"><button type="button" lang={language === 'tr' ? 'en' : 'tr'} onClick={() => speak(language === 'tr' ? 'en' : 'tr')}>{t('language')}</button><a href="https://budlum.com/" rel="noopener">budlum.com</a><a href="https://github.com/budlum-xyz" rel="noopener">GitHub</a></Cut></div>}</div></div>;
+    {open && <div className="grounds" role="group" aria-label={t('ground')}>{GROUNDS.map((one, i) => <Press key={one} hold="tr" x={at.x + i * at.gap} y={at.y} w={at.s} h={at.s} style={{ '--i': 2 - i } as CSSProperties} aria-label={t(NAMES[one])} aria-pressed={ground === one} onClick={() => putOn({ ground: one })}><i className={`put ground is-${one}`} style={{ inset: 0 }} /></Press>)}</div>}
+    {ring && <Ring hue={hue} phone={phone} label={t('ring')} />}
+    <Press hold="tr" {...(phone ? { x: 912, y: 156, w: 120, h: 120 } : { x: 3660, y: 60, w: 120, h: 120 })} className={`turns${open ? ' is-on' : ''}`} aria-label={t('ground')} aria-expanded={open} onClick={() => setOpen((had) => !had)}><Mark name="sparkle" /><Mark name="sparkle-open" />{!open && <span className="says is-left" style={{ fontSize: letters(frame, 38) }}>{t('ground')}</span>}</Press>
+  </div>;
 }
-
-const FOUR: readonly { word: string; view: View }[] = [{ word: 'go', view: { at: 'go', way: null } }, { word: 'market', view: { at: 'market' } }, { word: 'ecosystem', view: { at: 'ecosystem', of: 'all' } }, { word: 'participation', view: { at: 'participation' } }];
-/** Go, market, ecosystem and participation, in the letters of the brand. */
-export function Words({ inside = false }: { inside?: boolean }) {
-  const frame = useFrame(); const view = useView(); if (!frame || (frame.phone && !inside)) return null; const { words: [c, r] } = planOf(frame);
-  const all = FOUR.map(({ word, view: to }, i) => { const here = view.at === to.at; return <button key={word} type="button" className={`word${here ? ' is-here' : ''}`} style={inside ? undefined : { ...on([c, r + i, 8, 1]), width: 'auto' }} data-hole={inside ? undefined : ''} aria-current={here ? 'page' : undefined} onClick={() => go(here ? { at: 'land' } : to)}><span>{word}</span></button>; });
-  return <nav className={`words${inside ? ' is-inside' : ''}`} aria-label="Budlum">{all}</nav>;
-}
-
-/** The key of the brand page. It turns, and one's own place is open. */
-export function KeyOf() {
-  const frame = useFrame(); const view = useView(); const which = useStage((shown) => shown.which); const { t } = useWords(); if (!frame) return null; const own = which === 'own'; const { key, turned } = planOf(frame); const at = own ? turned : key;
-  return <div className="key-place" style={on([key[0], key[1] - 1, 4, 3])} data-hole={at.join(' ')}><button type="button" className={`key${own ? ' is-turned' : ''}`} aria-label={t(own ? 'keyBack' : 'key')} title={t(own ? 'keyBack' : 'key')} aria-pressed={own} onClick={() => go(own ? { at: 'land' } : view.at === 'own' ? { at: 'land' } : { at: 'own' })}><KeyDrawing /></button></div>;
-}
-export function KeyDrawing() {
-  return <svg viewBox="0 0 400 192" aria-hidden="true"><defs><linearGradient id="key-light" x1="0" y1="0.42" x2="1" y2="0.58"><stop offset="0" className="key-1" /><stop offset="0.24" className="key-2" /><stop offset="0.49" className="key-3" /><stop offset="0.77" className="key-2" /><stop offset="1" className="key-1" /></linearGradient></defs><path className="key-body" d={KEY} /><path d={KEY} fill="url(#key-light)" /></svg>;
-}
-
-/** For whoever is here for the first time: what this is, and where to begin. It is gone as soon as somebody does anything here. */
-export function Hint() {
-  const frame = useFrame(); const view = useView(); const which = useStage((shown) => shown.which); const { t } = useWords(); const fresh = useFresh(); const { wallets } = useKept(); if (!frame || !fresh || wallets.length || view.at !== 'land' || which !== 'land') return null; const { mid, hint: [, row, most, high] } = planOf(frame); const parts = t('hint').split(/(?<=\.) /); const face = '400 14.5px "Bricolage Grotesque", sans-serif'; const wide = Math.min(most, 2 * Math.ceil(((high > 1 ? Math.max(...parts.map((one) => wideOf(one, face))) : wideOf(t('hint'), face)) + 34) / frame.cell / 2));
-  return <Cut at={[mid - wide / 2, row, wide, high]} className="hint comes"><button type="button" onClick={() => go({ at: 'place', ...nextFree() })}>{parts.map((one, i) => <span key={one}>{i ? ` ${one}` : one}</span>)}</button></Cut>;
-}
-
-/** Where one is, or where the pointer is, and which block the network has made last. */
-export function Foot() {
-  const frame = useFrame(); const at = useStage((shown) => shown.at); const point = useStage((shown) => shown.point); const which = useStage((shown) => shown.which); const { status } = useNetwork(); const { t, language } = useWords(); if (!frame) return null; const { foot: [c, r] } = planOf(frame); const right: CSSProperties = frame.phone ? { ...on([c, r, 16, 1]) } : { position: 'absolute', right: `calc(100vw - var(--x0) - var(--c) * ${c})`, top: `calc(var(--y0) + var(--c) * ${r})`, height: 'var(--c)' };
-  const own = frame.phone ? '' : undefined; return <div className="foot" style={right} data-hole={frame.phone ? undefined : ''}>
-    {which === 'land' && <button type="button" className="foot-at" data-at={`${at.x} ${at.y}`} data-hole={own} title={t('home')} onClick={() => { go({ at: 'land' }); stage.home(); }}><span className="hush">{t('place')}</span><i>x</i>{(point ?? at).x}<i>y</i>{(point ?? at).y}</button>}
-    {status && <button type="button" className="foot-block" data-hole={own} onClick={() => go({ at: 'transfers', who: null })}>{t('block')} <b>{count(status.block, language)}</b></button>}{status?.example && <span className="foot-example" data-hole={own} title={t('exampleSays')} tabIndex={0} role="note" aria-label={`${t('example')}. ${t('exampleSays')}`}>{t('example')}</span>}</div>;
+function Ring({ hue, phone, label }: { hue: number; phone: boolean; label: string }) {
+  const held = useRef(false); const point = (event: PointerEvent<HTMLDivElement>) => { const { left, top, width, height } = event.currentTarget.getBoundingClientRect(); putOn({ hue: snap((Math.atan2(event.clientX - left - width / 2, top + height / 2 - event.clientY) * 180) / Math.PI + 270) }); };
+  const key = (event: KeyboardEvent) => { const by = ({ ArrowRight: STEP, ArrowUp: STEP, ArrowLeft: -STEP, ArrowDown: -STEP } as Record<string, number>)[event.key]; if (by) { event.preventDefault(); putOn({ hue: snap(hue + by) }); } };
+  return <Put hold="tr" {...(phone ? { x: 616, y: 300, w: 280, h: 280 } : { x: 3360, y: 240, w: 240, h: 240 })} className="ring" style={{ '--at': `${hue + 90}deg` } as CSSProperties} role="slider" tabIndex={0} aria-label={label} aria-valuemin={0} aria-valuemax={348} aria-valuenow={hue} onKeyDown={key} onPointerDown={(event) => { held.current = true; event.currentTarget.setPointerCapture(event.pointerId); point(event); }} onPointerMove={(event) => { if (held.current) point(event); }} onPointerUp={() => { held.current = false; }} onPointerCancel={() => { held.current = false; }} />;
 }
