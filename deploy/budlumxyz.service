@@ -1,0 +1,31 @@
+# /etc/systemd/system/budlumxyz.service
+[Unit]
+Description=The server of budlum.xyz
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=budlumxyz
+WorkingDirectory=/opt/budlumxyz
+ExecStart=/usr/bin/node server/src/main.ts
+Environment=BUDLUM_RPC=http://127.0.0.1:8545
+Environment=DATA=/var/lib/budlumxyz/land.sqlite
+Environment=PROXIES=1
+# Environment=CHAIN_ID=45261
+# Environment=BUDLUM_RPC_KEY_FILE=/etc/budlumxyz/key
+Restart=always
+RestartSec=3
+StateDirectory=budlumxyz
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+LockPersonality=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

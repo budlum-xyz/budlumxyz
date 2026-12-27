@@ -1,13 +1,49 @@
 # budlum.xyz
 
-The page at [budlum.xyz](https://budlum.xyz). Plain HTML and CSS: there is nothing to build.
+The land of Budlum: an open grid that begins at 0, 0 and goes on in every direction. Every cube on it is a wallet. Somebody comes, looks for a free cube, opens a wallet on it, and from then on that place is theirs. Everything on the network can be found from here: wallets, `.bud` names and the sites behind them, tokens of every network that comes together in Budlum, NFTs, applications, blocks, places.
 
-GitHub Pages serves the root of `main` (Settings, Pages, Deploy from a branch). A push to `main` publishes the site. `CNAME` holds the domain and has to stay.
+The page only looks. It has no wallet inside and sends nothing to the chain.
 
-To see it locally:
+## Where things are
+
+| | |
+|---|---|
+| `site/` | The page: React and two canvases, built with Vite. `src/world` is the land, `src/stones` the maps of stones, `src/ui` everything that opens. `src/own` and `src/look` are the drawings and colours of Garden 1.2, taken over from [budlum.com](https://github.com/budlum-xyz/budlum.com) as they are |
+| `server/` | Follows a node of Budlum and answers the page. [server/README.md](server/README.md) |
+| `shared/` | What both of them mean by the same words, the rules of the land, and the example network |
+| `wallet/` | The protocol's own wallet core, compiled for the browser: it makes the 24 words, the address, and the proof with which a cube is taken |
+| `deploy/` | systemd, Docker and Caddy for the server |
+| `index.html`, `404.html`, `assets/`, `fonts/`, … | The page as it is built. Nobody writes here by hand |
+
+The drawings are in the Figma file of the brand, on the page `budlum.xyz`.
+
+## To work on it
+
+Node 22.18 or newer.
 
 ```bash
-python3 -m http.server 8000
+npm ci
+npm run dev          # the page, http://127.0.0.1:5174
+npm run server       # the server, asks http://127.0.0.1:8545 unless BUDLUM_RPC says otherwise
+npm test             # the land, the search, the example network, the server
+npm run build        # checks the types, builds the page and lays it at the root
+npm run preview      # what was built, served as GitHub Pages does it
+npm run test:e2e     # walks through the built page, on a desk and on a phone
+npm run wallet       # builds wallet/ again; needs Rust with wasm32-unknown-unknown
 ```
 
-The brand's assets come from [budlum.com](https://github.com/budlum-xyz/budlum.com). Bricolage Grotesque is under the SIL Open Font License, in `licenses/`.
+## How it is published
+
+GitHub Pages serves the root of `main` (Settings, Pages, Deploy from a branch). `npm run build` puts the page there, and the commit goes with it; the check `Page` refuses a change whose built page is not the one its source builds. `CNAME` holds the domain and has to stay.
+
+## Which network it shows
+
+`site/public/config.json` names the servers the page may ask, the first that answers is taken. As long as the list is empty, or none of them answers, the page shows an example network that is made in the page itself, and says so on every screen: every wallet, name, amount and price in it is made up. Once a public node is there: run the server beside it, put its address into `config.json`, build, commit.
+
+## What it keeps
+
+In the browser, and nowhere else: the wallets and applications somebody put on their key (addresses, no words), the colours, the language. The 24 words of a new wallet exist in one worker while the panel is open and are gone when it closes. The page's own policy lets it reach only itself, `*.budlum.xyz` and `*.budlum.com`.
+
+## Licences
+
+Bricolage Grotesque is under the SIL Open Font License, in `licenses/`. The brand's drawings and the typeface Budlum belong to Budlum.

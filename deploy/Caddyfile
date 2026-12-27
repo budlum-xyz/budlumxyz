@@ -1,0 +1,7 @@
+# TLS in front of the server. Set PROXIES=1, so that it counts whoever asks and not Caddy.
+api.budlum.xyz {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8790 {
+		flush_interval -1
+	}
+}

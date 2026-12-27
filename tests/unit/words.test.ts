@@ -1,0 +1,19 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { amountOf, count, exact, percent, shortOf, whole } from '../../shared/amounts.ts';
+import { plainOf, readAsked } from '../../shared/asked.ts';
+import { addressOf, readAddress, type View } from '../../site/src/store.ts';
+
+test('what is written into the search is read as what it is', () => {
+  const hex = 'ab'.repeat(32); assert.equal(readAsked(` 0x${hex.toUpperCase()} `).address, hex); assert.equal(readAsked(hex.slice(1)).address, null); assert.equal(readAsked('Papatya.BUD').name, 'papatya.bud'); assert.equal(readAsked('menü.lale.bud').name, 'menu.lale.bud'); assert.equal(readAsked('-a.bud').name, null);
+  for (const [words, x, y] of [['47,12', 47, 12], ['x 47 y -12', 47, -12], ['x:47, y:12', 47, 12], ['-3 8', -3, 8], ['x-5y9', -5, 9], ['−7/2', -7, 2]] as const) assert.deepEqual(readAsked(words).place, { x, y }, words); assert.equal(readAsked('9999999,1').place, null); assert.equal(readAsked('#3382').block, 3382); assert.equal(readAsked('3382').block, 3382); assert.equal(readAsked('12a').block, null);
+});
+test('Turkish letters lead to the same name', () => { assert.equal(plainOf('İĞNE ÇİÇEĞİ'), 'igne cicegi'); assert.equal(plainOf('ISIRGAN'), 'isirgan'); assert.equal(plainOf('Şöför Ürünü'), 'sofor urunu'); });
+test('amounts are read as one writes them, and nothing that is there is a nought', () => {
+  assert.equal(whole('1250000'), 1.25); assert.equal(amountOf('1250000', 6, 'tr'), '1,25'); assert.equal(amountOf('1250000', 6, 'en'), '1.25'); assert.equal(amountOf('12408000000', 6, 'tr'), '12.408'); assert.equal(amountOf('1', 6, 'en'), '<0.0001'); assert.equal(amountOf('0', 6, 'en'), '0'); assert.equal(amountOf('100000000000000', 6, 'en'), '100M');
+  assert.equal(exact('100000000000001', 6, 'en'), '100,000,000.000001'); assert.equal(exact('100000000000001', 6, 'tr'), '100.000.000,000001'); assert.equal(exact('5000000', 6, 'tr'), '5'); assert.equal(percent(0.041, 'tr'), '%4,1'); assert.equal(percent(0.00002, 'tr'), '<%0,01'); assert.equal(percent(0, 'en'), '0%'); assert.equal(count(3382408, 'tr'), '3.382.408'); assert.equal(shortOf('ab'.repeat(32)), 'ababa…babab');
+});
+test('everything that can be open has an address, and it leads back to the same', () => {
+  const views: View[] = [{ at: 'land' }, { at: 'wallet', who: 'papatya.bud', part: 'all' }, { at: 'wallet', who: 'a/b?#', part: 'nfts' }, { at: 'map', who: 'lum.bud', other: null }, { at: 'map', who: 'lum.bud', other: 'nar.bud' }, { at: 'token', token: 'BUD' }, { at: 'found', words: 'çay bahçesi' }, { at: 'nfts', words: '' }, { at: 'nft', id: '7' }, { at: 'transfers', who: null }, { at: 'transfers', who: 'nar.bud' }, { at: 'block', block: 338 }, { at: 'transfer', hash: 'ab' }, { at: 'place', x: -47, y: 12 }, { at: 'open', x: 47, y: -12 }, { at: 'known', x: null, y: null }, { at: 'known', x: 1, y: 40 }, { at: 'go', way: null }, { at: 'go', way: '900' }, { at: 'market' }, { at: 'ecosystem', of: 'all' }, { at: 'ecosystem', of: 'defi' }, { at: 'participation' }, { at: 'own' }];
+  for (const view of views) assert.deepEqual(readAddress(`#${addressOf(view)}`), view, addressOf(view)); for (const odd of ['#', '#nothing', '#wallet', '#at/x,y', '#block/x', '#%E0%A4%A']) assert.deepEqual(readAddress(odd), { at: 'land' }, odd);
+});
