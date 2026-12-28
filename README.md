@@ -48,6 +48,10 @@ Whoever has a wallet in Garden connects it here with one press. The app answers 
 
 What Garden said is in the wallet is shown with the time it said so, and a press asks again; once the network of this page knows the wallet itself, that counts. While the phone is not on the testnet there is no number: three points stand in its place, and a press on them opens Garden, where the testnet is said yes to. On an iPhone, for which there is no app, and for a wallet on another device, its address can be written instead.
 
+## The way from stone to stone
+
+Behind the ground every wallet one went through stays on its thread, closed, and only the last one that was pressed is open. A press on a closed one opens it where it stands, and whoever goes on from there has a branch; what it all began at leads back to the beginning. The way moves with the hand, and two fingers or the wheel show more of it. All of it is in the address, so it can be sent: `#map/beyza.bud/elif.bud/leyla.bud/1:kerem.bud/@2`, where `1:` says that Kerem hangs on the first one and `@2` that the second one is open (`src/store.ts`, `src/stones/chain.ts`).
+
 ## What it keeps
 
 In the browser, and nowhere else: one's own wallets, what Garden said is in them, whoever else is kept, (their addresses, no words), the names of the applications and which of them lie beside the key, the colours, the language. The 24 words of a new wallet exist in one worker while the panel is open and are gone when it closes. The page's own policy lets it reach only itself, `*.budlum.xyz` and `*.budlum.com`.

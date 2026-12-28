@@ -9,24 +9,39 @@ import { heardOf, saidOf } from '../../shared/land.ts';
 import type { Cube } from '../../shared/types.ts';
 
 export type Part = 'all' | 'tokens' | 'nfts' | 'transfers'; const PARTS: readonly string[] = ['tokens', 'nfts', 'transfers'];
+/** One stone on the way behind the ground: whose it is, and which one before it led there. */
+export type Hand = { who: string; from: number };
+/** Everybody one went through, as soon as there is more than the one that is open. `near` is always the open one. */
+type Went = { near: string | null; way?: readonly Hand[] };
 export type View =
-  | { at: 'land' } | { at: 'wallet'; who: string; part: Part } | { at: 'transfer'; hash: string; who: string | null } | { at: 'map'; who: string; near: string | null } | { at: 'token'; token: string; near: string | null }
+  | { at: 'land' } | { at: 'wallet'; who: string; part: Part } | { at: 'transfer'; hash: string; who: string | null } | ({ at: 'map'; who: string } & Went) | ({ at: 'token'; token: string } & Went)
   | { at: 'found'; words: string }
   | { at: 'place'; x: number; y: number } | { at: 'open'; x: number; y: number } | { at: 'known'; x: number | null; y: number | null }
   | { at: 'go'; /** Whose way is shown. */ id: string | null } | { at: 'market'; price: boolean } | { at: 'ecosystem' } | { at: 'participation' } | { at: 'own' };
 
 const safe = encodeURIComponent; const whole = (word: string | undefined) => (word !== undefined && /^-?\d{1,7}$/.test(word) ? heardOf(Number(word)) : null); const spot = (x: number, y: number) => `${saidOf(x)},${saidOf(y)}`;
+/** The way in an address: one after the other, `2:` before whoever did not come from the last one but from the second, and `@1` when it is not the last one that is open. */
+export const wayOf = ({ near, way }: Went): readonly Hand[] => (near === null ? [] : way ?? [{ who: near, from: -1 }]);
+function saidWay(view: Went): string { const all = wayOf(view); const open = all.findIndex(({ who }) => who === view.near); return all.map(({ who, from }, i) => `/${from === i - 1 ? '' : `${from + 1}:`}${safe(who)}`).join('') + (open < all.length - 1 ? `/@${open + 1}` : ''); }
+const MOST = 200;
+function readWay(parts: readonly string[]): Went {
+  const way: Hand[] = []; let open = -1; for (const part of parts) { if (way.length >= MOST) break; const at = /^@(\d+)$/.exec(part); if (at) { open = Number(at[1]) - 1; break; } const [, from, said] = /^(?:(\d+):)?(.*)$/.exec(part) ?? []; const who = heard(said ?? ''); const before = from === undefined ? way.length - 1 : Number(from) - 1; if (!who || before >= way.length || way.some((had) => had.who === who)) break; way.push({ who, from: before }); }
+  const near = (way[open] ?? way[way.length - 1])?.who ?? null; return way.length > 1 ? { near, way } : { near };
+}
+/** On to a stone: to one that was opened before, or to a new one that hangs on the open one. */
+export function onTo({ near, way }: Went, who: string): Went { const all = wayOf({ near, way }); const next = all.some((had) => had.who === who) ? all : [...all, { who, from: all.findIndex((had) => had.who === near) }]; return next.length > 1 ? { near: who, way: next } : { near: who, way: undefined }; }
 export function addressOf(view: View): string {
   switch (view.at) {
-    case 'land': return ''; case 'wallet': return `wallet/${safe(view.who)}${view.part === 'all' ? '' : `/${view.part}`}`; case 'transfer': return `transfer/${safe(view.hash)}${view.who ? `/${safe(view.who)}` : ''}`; case 'map': return `map/${safe(view.who)}${view.near ? `/${safe(view.near)}` : ''}`; case 'token': return `token/${safe(view.token)}${view.near ? `/${safe(view.near)}` : ''}`;
+    case 'land': return ''; case 'wallet': return `wallet/${safe(view.who)}${view.part === 'all' ? '' : `/${view.part}`}`; case 'transfer': return `transfer/${safe(view.hash)}${view.who ? `/${safe(view.who)}` : ''}`; case 'map': return `map/${safe(view.who)}${saidWay(view)}`; case 'token': return `token/${safe(view.token)}${saidWay(view)}`;
     case 'found': return `search/${safe(view.words)}`; case 'go': return view.id ? `go/${safe(view.id)}` : 'go';
     case 'place': return `at/${spot(view.x, view.y)}`; case 'open': return `open/${spot(view.x, view.y)}`; case 'known': return view.x === null || view.y === null ? 'known' : `known/${spot(view.x, view.y)}`; case 'market': return view.price ? 'market/price' : 'market'; default: return view.at;
   }
 }
+const heard = (part: string) => { try { return decodeURIComponent(part); } catch { return ''; } };
 export function readAddress(hash: string): View {
-  const [at, ...rest] = hash.replace(/^#?\/?/, '').split('/').map((part) => { try { return decodeURIComponent(part); } catch { return ''; } }); const [one, two] = rest; const [x, y] = (one ?? '').split(',').map(whole); const land: View = { at: 'land' };
+  const said = hash.replace(/^#?\/?/, '').split('/'); const [at, ...rest] = said.map(heard); const [one, two] = rest; const [x, y] = (one ?? '').split(',').map(whole); const land: View = { at: 'land' };
   switch (at) {
-    case 'wallet': return one ? { at, who: one, part: PARTS.includes(two) ? (two as Part) : 'all' } : land; case 'transfer': return one ? { at, hash: one, who: two || null } : land; case 'map': return one ? { at, who: one, near: two || null } : land; case 'token': return one ? { at, token: one, near: two || null } : land;
+    case 'wallet': return one ? { at, who: one, part: PARTS.includes(two) ? (two as Part) : 'all' } : land; case 'transfer': return one ? { at, hash: one, who: two || null } : land; case 'map': return one ? { at, who: one, ...readWay(said.slice(2)) } : land; case 'token': return one ? { at, token: one, ...readWay(said.slice(2)) } : land;
     // What was written on the way in earlier versions of the page still leads somewhere.
     case 'transfers': return one ? { at: 'wallet', who: one, part: 'transfers' } : land; case 'nfts': return one ? { at: 'wallet', who: one, part: 'nfts' } : { at: 'go', id: null }; case 'nft': return { at: 'go', id: one || null };
     case 'search': return one ? { at: 'found', words: one } : land;
@@ -35,9 +50,11 @@ export function readAddress(hash: string): View {
   }
 }
 /** Where the cross leads when nothing was open before: one step back towards the land. */
+/** Back to whoever led to the open one; the way stays. From the first of them to what all of it hangs on. */
+function stepOut({ near, way }: Went): Went { const all = wayOf({ near, way }); const from = all[all.findIndex(({ who }) => who === near)]?.from ?? -1; return from < 0 ? { near: null, way: undefined } : { near: all[from].who, way }; }
 export function outOf(view: View): View {
   switch (view.at) {
-    case 'wallet': return view.part === 'all' ? { at: 'land' } : { ...view, part: 'all' }; case 'transfer': return view.who ? { at: 'wallet', who: view.who, part: 'transfers' } : { at: 'land' }; case 'map': return view.near ? { ...view, near: null } : { at: 'wallet', who: view.who, part: 'all' }; case 'token': return view.near ? { ...view, near: null } : { at: 'land' };
+    case 'wallet': return view.part === 'all' ? { at: 'land' } : { ...view, part: 'all' }; case 'transfer': return view.who ? { at: 'wallet', who: view.who, part: 'transfers' } : { at: 'land' }; case 'map': return view.near ? { ...view, ...stepOut(view) } : { at: 'wallet', who: view.who, part: 'all' }; case 'token': return view.near ? { ...view, ...stepOut(view) } : { at: 'land' };
     case 'open': return { at: 'place', x: view.x, y: view.y }; case 'known': return view.x === null || view.y === null ? { at: 'own' } : { at: 'place', x: view.x, y: view.y }; case 'market': return view.price ? { at: 'market', price: false } : { at: 'land' }; default: return { at: 'land' };
   }
 }

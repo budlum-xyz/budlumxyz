@@ -23,8 +23,8 @@ const join = async (page: Page) => { await page.route('**/config.json', (route) 
 
 test('every picture can be reached, and the way it went is shown', async ({ page }) => {
   await join(page); await open(page, `wallet/${MAKER}/nfts`); const all = sheet(page, 'wallet').locator('.tile'); await expect(all).toHaveCount(MANY - 1); await still(page); await expect(all.first()).toBeInViewport({ ratio: 0.9 }); await expect(all.last()).not.toBeInViewport({ ratio: 0.5 });
-  // Where there is no picture of it, its cube stands there, and it is seen.
-  expect((await all.first().locator('.who').boundingBox())?.width ?? 0).toBeGreaterThan(60); const box = await all.first().boundingBox(); await page.mouse.move((box?.x ?? 0) + 40, (box?.y ?? 0) + 40); for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, 300); await still(page, 200); } await expect(all.last()).toBeInViewport({ ratio: 0.9 }); await all.last().getByRole('button').click(); await expect(sheet(page, 'go')).toContainText('Resim 1');
+  // The flower stands there for it, as a PNG, and it is seen.
+  expect((await all.first().locator('.picture').boundingBox())?.width ?? 0).toBeGreaterThan(60); expect(await all.first().locator('.picture').evaluate((one) => getComputedStyle(one).backgroundImage)).toMatch(/nft-green\.png/); const box = await all.first().boundingBox(); await page.mouse.move((box?.x ?? 0) + 40, (box?.y ?? 0) + 40); for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, 300); await still(page, 200); } await expect(all.last()).toBeInViewport({ ratio: 0.9 }); await all.last().getByRole('button').click(); await expect(sheet(page, 'go')).toContainText('Resim 1');
   // Of a long way one sees where it began and where it is now.
   await page.goto('/?look=dark#go/12'); const hands = sheet(page, 'go').locator('.stop'); await expect(hands).toHaveCount(6); await expect(hands.last()).toHaveClass(/is-passed/, { timeout: 12_000 }); for (const one of await hands.all()) await expect(one).toBeInViewport({ ratio: 0.99 }); await hands.first().focus(); await page.keyboard.press('Enter'); await expect(page).toHaveURL(new RegExp(`#wallet/${MAKER}$`));
 });
