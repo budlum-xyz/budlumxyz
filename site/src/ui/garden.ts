@@ -11,7 +11,7 @@ import type { Address, Source } from '../../../shared/types.ts';
 import { sameLook } from '../look/look.ts';
 import { learn } from '../net/known.ts';
 import { GARDEN } from '../pictures.ts';
-import { keepWallet } from '../store.ts';
+import { kept, keepWallet } from '../store.ts';
 
 const PACKAGE = 'com.budlum.garden'; const PAGE = GARDEN.url ?? 'https://budlum.com/garden/';
 export type Device = 'android' | 'iphone' | 'computer';
@@ -34,6 +34,7 @@ export const askTestnet = () => openGarden();
 export const addressIn = (said: string): Address | null => /(?:^|[^0-9a-z])(?:0x)?([0-9a-f]{64})(?![0-9a-z])/i.exec(said)?.[1].toLowerCase() ?? null;
 /** The wallet of this address is one's own from now on. It stands where the network says; as long as that has not heard of it, where its address says. */
 export async function connect(address: Address, source: Source | null): Promise<void> {
-  const had = await source?.wallet(address).catch(() => null); if (had) { learn([had.cube]); const { name, x, y, role } = had.cube; keepWallet({ address, name, x, y, role, mine: true, garden: true }); return; }
+  let had: Awaited<ReturnType<Source['wallet']>> | undefined; let failed = false; try { had = await source?.wallet(address); } catch { failed = true; } if (had) { learn([had.cube]); const { name, x, y, role } = had.cube; keepWallet({ address, name, x, y, role, mine: true, garden: true }); return; }
+  /** Nobody answered: whoever is kept already stays as they are. */ const known = failed ? kept().wallets.find((one) => one.address === address) : undefined; if (known) { keepWallet({ ...known, mine: true, garden: true }); return; }
   keepWallet({ address, name: null, ...placeFor(address, canTake), role: 'person', mine: true, garden: true });
 }

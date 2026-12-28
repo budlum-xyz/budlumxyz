@@ -186,8 +186,8 @@ export class LandPainter {
   /** Cube by cube, with one corner in the middle where they are far enough from each other. */
   private static way(from: Place, to: Place): Place[] { const way: Place[] = [{ ...from }]; let { x, y } = from; const corner = Math.abs(to.x - x) > 3 ? Math.round((x + to.x) / 2) : x; for (const [a, b] of [[corner, y], [corner, to.y], [to.x, to.y]] as const) while (x !== a || y !== b) { if (x !== a) x += Math.sign(a - x); else y += Math.sign(b - y); way.push({ x, y }); } return way; }
   /** The same, and what was passed stays a little open until nobody looks at the way any more. */
-  trail(from: Place, to: Place, t: number): number { const way = LandPainter.way(from, to); const end = this.send(from, to, t, null, 0.6); way.slice(1, -1).forEach((one, i) => { const key = keyOf(one.x, one.y); if (!this.trails.has(key)) this.trails.set(key, { ...one, from: t + (i / Math.max(1, way.length - 2)) * (end - t), gone: null }); }); this.again(); return end; }
-  trailOff(t: number) { for (const one of this.trails.values()) one.gone ??= t; this.again(); }
+  trail(from: Place, to: Place, t: number): number { const way = LandPainter.way(from, to); const end = this.send(from, to, t, null, 0.6); way.slice(1, -1).forEach((one, i) => { const key = keyOf(one.x, one.y); const had = this.trails.get(key); if (!had || had.gone !== null) this.trails.set(key, { ...one, from: t + (i / Math.max(1, way.length - 2)) * (end - t), gone: null }); }); this.again(); return end; }
+  trailOff(t: number) { for (const [key, one] of this.trails) { one.gone ??= t; /** What has not opened yet does not any more. */ const petal = this.petals.get(key); if (petal && !petal.kept && petal.from > t) this.petals.delete(key); } this.again(); }
   private readonly trails = new Map<number, Place & { from: number; gone: number | null }>();
   get sends() { return this.runs.length > 0; }
 

@@ -66,7 +66,7 @@ export class Depth {
   /** Other stones: the ones that were there go back into the depth, or past the eye when one went through one of them. */
   show(scene: Scene, { wait = 0, past = false }: { wait?: number; past?: boolean } = {}) {
     // One is on the way through a stone: whoever turns back before that is through, does not arrive there.
-    if (this.next?.key === scene.key) { this.next = scene; return; } this.turn = null; this.next = null;
+    if (this.next?.key === scene.key) { this.next = scene; return; } this.turn = null; this.next = null; this.after = null; this.later = [];
     const t = performance.now() / 1000; const now = this.shown.find((one) => one.goes === null); if (now?.scene.key === scene.key) { const had = new Map(now.bodies.map((one) => [one.id, one])); now.scene = scene; now.bodies = scene.stones.map((one, i) => Object.assign(had.get(one.id) ?? this.body(one, i), one)); if (!this.move && !this.turn) this.view = this.viewOf(this.near); this.go(); return; }
     this.side = scene.side;
     for (const one of this.shown) if (one.goes === null) { one.goes = t; one.past = past; } const stood = this.stands && !this.stands.over && Boolean(this.stands.token) === Boolean(scene.token) ? this.stands : null; let from = t + wait; if (stood) { stood.over = true; const waited = t - stood.from - WAITS; if (waited > 0 && !this.quiet) { const half = TURN / 2; this.spin = { from: stood.from + WAITS, until: stood.from + WAITS + Math.ceil(waited / half) * half }; } from = Math.max(t, stood.from - 0.1); } else this.stands = null; this.shown.push({ scene, bodies: scene.stones.map((one, i) => this.body(one, i)), from: this.quiet ? -9 : from, born: stood !== null, taken: false, goes: null, past: false }); if (scene.token) this.shows(scene.token); this.awake = null; this.go();
@@ -92,6 +92,7 @@ export class Depth {
   }
   /** Up to one of them, or back to all. */
   go_(id: string | null, own: readonly Own[] = []) {
+    /** One is on the way through a stone: what is wanted last is what one finds behind it. */ if (this.turn) { this.after = id; this.later = own; return; }
     const t = performance.now() / 1000; if (id === this.near && !this.move) { if (own.length) this.owns(own); return; } const other = id !== this.near; this.near = id; if (id) this.left = id; const b = this.viewOf(id); const heavy = this.now?.bodies.find((one) => one.id === id)?.heavy ?? 0.5; if (this.quiet) { this.view = b; this.move = null; } else this.move = { from: t, long: id ? 0.86 + heavy * 0.2 : 0.8, a: { ...this.view }, b }; if (other && id) this.own = []; if (own.length) this.owns(own); this.point(null); this.go();
   }
   /** Whoever the stone one stands before dealt with comes out of it, and floats round it. */
@@ -112,7 +113,7 @@ export class Depth {
   point(at: { x: number; y: number } | null) { this.pointer = at; const id = !at ? null : this.hit(at.x, at.y) ?? (this.hitMiddle(at.x, at.y) ? MIDST : null); if (id !== this.awake) { this.awake = id; this.onWake(id); } this.go(); }
   wake(id: string | null) { if (id === this.awake) return; this.awake = id; this.onWake(id); this.go(); }
   /** The middle of the thread between the stone one stands before and what it hangs on, and a little over it: there stands what went between the two. */
-  thread(): { x: number; y: number } | null { const { frame, near } = this; const one = near ? this.now?.bodies.find((had) => had.id === near) : null; if (!one || !frame) return null; const { x, y, ax, ay } = this.stood(one, frame); const d = Math.hypot(x - ax, y - ay) || 1; const [ex, ey] = [(x - ax) / d, (y - ay) / d]; const off = (ex >= 0 ? -1 : 1) * (frame.phone ? 46 : 54) * frame.unit * frame.ratio; const at = 0.44; return { x: (ax + (x - ax) * at - ey * off) / frame.ratio, y: (ay + (y - ay) * at + ex * off) / frame.ratio }; }
+  thread(id: string): { x: number; y: number } | null { const { frame, near } = this; const one = near === id && !this.turn ? this.now?.bodies.find((had) => had.id === near) : null; if (!one || !frame) return null; const { x, y, ax, ay } = this.stood(one, frame); const d = Math.hypot(x - ax, y - ay) || 1; const [ex, ey] = [(x - ax) / d, (y - ay) / d]; const off = (ex >= 0 ? -1 : 1) * (frame.phone ? 46 : 54) * frame.unit * frame.ratio; const at = 0.44; return { x: (ax + (x - ax) * at - ey * off) / frame.ratio, y: (ay + (y - ay) * at + ex * off) / frame.ratio }; }
 
   private go() { if (!this.asked && !this.gone) this.asked = requestAnimationFrame(this.draw); }
   private readonly draw = () => {

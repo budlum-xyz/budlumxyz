@@ -11,19 +11,18 @@
  * it travels in the address from one to the other.
  */
 import { useSyncExternalStore } from 'react';
+import { colourOf } from '../own/colour.ts';
 import { calm } from '../own/paint.ts';
 
 export type Ground = 'light' | 'dark' | 'colored';
 /** In the order they follow one another: white, black, the colour. */
 export const GROUNDS = ['light', 'dark', 'colored'] as const satisfies readonly Ground[];
 /** The brand's own green on its ring, and the two that have no place there. */
-export const GREEN = 96; export const WHITE = '#fbfcfa'; export const BLACK = '#060705';
+export const GREEN = 96;
 export type Look = { ground: Ground; /** What is written. */ ink: Ground; hue: number };
 /** The ring is turned in steps: thirty colours, and the brand's own green is one of them. */
 export const STEP = 12;
 export const snap = (hue: number) => (((Math.round(hue / STEP) * STEP) % 360) + 360) % 360;
-/** A colour of the ring: all of them are as strong and as light as the green. */
-export function ring(hue: number): string { const a = 0.186 * 0.39; const part = (n: number) => { const k = (n + hue / 30) % 12; return Math.round(255 * (0.61 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return `#${part(0)}${part(8)}${part(4)}`; }
 
 const after = (one: Ground): Ground => GROUNDS[(GROUNDS.indexOf(one) + 1) % GROUNDS.length];
 /** What is written with on a ground when nobody has said otherwise. */
@@ -46,12 +45,14 @@ const FIRST: Look = { ground: 'dark', ink: 'light', hue: GREEN }; let look = FIR
 const dressers = new Set<() => Promise<unknown> | undefined>(); export const onWear = (one: () => Promise<unknown> | undefined) => { dressers.add(one); return () => { dressers.delete(one); }; };
 /** Told that the ground changes: whoever has eyes blinks. */
 let blinks: () => void = () => undefined; export const onChange = (one: () => void) => { blinks = one; return () => { blinks = () => undefined; }; };
-/** The hue goes the short way round the ring, also over its end: there it counts on. */ let turned = GREEN;
+/** The hue goes the short way round the ring, also over its end: there it counts on. */ let turned = 0;
+/** What the browser puts round the page has the colour of the ground. */
+export function edges() { document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colourOf('ground')); }
 function wear({ ground, ink, hue }: Look): Promise<unknown> {
   worn = look; const root = document.documentElement; root.dataset.ground = ground; root.dataset.ink = ink; turned += ((((hue - turned) % 360) + 540) % 360) - 180; if (turned === GREEN) root.style.removeProperty('--hue'); else root.style.setProperty('--hue', String(turned)); root.toggleAttribute('data-hued', hue !== GREEN);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', ground === 'dark' ? BLACK : ground === 'light' ? WHITE : ring(hue)); watchers.forEach((watch) => watch()); return Promise.all([...dressers].map((one) => one()));
+  edges(); watchers.forEach((watch) => watch()); return Promise.all([...dressers].map((one) => one()));
 }
-if (typeof window !== 'undefined') { let kept: string | null = null; try { kept = window.localStorage.getItem('budlum.look'); } catch { /* Nothing is kept there. */ } look = readLook(new URLSearchParams(window.location.search).get('look')) ?? readLook(kept) ?? FIRST; worn = look; }
+if (typeof window !== 'undefined') { let kept: string | null = null; try { kept = window.localStorage.getItem('budlum.look'); } catch { /* Nothing is kept there. */ } look = readLook(new URLSearchParams(window.location.search).get('look')) ?? readLook(kept) ?? FIRST; worn = look; } turned = look.hue;
 
 /** Put a look on, and keep it for the next time. From one ground, or one writing, to the next the page goes over; the ring turns it as one turns it. */
 export function putOn(next: Partial<Look>) {

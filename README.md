@@ -44,11 +44,11 @@ GitHub Pages serves the root of `main` (Settings, Pages, Deploy from a branch). 
 
 `?look=` says the ground, the hue and the writing, `light-204-c` for example, and Garden reads and writes the same words: whoever goes from one page to the other keeps their colours. What has no place of its own in `src/look/look.css` has no colour.
 
-Whoever has a wallet in Garden connects it here with its address. The app answers budlum.com and no other page, so this one opens it the way budlum.com does (`src/ui/garden.ts`) and takes what is brought back from there: 64 letters, no word and no key. As long as the network has not heard of the wallet, three points stand where the number would be, and a press on them opens Garden, where the testnet is said yes to.
+Whoever has a wallet in Garden connects it here with its address. The app answers budlum.com and no other page, so this one opens it the way budlum.com does (`src/ui/garden.ts`) and whoever comes back pastes the address into the row that waits for it: 64 letters, no word and no key. Nothing comes over by itself. As long as the network has not heard of the wallet, three points stand where the number would be, and a press on them opens Garden, where the testnet is said yes to.
 
 ## What it keeps
 
-In the browser, and nowhere else: one's own wallets, whoever else is kept, the applications and which of them lie beside the key (addresses, no words), the colours, the language. The 24 words of a new wallet exist in one worker while the panel is open and are gone when it closes. The page's own policy lets it reach only itself, `*.budlum.xyz` and `*.budlum.com`.
+In the browser, and nowhere else: one's own wallets, whoever else is kept, (their addresses, no words), the names of the applications and which of them lie beside the key, the colours, the language. The 24 words of a new wallet exist in one worker while the panel is open and are gone when it closes. The page's own policy lets it reach only itself, `*.budlum.xyz` and `*.budlum.com`.
 
 ## Licences
 

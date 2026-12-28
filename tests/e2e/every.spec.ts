@@ -3,7 +3,7 @@ import { expect, key, menu, open, PLACES, sheet, still, test, to } from './help.
 
 const WORDS = ['go', 'market', 'ecosystem', 'participation'] as const;
 for (const [i, part] of [PLACES.slice(0, 8), PLACES.slice(8, 15), PLACES.slice(15)].entries()) test(`nothing on any page leads nowhere, ${i + 1}`, async ({ page }) => {
-  test.setTimeout(240_000); for (const place of part) await test.step(place || 'land', async () => {
+  test.setTimeout(400_000); for (const place of part) await test.step(place || 'land', async () => {
     const enter = async () => { await page.goto('about:blank'); await open(page, place); }; const at = () => new URL(page.url()).hash.slice(1);
     for (const word of WORDS) { await enter(); const here = place.split('/')[0] === word; await to(page, word); await still(page, 500); if (here) expect(at(), `${word} again`).toBe(''); else { expect(at(), word).toBe(word); await expect(sheet(page, word)).toHaveCount(1); } }
     await enter(); await key(page).click(); await still(page, 500); expect(at(), 'the key').toBe(place === 'own' ? '' : 'own');

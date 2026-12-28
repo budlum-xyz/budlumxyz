@@ -50,7 +50,7 @@ export class Follower {
   /** Whether its head or its leaves are there. A finger is broader than a pointer. */
   over(px: number, py: number, t: number, finger = false): boolean { if (this.quiet || this.hidden || !this.flowers.size) return false; const [x, y] = this.toLand(px, py); const far = finger ? 14 : 0; return [[0, 0], [far, 0], [-far, 0], [0, far], [0, -far]].some(([a, b]) => this.flowers.hit(x + a, y + b, t) !== null); }
   /** Somebody pressed there: it hops and laughs. */
-  press(t: number) { const rig = this.flowers.find(ID); if (rig && rig.until < t) { const land = rig.hop(t, 0, 0, { high: 40 }); rig.laugh(land + 0.4); this.lands = land + 1.2; } }
+  press(t: number, now = false) { const rig = this.flowers.find(ID); if (rig && (now || rig.until < t)) { const land = rig.hop(t, 0, 0, { high: 40 }); rig.laugh(land + 0.4); this.lands = land + 1.2; } }
   /** A hand lies on it. It leans into it, closes its petals a little, and the ground round it feels it; when it has been stroked for a while it laughs. */
   private hand: { x: number; y: number; far: number; next: number; since: number } | null = null;
   stroke(px: number, py: number, t: number) {
@@ -58,7 +58,7 @@ export class Follower {
     const [dx, dy] = [x - hand.x, y - hand.y]; const far = Math.hypot(dx, dy); hand.x = x; hand.y = y; hand.far += far; /** It is stroked, however fast the hand goes. */ this.pointer = { x, y, speed: 40, at: t }; if (far < 0.6 || t < hand.next || rig.until > t + 0.5) return; hand.next = t + 0.2; const side = Math.max(-1, Math.min(1, dx / 7)); rig.lean(t, 0.2, side * 8, 's').lean(t + 0.24, 0.36, 0, 's'); rig.leaf(t, 0.18, 9 * side + 5, 9 * side - 5, 's').leaf(t + 0.2, 0.34, 0, 0, 's'); rig.press(t, 0.14, 1.03, 0.965, 's').press(t + 0.15, 0.24, 1, 1, 's'); if (hand.far > 46 && this.at) { hand.far = 0; this.land.wave(this.at, t, 2.3); }
   }
   /** The hand is gone. */
-  lets(t: number) { const { hand } = this; if (!hand) return; this.hand = null; const rig = this.flowers.find(ID); if (!rig) return; rig.open(t, 1, { st: 0.014, d: 0.42 }); if (t - hand.since > 0.5) rig.laugh(t + 0.1); this.lands = t + 1; }
+  lets(t: number, /** It was only a touch. */ short = false) { const { hand } = this; if (!hand) return; this.hand = null; const rig = this.flowers.find(ID); if (!rig) return; rig.open(t, 1, { st: 0.014, d: 0.42 }); if (short) { this.press(t, true); return; } if (t - hand.since > 0.5) rig.laugh(t + 0.1); this.lands = t + 1; }
   get held() { return this.hand !== null; }
   /** Where it goes next, when it has nothing else to do. */
   private think(t: number) {
