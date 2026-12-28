@@ -35,7 +35,7 @@ export function Top() {
 /** The sparkle turns, and beside it lie the three grounds; on the coloured one the ring beside them turns its hue. On a phone it stands under them, and what is open there steps back for it. */
 function Grounds() {
   const frame = useFrame(); const [open, setOpen] = useState(false); const place = useRef<HTMLDivElement>(null); const { ground, hue } = useLook(); const { t } = useWords(); const view = useView(); const phone = frame?.phone ?? false; const ring = open && ground === 'colored'; const three: readonly Hole[] = phone ? [[9, 3, 4, 1]] : [[57, 2, 3, 1]]; const round: readonly Hole[] = phone ? [[10, 4, 2, 1], [9, 5, 4, 2], [10, 7, 2, 1]] : [[53, 1, 3, 3]];
-  useHoles('grounds', open ? [['tr', ring ? [...three, ...round] : three]] : null); useEffect(() => { setOpen(false); }, [view]);
+  useHoles('grounds', open ? [['tr', ring ? [...three, ...round] : three]] : null); useEffect(() => { setOpen(false); }, [view]); useEffect(() => { if (open) stage.prepares(hue); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!open) return; const press = (event: Event) => { if (event.target instanceof Node && !place.current?.contains(event.target)) setOpen(false); }; const key = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); } }; document.addEventListener('pointerdown', press); document.addEventListener('keydown', key, true); return () => { document.removeEventListener('pointerdown', press); document.removeEventListener('keydown', key, true); }; }, [open]);
   if (!frame) return null; const at = phone ? { x: 612, y: 216, s: 72, gap: 96 } : { x: 3420, y: 120, s: 60, gap: 60 };
   return <div ref={place}>

@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { brief, BUD, parted } from '../../../shared/amounts.ts';
 import type { Cube, Tie } from '../../../shared/types.ts';
-import { useLook } from '../look/look.ts';
+import { onWear, useLook } from '../look/look.ts';
 import { learn, useTokens } from '../net/known.ts';
 import { useAsk } from '../net/network.ts';
 import { nameOf, plain, tokenSign } from '../pictures.ts';
@@ -29,7 +29,7 @@ const same = (who: Pick<Cube, 'address' | 'name'>, said: string | null) => said 
 const signs = (token: string, ground: string) => tokenSign(token)?.replace('/assets/', '') ?? `token-bud-${ground}.webp`;
 
 export function Behind() {
-  const view = useView(); const frame = useFrame(); const { t, language } = useWords(); const { ground, hue } = useLook(); const on = isBack(view); const [kept, setKept] = useState<Back | null>(on ? view : null); if (on && kept !== view) setKept(view); const now = on ? view : kept; const [there, setThere] = useState(on); const place_ = useRef<HTMLDivElement>(null); const canvas = useRef<HTMLCanvasElement>(null); const depth = useRef<Depth | null>(null); const phone = frame?.phone ?? false;
+  const view = useView(); const frame = useFrame(); const { t, language } = useWords(); const { ground } = useLook(); const on = isBack(view); const [kept, setKept] = useState<Back | null>(on ? view : null); if (on && kept !== view) setKept(view); const now = on ? view : kept; const [there, setThere] = useState(on); const place_ = useRef<HTMLDivElement>(null); const canvas = useRef<HTMLCanvasElement>(null); const depth = useRef<Depth | null>(null); const phone = frame?.phone ?? false;
   useEffect(() => { if (on) { setThere(true); return; } const timer = window.setTimeout(() => setThere(false), 1150); return () => window.clearTimeout(timer); }, [on]);
   /** One came through a wallet's page: its head comes along, turns over and is the sparkle. Or a token was pressed: its cube comes from there. */
   const way = useRef<{ through: boolean; start: { x: number; y: number; s: number } | null } | null>(null);
@@ -47,7 +47,7 @@ export function Behind() {
   }, [all, phone, who, asked]); // eslint-disable-line react-hooks/exhaustive-deps
   const one = near && all ? all.find((had) => same(had.who, near)) ?? null : null; const theirs = useAsk(one ? `ties ${one.who.address}` : null, (source) => source.ties(one?.who.address ?? '')); const has = useAsk(one ? `wallet ${one.who.address}` : null, (source) => source.wallet(one?.who.address ?? ''));
   useEffect(() => { const paper = canvas.current; if (!there || !paper) return; const made = new Depth(paper); depth.current = made; return () => { made.close(); depth.current = null; }; }, [there]);
-  useEffect(() => { if (frame && there) depth.current?.size(frame); }, [frame, there]); useEffect(() => { if (there && place_.current) void depth.current?.dress(place_.current); }, [there, ground, hue]);
+  useEffect(() => { if (frame && there) depth.current?.size(frame); }, [frame, there]); useEffect(() => { if (!there) return; const dress = () => (place_.current ? depth.current?.dress(place_.current) : undefined); void dress(); return onWear(dress); }, [there]);
   const last = useRef<{ key: string; near: string | null } | null>(null); const [awake, setAwake] = useState<string | null>(null); useEffect(() => { if (depth.current) depth.current.onWake = setAwake; }, [there]);
   useEffect(() => {
     const it = depth.current; if (!there || !it) return; if (!on) { const next = seen_(); it.hide(next.at === 'wallet' && now?.at === 'map' && !now.near && plain(next.who) === plain(now.who)); last.current = null; way.current = null; return; } if (way.current) { const { through, start } = way.current; way.current = null; it.stand(token ? signs(token.toUpperCase(), ground) : null, { arrives: through ? 0.86 : 0, start }); } if (!scene) return; const had = last.current; last.current = { key: scene.key, near: one?.who.address ?? null }; const far = theirs.value && one ? round(Math.min(phone ? 3 : 5, people(theirs.value, one.who.address).length), phone).map((stone) => stone.shape) : [];

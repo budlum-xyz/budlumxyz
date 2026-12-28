@@ -47,6 +47,11 @@ export function usePages<T>(key: string | null, ask: (source: Source, before?: s
   const first = useAsk(key, (source) => ask(source), fresh); const { source } = useNetwork(); const [all, setAll] = useState<{ key: string; list: T[]; next: string | null } | null>(null); const [busy, setBusy] = useState(false); const names = useRef(idOf); names.current = idOf;
   useEffect(() => { const page = first.value; if (page && key !== null) setAll((had) => ({ key, ...joined(had?.key === key ? had : null, page, names.current) })); }, [first.value, key]);
   const own = all && all.key === key ? all : null; const next = own ? own.next : first.value?.next ?? null;
-  const go = () => { if (!source || !next || busy || key === null) return; setBusy(true); void ask(source, next).then((page) => setAll((had) => { if (had?.key !== key) return had; const here = new Set(had.list.map(names.current)); return { key, list: [...had.list, ...page.list.filter((one) => !here.has(names.current(one)))], next: page.next }; }), /** When it did not answer, a while goes by until it can be asked again. */ () => new Promise<void>((later) => { window.setTimeout(later, AGAIN); })).finally(() => setBusy(false)); };
+  /** It did not answer: then it is asked again after a while, as long as this list is the one that is seen. */
+  const here = useRef<string | null>(null); useEffect(() => { here.current = key; return () => { here.current = null; }; }, [key, source]);
+  const go = () => {
+    if (!source || !next || busy || key === null) return; setBusy(true); const more = (): Promise<void> => ask(source, next).then((page) => setAll((had) => { if (had?.key !== key) return had; const known = new Set(had.list.map(names.current)); return { key, list: [...had.list, ...page.list.filter((one) => !known.has(names.current(one)))], next: page.next }; }), async () => { await new Promise((later) => { window.setTimeout(later, AGAIN); }); if (here.current === key) await more(); });
+    void more().finally(() => setBusy(false));
+  };
   return { value: own ? own.list : first.value && [...first.value.list], failed: first.failed, again: first.again, next: next ? go : null, total: first.value?.total ?? null, busy };
 }
