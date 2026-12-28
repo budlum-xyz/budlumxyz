@@ -5,7 +5,7 @@
  * protocol's own wallet core and are forgotten at the end; the page keeps the
  * address, and nothing else.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { canTake } from '../../../shared/land.ts';
 import type { Cube, Taken } from '../../../shared/types.ts';
 import { learn } from '../net/known.ts';
@@ -53,6 +53,12 @@ function Cross({ words, at = -1, full, shakes = false, waits = false, done = fal
 }
 /** Which petals have all of their six words. */
 const fullOf = (words: readonly (string | null)[]) => [0, 1, 2, 3].reduce((all, q) => all | (words.length === 24 && words.slice(q * 6, q * 6 + 6).every(Boolean) ? 1 << q : 0), 0);
+/** A word that was chosen goes from where it stood to its petal, and is on its way as large as it is there. */
+function useFlies(sheet: 'open' | 'known', words: unknown): (i: number, from: HTMLElement) => void {
+  const went = useRef<{ i: number; x: number; y: number } | null>(null);
+  useLayoutEffect(() => { const from = went.current; went.current = null; if (!from || calm()) return; const one = document.querySelector<HTMLElement>(`.sheet.is-${sheet}:not([data-leaves]) .seed li:nth-child(${from.i + 1}) .seed-word`); if (!one) return; const { left, top, width, height } = one.getBoundingClientRect(); one.style.animation = 'none'; one.animate([{ transform: `translate(${from.x - left - width / 2}px, ${from.y - top - height / 2}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.4,0,.1,1)' }); }, [sheet, words]);
+  return (i, from) => { const { left, top, width, height } = from.getBoundingClientRect(); went.current = { i, x: left + width / 2, y: top + height / 2 }; };
+}
 function useOverPlace(x: number | null, y: number | null) { const leaving = useLeaving(); const frame = useFrame(); useLayoutEffect(() => { if (leaving) return; stage.alone('open', true); if (x !== null && y !== null) stage.centre({ x, y }); return () => stage.alone('open', false); }, [x, y, leaving, frame]); }
 /** The proof goes to the network, the wallet onto one's key, and its cube onto the land. */
 async function takePlace(opening: Opening, address: string, x: number, y: number, network: ReturnType<typeof useNetwork>): Promise<Taken> {
@@ -68,7 +74,7 @@ type Step = 'making' | 'words' | 'gaps' | 'taking' | 'done' | 'failed';
 /** Which places are empty, and the words that belong there in another order. The same word can be among them twice. */
 type Task = { gaps: readonly number[]; pool: readonly string[] };
 export function OpenSheet({ x, y }: { x: number; y: number }) {
-  const frame = useFrame(); const { t } = useWords(); const network = useNetwork(); const opening = useRef<Opening | null>(null); const [step, setStep] = useState<Step>('making'); const [made, setMade] = useState<{ words: string[]; others: string[]; address: string } | null>(null); const [filled, setFilled] = useState<{ of: Task | null; list: readonly number[] }>({ of: null, list: [] }); const [wrong, setWrong] = useState(0); const phone = frame?.phone ?? false; useOverPlace(x, y);
+  const frame = useFrame(); const { t } = useWords(); const network = useNetwork(); const opening = useRef<Opening | null>(null); const [step, setStep] = useState<Step>('making'); const [made, setMade] = useState<{ words: string[]; others: string[]; address: string } | null>(null); const [filled, setFilled] = useState<{ of: Task | null; list: readonly number[] }>({ of: null, list: [] }); const [wrong, setWrong] = useState(0); const phone = frame?.phone ?? false; const flies = useFlies('open', filled); useOverPlace(x, y);
   useEffect(() => { const one = new Opening(); opening.current = one; let here = true; void one.fresh().then((got) => { if (!here) return; if (!got) { setStep('failed'); return; } setMade(got); window.setTimeout(() => { if (here) setStep('words'); }, calm() ? 0 : 420); }); return () => { here = false; one.close(); opening.current = null; }; }, []);
   // A phone that is turned has room for fewer or more of them: then it is another task.
   const task = useMemo((): Task | null => {
@@ -79,7 +85,7 @@ export function OpenSheet({ x, y }: { x: number; y: number }) {
   const pick = (i: number) => { if (!made || !task || at < 0) return; if (made.words[at] !== task.pool[i]) { setWrong((n) => n + 1); return; } const next = [...back_, i]; setFilled({ of: task, list: next }); if (next.length === task.gaps.length) window.setTimeout(() => take(made), calm() ? 0 : 420); }; useEffect(() => { if (!wrong) return; const timer = window.setTimeout(() => setWrong(0), 420); return () => window.clearTimeout(timer); }, [wrong]); if (!frame) return null; const u = frame.unit;
   return <><Cross words={words} at={at} full={step === 'making' ? 0 : gaps ? fullOf(words) : 0} shakes={wrong > 0} waits={step === 'making' || step === 'taking'} done={step === 'done'} />
     {(step === 'words' || step === 'failed') && <Press className="button comes is-centred" style={{ ...place(frame, 'mc', phone ? 540 : 1950, phone ? 1467 : 1452), height: (phone ? 108 : 84) * u, padding: `0 ${40 * u}px`, fontSize: letters(frame, phone ? 46 : 34), ...late(step === 'words' ? 0.5 : 0) }} onClick={() => { if (step === 'failed') { if (made) take(made); else back(); } else setStep('gaps'); }}>{t(step === 'failed' ? 'openHere' : 'wrote')}</Press>}
-    {step === 'gaps' && task && <ul className="pool" aria-label={t('missing')}>{task.pool.map((word, i) => { const gone = back_.includes(i); const [px, py, w, h] = phone ? [196 + i * 344, 1467, 312, 100] : [1815 + (i % 2) * 270, 1386 + Math.floor(i / 2) * 80, 250, 70]; return <li key={i}><Press className={`button is-quiet comes is-centred${gone ? ' is-gone' : ''}`} style={{ ...place(frame, 'mc', px, py, w, h), fontSize: letters(frame, phone ? 46 : 34), ...late(0.08 + i * 0.03) }} disabled={gone} onClick={() => pick(i)}>{word}</Press></li>; })}</ul>}
+    {step === 'gaps' && task && <ul className="pool" aria-label={t('missing')}>{task.pool.map((word, i) => { const gone = back_.includes(i); const [px, py, w, h] = phone ? [196 + i * 344, 1467, 312, 100] : [1815 + (i % 2) * 270, 1386 + Math.floor(i / 2) * 80, 250, 70]; return <li key={i}><Press className={`button is-quiet comes is-centred${gone ? ' is-gone' : ''}`} style={{ ...place(frame, 'mc', px, py, w, h), fontSize: letters(frame, phone ? 46 : 34), ...late(0.08 + i * 0.03) }} disabled={gone} onClick={(event) => { if (made?.words[at] === word) flies(at, event.currentTarget); pick(i); }}>{word}</Press></li>; })}</ul>}
     <span className="hush" role="status">{step === 'making' || step === 'taking' ? t('waits') : step === 'failed' ? t('taken') : wrong ? t('wrong') : ''}</span></>;
 }
 
@@ -87,10 +93,10 @@ export function OpenSheet({ x, y }: { x: number; y: number }) {
 const EMPTY: readonly string[] = Array<string>(24).fill('');
 export function KnownSheet({ x, y }: { x: number | null; y: number | null }) {
   const frame = useFrame(); const { t } = useWords(); const network = useNetwork(); const phone = frame?.phone ?? false; const [words, setWords] = useState(EMPTY); /** Which one is written now, and what of it. */ const [at, setAt] = useState(0); const [text, setText] = useState(''); const [list, setList] = useState<readonly string[]>([]);
-  const [busy, setBusy] = useState(false); const [wrong, setWrong] = useState(0); const [done, setDone] = useState(false); const [among, setAmong] = useState(false); const field = useRef<HTMLInputElement>(null); const opening = useRef<Opening | null>(null); const flies = useRef<{ i: number; x: number; y: number } | null>(null);
+  const [busy, setBusy] = useState(false); const [wrong, setWrong] = useState(0); const [done, setDone] = useState(false); const [among, setAmong] = useState(false); const field = useRef<HTMLInputElement>(null); const opening = useRef<Opening | null>(null); const flies = useFlies('known', words);
   const [spot] = useState(() => (x !== null && y !== null ? { x, y } : nextFree())); useOverPlace(x === null ? null : spot.x, y === null ? null : spot.y); useEmpty('known', 'gather', 'mc', [phone ? [540, 864] : [1950, 1050]], x === null);
   useEffect(() => { void import('../wallet/words.ts').then(({ WORDS }) => setList(WORDS), () => undefined); field.current?.focus({ preventScroll: true }); return () => opening.current?.close(); }, []); useEffect(() => { if (!wrong) return; const timer = window.setTimeout(() => setWrong(0), 420); return () => window.clearTimeout(timer); }, [wrong]);
-  const writes = among && !busy && !done; const over = phone && writes; const up = useRaised(over); const half = up > 0 ? (at < 12 ? 0 : 1) : null; const lift = half === 1 ? -6 : 0; useEffect(() => { stage.writes(over); return () => stage.writes(false); }, [over]);
+  const writes = among && !busy && !done; const over = phone && writes; const up = useRaised(over); const half = up > 0 ? (at < 12 ? 0 : 1) : null; const lift = half === 1 ? -6 : 0; const own = useId(); useEffect(() => { stage.writes(own, over); return () => stage.writes(own, false); }, [own, over]);
   /** The first four letters say which word it is. */
   const could = useMemo(() => (text ? list.filter((one) => one.startsWith(text)) : []), [text, list]); const near = over ? could.slice(0, 3) : []; const knows = (word: string) => !list.length || list.includes(word); const row = 27 - up; useHoles('writes', over ? [['bl', [[1, row, 14, 1], ...(near.length ? [[1, row - 3, 14, 2] as Hole] : [])]]] : null, () => 0);
   const again = () => requestAnimationFrame(() => { const one = field.current; if (!one) return; one.focus({ preventScroll: true }); one.select(); });
@@ -105,15 +111,14 @@ export function KnownSheet({ x, y }: { x: number | null; y: number | null }) {
     setWords(next); const odd = next.findIndex((one) => one && !knows(one)); const after = next.findIndex((one, i) => !one && i >= from); const to = odd >= 0 ? odd : after < 0 ? next.indexOf('') : after; if (odd >= 0) { setWrong((n) => n + 1); again(); }
     if (to >= 0) { setAt(to); setText(next[to]); return; } const last = Math.max(0, Math.min(23, from - 1)); setAt(last); setText(next[last]); field.current?.blur(); void check(next).catch(fails);
   };
-  const put = (said: string) => { if (busy || done || !said) return; const word = knows(said) ? said : could.length === 1 ? could[0] : null; if (word === null) { setWrong((n) => n + 1); return; } settle(words.map((had, i) => (i === at ? word : had)), at + 1); };
+  const put = (said: string) => { if (busy || done || !said) return; const meant = said === text ? could : list.filter((one) => one.startsWith(said)); const word = knows(said) ? said : meant.length === 1 ? meant[0] : null; if (word === null) { setWrong((n) => n + 1); return; } settle(words.map((had, i) => (i === at ? word : had)), at + 1); };
   const write = (value: string) => {
     if (busy || done) return; const parts = value.toLowerCase().split(/\s+/).filter(Boolean); if (parts.length > 1) { const from = parts.length >= 24 ? 0 : at; settle(words.map((had, i) => parts[i - from] ?? had), Math.min(24, from + parts.length)); return; } if (/\s$/.test(value) && parts[0]) put(parts[0]); else setText(parts[0] ?? '');
   };
   /** A press on one of the words is in the middle of it: what is written next stands in its place. */
   const choose = (event: MouseEvent<HTMLElement>) => { event.preventDefault(); if (!frame || busy || done) return; const i = wordAt(frame, event.clientX, event.clientY - lift * frame.cell); if (i >= 0 && (half === null || (i < 12 ? 0 : 1) === half)) { setAt(i); setText(words[i]); } again(); };
-  // A word that was chosen goes from where it stood to its petal.
-  useLayoutEffect(() => { const from = flies.current; flies.current = null; if (!from || calm()) return; const one = document.querySelector<HTMLElement>(`.sheet.is-known:not([data-leaves]) .seed li:nth-child(${from.i + 1}) .seed-word`); if (!one) return; const { left, top } = one.getBoundingClientRect(); one.animate([{ transform: `translate(${from.x - left}px, ${from.y - top}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.4,0,.1,1)' }); }, [words]);
-  if (!frame) return null; const u = frame.unit; const raised = up ? { translate: `0 ${-up * frame.cell}px` } : undefined; const stays = (event: MouseEvent) => event.preventDefault(); const said = (i: number) => (i === at ? (over ? '' : text || words[i]) : words[i]) || null;
+
+  if (!frame) return null; const raised = up ? { translate: `0 ${-up * frame.cell}px` } : undefined; const stays = (event: MouseEvent) => event.preventDefault(); const said = (i: number) => (i === at ? (over ? '' : text || words[i]) : words[i]) || null;
   return <><Cross words={words.map((_, i) => said(i))} at={writes ? at : -1} full={fullOf(words.map((one, i) => (i === at && writes && text !== one ? null : one || null)))} shakes={wrong > 0} waits={busy} done={done} half={half} lift={lift} />
     <div className="seed-field put" style={phone ? place(frame, 'mc', 36, 288 + lift * 72, 1008, 1224) : place(frame, 'mc', 780, (6 + rowsOf(frame)[0]) * 60, 2340, (23 + rowsOf(frame)[1] - rowsOf(frame)[0]) * 60)} onClick={choose} />
     <div className={`find${over ? ' is-written is-open' : ''}`} style={raised}>
@@ -121,6 +126,6 @@ export function KnownSheet({ x, y }: { x: number | null; y: number | null }) {
       <div className={`put${over ? '' : ' seed-hides'}`} style={over ? place(frame, 'bl', 132, 1944, 816, 72) : place(frame, 'mc', phone ? 540 : 1950, phone ? 864 : 1050, 2, 2)}><input ref={field} type="text" value={text} style={{ inset: 0, width: '100%', fontSize: Math.max(16, letters(frame, 44)) }} aria-label={t('words')} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="next" data-testid="known" onFocus={() => setAmong(true)} onBlur={() => setAmong(false)} onChange={(event) => write(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); put(text); } else if (event.key === 'Backspace' && !text && at > 0) { event.preventDefault(); setAt(at - 1); setText(words[at - 1]); } }} /></div>
       {over && <Press hold="bl" x={972} y={1944} w={72} h={72} aria-label={t('send')} onMouseDown={stays} onClick={() => put(text)}><Mark name="send" /></Press>}
     </div>
-    {near.length > 0 && <ul className="pool" aria-label={t('words')} style={raised}>{near.map((word, i) => <li key={word}><Press className="button is-quiet is-centred comes" style={{ ...place(frame, 'bl', 196 + i * 344, 1740, 320, 120), fontSize: letters(frame, 46), ...late(i * 0.03) }} onMouseDown={stays} onClick={(event) => { const { left, top, width, height } = event.currentTarget.getBoundingClientRect(); flies.current = { i: at, x: left + width / 2 - word.length * 11 * u, y: top + height / 2 - 26 * u }; put(word); }}>{word}</Press></li>)}</ul>}
+    {near.length > 0 && <ul className="pool" aria-label={t('words')} style={raised}>{near.map((word, i) => <li key={word}><Press className="button is-quiet is-centred comes" style={{ ...place(frame, 'bl', 196 + i * 344, 1740, 320, 120), fontSize: letters(frame, 46), ...late(i * 0.03) }} onMouseDown={stays} onClick={(event) => { flies(at, event.currentTarget); put(word); }}>{word}</Press></li>)}</ul>}
     <span className="hush" role="status">{wrong ? t('wrong') : busy ? t('waits') : ''}</span></>;
 }

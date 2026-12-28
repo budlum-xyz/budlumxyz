@@ -29,9 +29,13 @@ export class Follower {
   private foot({ x, y }: Place): [number, number] { const cell = this.land.frame?.cell ?? 30; return [(x + 0.5) * cell, (-y - 0.42) * cell]; }
   private stand(place: Place): Stand { const cell = this.land.frame?.cell ?? 30; const [x, y] = this.foot(place); return { x, y, s: 0.0116 * cell, stem: 195, bend: 12, rx: 8, ry: 26 }; }
   private lay(t: number, grown = false) { if (this.at) this.flowers.set([{ id: ID, kind: this.kind, here: true }], [this.stand(this.at)], t, { grown }); }
+  /** The cubes it hides now, from its foot up. */
+  hidesNow({ x, y }: Place): boolean { const { at } = this; return !this.hidden && at !== null && Math.abs(x - at.x) <= 1 && y >= at.y && y <= at.y + 4; }
   private readonly free = (place: Place) => this.land.free(place);
   /** Whether the whole of it is on the page there, and nothing of the page behind it. */
-  private readonly room = (place: Place) => { const { frame } = this.land; if (!frame) return false; const [a, b] = this.land.middleOf(place); const u = frame.cell * this.land.camera.z; if (!(a > u * 2 && a < frame.width - u * 2 && b > u * 5 && b < frame.height - u * 1.2)) return false; for (let dy = 0; dy <= 4; dy++) for (let dx = -1; dx <= 2; dx++) if (this.land.used({ x: place.x + dx, y: place.y + dy })) return false; return true; };
+  private readonly room = (place: Place) => { const { frame } = this.land; if (!frame) return false; const [a, b] = this.land.middleOf(place); const u = frame.cell * this.land.camera.z; return a > u * 2 && a < frame.width - u * 2 && b > u * 5 && b < frame.height - u * 1.2 && this.bare(place); };
+  /** Whether nothing of the page is behind it there. */
+  private readonly bare = (place: Place) => { for (let dy = 0; dy <= 4; dy++) for (let dx = -1; dx <= 2; dx++) if (this.land.used({ x: place.x + dx, y: place.y + dy })) return false; return true; };
   /** How many wallets its leaves and its head would hide there. */
   private readonly hides = (place: Place) => { let many = 0; for (let dy = 0; dy <= 3; dy++) for (let dx = -1; dx <= 1; dx++) if (this.land.cubeAt({ x: place.x + dx, y: place.y + dy })) many += 1; return many; };
   /** The nearest place for it: where it hides nobody, or else where it only stands on nobody. */
@@ -49,17 +53,21 @@ export class Follower {
       if (!edge || !this.flowers.size) { this.at = to; this.hidden = false; this.lay(t); this.land.stand(to, t + 0.5); this.lands = t + 1.2; return; }
       const from = nearest(edge, this.free, 6); if (!from) return; this.at = from; this.lay(t, true); this.go(to, t); return;
     }
-    if (!this.free(at) || !this.room(at)) { const to = this.spot(at, 30); if (to) this.go(to, t, true); else if (!this.hidden) this.hide(t); return; }
+    if (!this.todo.length && (!this.free(at) || !this.room(at))) { const to = this.spot(at, 30); if (to) this.go(to, t, true); else if (!this.hidden) this.hide(t); return; }
     if (this.hidden) { this.hidden = false; this.lay(t); this.land.stand(at, t + 0.4); this.lands = t + 1.2; return; }
     if (!wants || !this.sees) return; const far = Math.hypot(wants.x - at.x, wants.y - at.y); const rests = t - this.sees.at > 0.28; if (far < 6.5 || (!rests && far < 15)) return; const to = near(wants, at, this.free, this.room, this.hides); if (to && Math.hypot(to.x - at.x, to.y - at.y) > 2) this.go(to, t);
   }
-  private go(to: Place, t: number, over = false) { const { at } = this; if (!at) return; const way = wayTo(at, to, this.free); this.todo = way ? hops(at, way, this.free) : over || Math.hypot(to.x - at.x, to.y - at.y) < 9 ? [to] : []; this.lands = Math.min(this.lands, t); }
+  /** On its way it goes round whoever stands there, and round whatever is open on the page. Where there is no way it stays, unless it has to leave. */
+  private go(to: Place, t: number, over = false) {
+    const { at } = this; if (!at) return; const known = new Map<number, boolean>(); /** Whoever is on the page stays on it. */ const fits = this.room(at) ? this.room : this.bare; const open = (place: Place) => { const key = place.x * 100_003 + place.y; let had = known.get(key); if (had === undefined) { had = this.free(place) && fits(place); known.set(key, had); } return had; };
+    const way = wayTo(at, to, open); this.todo = way ? hops(at, way, open) : over ? [to] : []; if (!way && !over) { this.asked = t + 1.4; return; } this.lands = Math.min(this.lands, t);
+  }
   private hide(t: number) { this.hidden = true; this.todo = []; this.land.stand(null, t); if (this.flowers.size) this.flowers.set([], [], t, { grown: this.quiet }); }
   /** What it does between the last picture and this one. Whether every picture counts. */
   step(t: number): boolean {
     if (!this.quiet) this.think(t); else if ((!this.at || this.hidden) && !this.sleeps && this.land.sprites) { if (!this.at || !this.free(this.at) || !this.room(this.at)) this.at = this.spot(this.home, 24); this.hidden = !this.at; this.lay(t, true); this.land.stand(this.at, -9); }
     const rig = this.flowers.find(ID); if (rig && this.todo.length && t >= this.lands && rig.until < t + 0.24) {
-      const next = this.todo.shift(); if (next && this.at) { if (!this.free(next)) this.todo = []; else { const [x, y] = this.foot(next); const [dx, dy] = [x - rig.x.end, y - rig.y.end]; const cell = this.land.frame?.cell ?? 30; this.land.stand(null, t + 0.1); const land = rig.hop(t, dx, dy, { high: Math.min(cell * 1.7, cell * 0.5 + Math.hypot(dx, dy) * 0.24) }); this.at = next; this.lands = land + 0.05; this.land.bloom(next.x, next.y, land - 0.02, 1, 0.1, true); if (!this.todo.length) { rig.look(land + 0.2, 0.4, 8, 26); const stands = next; window.setTimeout(() => { if (this.at === stands && !this.hidden) this.land.stand(stands, performance.now() / 1000); }, Math.max(0, (land - t) * 1000)); } } }
+      const next = this.todo.shift(); if (next && this.at) { if (!this.free(next) || (this.todo.length && !this.bare(next))) this.todo = []; else { const [x, y] = this.foot(next); const [dx, dy] = [x - rig.x.end, y - rig.y.end]; const cell = this.land.frame?.cell ?? 30; this.land.stand(null, t + 0.1); const land = rig.hop(t, dx, dy, { high: Math.min(cell * 1.7, cell * 0.5 + Math.hypot(dx, dy) * 0.24) }); this.at = next; this.lands = land + 0.05; this.land.bloom(next.x, next.y, land - 0.02, 1, 0.1, true); if (!this.todo.length) { rig.look(land + 0.2, 0.4, 8, 26); const stands = next; window.setTimeout(() => { if (this.at === stands && !this.hidden) this.land.stand(stands, performance.now() / 1000); }, Math.max(0, (land - t) * 1000)); } } }
     }
     const { pointer } = this; this.flowers.step(t, { pointer: this.quiet || !pointer || this.todo.length ? null : pointer, plays: t > this.lands + 0.4 }); const busy = this.flowers.busy(t) || this.todo.length > 0 || t < this.lands; return busy;
   }

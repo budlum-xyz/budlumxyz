@@ -22,13 +22,13 @@ const LOCK = { wide: [[30, 33, 4, 2]], phone: [[5, 29, 6, 2]] } as const; const 
 const NAMES: Record<(typeof GROUNDS)[number], Word> = { dark: 'black', colored: 'green', light: 'white' };
 
 export function Top() {
-  const { source } = useNetwork(); const frame = useFrame(); const view = useView(); const { t } = useWords(); const phone = frame?.phone ?? false; const own = view.at === 'own'; const tight = tightOf(frame); const away = useStage((shown) => shown.finds || shown.writes) && phone; useHoles('top', phone ? (away ? HOLES.phone.slice(0, 2) : HOLES.phone) : [['tc', [[21 + tight, 3, 22 - tight * 2, 1]]], ...HOLES.wide]); useHoles('lock', [['bc', (own ? TURNED : LOCK)[phone ? 'phone' : 'wide']]]); if (!frame) return null; const words = phone ? PHONE : WIDE; const here = PLACES.find(([, one]) => one.at === view.at)?.[0]; const said = { fontSize: letters(frame, phone ? 44 : 38) };
-  return <>
+  const { source } = useNetwork(); const frame = useFrame(); const view = useView(); const { t } = useWords(); const phone = frame?.phone ?? false; const own = view.at === 'own'; const tight = tightOf(frame); const away = useStage((shown) => shown.finds || shown.writes) && phone; const gives = useStage((shown) => shown.gives); useHoles('top', gives ? null : phone ? (away ? HOLES.phone.slice(0, 2) : HOLES.phone) : [['tc', [[21 + tight, 3, 22 - tight * 2, 1]]], ...HOLES.wide]); useHoles('lock', gives ? null : [['bc', (own ? TURNED : LOCK)[phone ? 'phone' : 'wide']]]); if (!frame) return null; const words = phone ? PHONE : WIDE; const here = PLACES.find(([, one]) => one.at === view.at)?.[0]; const said = { fontSize: letters(frame, phone ? 44 : 38) };
+ return <><div className="stands is-up">
     <Press hold="tc" {...(phone ? { x: 342, y: 156, w: 396, h: 48 } : { x: 1689, y: 62, w: 462, h: 56 })} className="name" aria-label={t('home')} onClick={() => { go({ at: 'land' }); stage.home(); }}><i className="logo" /></Press>
-    <Grounds />
+    <Grounds /></div><div className="stands is-down">
     <nav className={`places${here ? ' has-one' : ''}${away ? ' is-away' : ''}`} inert={away} aria-label={t('menu')}>{PLACES.map(([name, to]) => { const [x, y, w, h] = words[name]; return <Press key={name} hold="bl" x={x} y={y} w={w} h={h} className={here === name ? 'is-here' : ''} aria-label={name} aria-current={here === name ? 'page' : undefined} onClick={() => go(here === name ? { at: 'land' } : to)}><Written word={name} /></Press>; })}</nav>
     {source?.example && <Say hold={phone ? 'bl' : 'br'} x={phone ? 48 : 3780} y={phone ? 2160 : 2039} size={phone ? 34 : 30} tone={3} className={`tells${phone ? '' : ' is-right'}`}>{t('example')}</Say>}
-    <Press hold="bc" {...(phone ? { x: 432, y: 2108, w: 216, h: 104 } : { x: 1830, y: 1996, w: 180, h: 87 })} className={`lock${own ? ' is-open' : ''}`} aria-label={t('own')} aria-pressed={own} onClick={() => go(own ? { at: 'land' } : { at: 'own' })}><Mark name="key" />{!own && <span className="says is-right" style={said}>{t('own')}</span>}</Press>
+    <Press hold="bc" {...(phone ? { x: 432, y: 2108, w: 216, h: 104 } : { x: 1830, y: 1996, w: 180, h: 87 })} className={`lock${own ? ' is-open' : ''}`} aria-label={t('own')} aria-pressed={own} onClick={() => go(own ? { at: 'land' } : { at: 'own' })}><Mark name="key" />{!own && <span className="says is-right" style={said}>{t('own')}</span>}</Press></div>
   </>;
 }
 

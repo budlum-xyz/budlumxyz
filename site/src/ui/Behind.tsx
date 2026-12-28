@@ -9,14 +9,15 @@ import type { Cube, Tie } from '../../../shared/types.ts';
 import { useLook } from '../look/look.ts';
 import { learn, useTokens } from '../net/known.ts';
 import { useAsk } from '../net/network.ts';
-import { nameOf, tokenSign } from '../pictures.ts';
-import { go, useView, type View } from '../store.ts';
+import { nameOf, plain, tokenSign } from '../pictures.ts';
+import { go, now as seen_, useView, was, type View } from '../store.ts';
 import { round, spread } from '../stones/arrange.ts';
 import { Depth, type Scene, type Stone } from '../stones/depth.ts';
 import { placeText, useWords } from '../words.ts';
 import { stage } from '../world/stage.ts';
 import { Digits, letters, place, Say, TokenSign, useFrame } from './bits.tsx';
 import { Corners } from './Corners.tsx';
+import { lately } from './flies.ts';
 
 type Back = Extract<View, { at: 'map' | 'token' }>;
 const isBack = (view: View): view is Back => view.at === 'map' || view.at === 'token';
@@ -24,10 +25,17 @@ const isBack = (view: View): view is Back => view.at === 'map' || view.at === 't
 function people(ties: readonly Tie[], me: string): { who: Cube; much: number; sum: bigint }[] { const all = new Map<string, { who: Cube; much: number; sum: bigint }>(); for (const { who, app, sent, got, out, in: in_ } of ties) { if (app || who.address === me) continue; const had = all.get(who.address) ?? { who, much: 0, sum: 0n }; had.sum += BigInt(sent) + BigInt(got); had.much += out + in_; all.set(who.address, had); } return [...all.values()].sort((a, b) => Number(b.sum - a.sum) || b.much - a.much); }
 const same = (who: Pick<Cube, 'address' | 'name'>, said: string | null) => said !== null && (who.address === said || who.name === said || who.name === `${said}.bud`);
 
+/** The picture of a token's cube. */
+const signs = (token: string, ground: string) => tokenSign(token)?.replace('/assets/', '') ?? `token-bud-${ground}.webp`;
+
 export function Behind() {
   const view = useView(); const frame = useFrame(); const { t, language } = useWords(); const { ground, hue } = useLook(); const on = isBack(view); const [kept, setKept] = useState<Back | null>(on ? view : null); if (on && kept !== view) setKept(view); const now = on ? view : kept; const [there, setThere] = useState(on); const place_ = useRef<HTMLDivElement>(null); const canvas = useRef<HTMLCanvasElement>(null); const depth = useRef<Depth | null>(null); const phone = frame?.phone ?? false;
   useEffect(() => { if (on) { setThere(true); return; } const timer = window.setTimeout(() => setThere(false), 1150); return () => window.clearTimeout(timer); }, [on]);
-  useLayoutEffect(() => { if (on) stage.goTo('behind'); else if (stage.now().side === 'behind') stage.goTo('front'); }, [on]);
+  /** One came through a wallet's page: its head comes along, turns over and is the sparkle. Or a token was pressed: its cube comes from there. */
+  const way = useRef<{ through: boolean; start: { x: number; y: number; s: number } | null } | null>(null);
+  useLayoutEffect(() => {
+    if (!on) { if (stage.now().side === 'behind') stage.goTo('front'); return; } stage.goTo('behind'); const before = was(); const spot = now?.at === 'token' ? lately() : null; way.current = { through: now?.at === 'map' && !now.near && (before.at === 'wallet' || before.at === 'transfer') && before.who !== null && plain(before.who) === plain(now.who) && document.querySelector('.head') !== null, start: spot && { x: spot.left + spot.width / 2, y: spot.top + spot.height / 2, s: Math.max(spot.width, spot.height) } };
+  }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
   // Nobody is asked while nothing is open: whoever comes back sees what is so now.
   const who = there && now?.at === 'map' ? now.who : null; const token = there && now?.at === 'token' ? now.token : null; const near = now?.near ?? null;
   const wallet = useAsk(who ? `wallet ${who}` : null, (source) => source.wallet(who ?? '')); const ties = useAsk(who ? `ties ${who}` : null, (source) => source.ties(who ?? '')); const holders = useAsk(token ? `holders ${token}` : null, (source) => source.holders(token ?? '')); const tokens = useTokens();
@@ -35,14 +43,14 @@ export function Behind() {
   /** Whoever was asked for is among them, also where there is not room for everybody. */
   const wish = useRef<string | null>(null); if (near) wish.current = near; const asked = wish.current;
   const scene = useMemo((): Scene | null => {
-    if (!all) return null; const laid = (who ? round(all.length, phone) : spread(all.length, phone)).slice(0, all.length); const here = all.slice(0, laid.length); const missed = asked === null ? undefined : all.slice(laid.length).find((had) => same(had.who, asked)); if (missed) here[here.length - 1] = missed; const stones: Stone[] = laid.map((one, i) => ({ ...one, id: here[i].who.address, name: nameOf(here[i].who, 5) })); const symbol = holders.value?.token.id ?? BUD; const sign = tokenSign(symbol); return { key: who ? `map ${wallet.value?.cube.address ?? who}` : `token ${symbol}`, middle: Boolean(who), token: who ? null : sign ? sign.replace('/assets/', '') : `token-bud-${ground}.webp`, stones };
+    if (!all) return null; const laid = (who ? round(all.length, phone) : spread(all.length, phone)).slice(0, all.length); const here = all.slice(0, laid.length); const missed = asked === null ? undefined : all.slice(laid.length).find((had) => same(had.who, asked)); if (missed) here[here.length - 1] = missed; const stones: Stone[] = laid.map((one, i) => ({ ...one, id: here[i].who.address, name: nameOf(here[i].who, 5) })); const symbol = holders.value?.token.id ?? BUD; return { key: who ? `map ${wallet.value?.cube.address ?? who}` : `token ${symbol}`, middle: Boolean(who), token: who ? null : signs(symbol, ground), stones };
   }, [all, phone, who, asked]); // eslint-disable-line react-hooks/exhaustive-deps
   const one = near && all ? all.find((had) => same(had.who, near)) ?? null : null; const theirs = useAsk(one ? `ties ${one.who.address}` : null, (source) => source.ties(one?.who.address ?? '')); const has = useAsk(one ? `wallet ${one.who.address}` : null, (source) => source.wallet(one?.who.address ?? ''));
   useEffect(() => { const paper = canvas.current; if (!there || !paper) return; const made = new Depth(paper); depth.current = made; return () => { made.close(); depth.current = null; }; }, [there]);
   useEffect(() => { if (frame && there) depth.current?.size(frame); }, [frame, there]); useEffect(() => { if (there && place_.current) void depth.current?.dress(place_.current); }, [there, ground, hue]);
   const last = useRef<{ key: string; near: string | null } | null>(null); const [awake, setAwake] = useState<string | null>(null); useEffect(() => { if (depth.current) depth.current.onWake = setAwake; }, [there]);
   useEffect(() => {
-    const it = depth.current; if (!there || !it) return; if (!on) { it.hide(); last.current = null; return; } if (!scene) return; const had = last.current; last.current = { key: scene.key, near: one?.who.address ?? null }; const far = theirs.value && one ? round(Math.min(phone ? 3 : 5, people(theirs.value, one.who.address).length), phone).map((stone) => stone.shape) : [];
+    const it = depth.current; if (!there || !it) return; if (!on) { const next = seen_(); it.hide(next.at === 'wallet' && now?.at === 'map' && !now.near && plain(next.who) === plain(now.who)); last.current = null; way.current = null; return; } if (way.current) { const { through, start } = way.current; way.current = null; it.stand(token ? signs(token.toUpperCase(), ground) : null, { arrives: through ? 0.86 : 0, start }); } if (!scene) return; const had = last.current; last.current = { key: scene.key, near: one?.who.address ?? null }; const far = theirs.value && one ? round(Math.min(phone ? 3 : 5, people(theirs.value, one.who.address).length), phone).map((stone) => stone.shape) : [];
     if (had?.key !== scene.key) { if (had?.near && scene.key === `map ${had.near}`) it.through(had.near, scene); else it.show(scene, { wait: had ? 0.1 : 0.34 }); } else it.show(scene); if (had?.key !== scene.key && !one) { if (!had?.near) it.go_(null); return; } it.go_(one?.who.address ?? null, far);
   }, [there, on, scene, one?.who.address]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (one && theirs.value) depth.current?.farther(round(Math.min(phone ? 3 : 5, people(theirs.value, one.who.address).length), phone).map((stone) => stone.shape)); }, [theirs.value, one?.who.address]); // eslint-disable-line react-hooks/exhaustive-deps

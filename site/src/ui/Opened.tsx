@@ -21,6 +21,6 @@ function Sheet({ view }: { view: View }) { switch (view.at) { case 'wallet': cas
   case 'place': return <PlaceSheet x={view.x} y={view.y} />; case 'open': return <OpenSheet x={view.x} y={view.y} />; case 'known': return <KnownSheet x={view.x} y={view.y} />; case 'own': return <OwnSheet />; case 'nfts': return <NftsSheet owner={view.owner} />; case 'nft': return <NftSheet id={view.id} />;
   case 'go': return <GoSheet />; case 'market': return <MarketSheet price={view.price} />; case 'ecosystem': return <EcosystemSheet open={view.open} />; case 'participation': return <SwapSheet />; default: return null; } }
 export function Opened() {
-  const view = useView(); const all = useStays(view, keyOf, 520);
+  const view = useView(); /** Whoever goes behind the ground is longer on the way. */ const all = useStays(view, keyOf, view.at === 'map' ? 900 : 520);
   return <>{all.map(({ value, key, leaves }) => <section key={key} className={`sheet is-${value.at}`} data-leaves={leaves || undefined} inert={leaves} aria-hidden={leaves || undefined} aria-label={saidOf(value) || say(NAMED[value.at] ?? 'land')}><Leaving value={leaves}><Sheet view={value} /></Leaving></section>)}</>;
 }
