@@ -20,6 +20,10 @@ export function amountOf(amount: string, decimals: number, language: string, sho
   const n = whole(amount, decimals); if (n > 0 && n < 0.0001) return `<${writer(language, false, 4).format(0.0001)}`;
   const size = Math.abs(n); return writer(language, short && size >= 100_000, size >= 1000 ? (short && size >= 100_000 ? 1 : 0) : size >= 1 ? 2 : 4).format(n);
 }
+/** `1.200` or `0,02`: few enough letters for his numbers, whatever the amount is, and never more than there is. */
+export const brief = (amount: string, decimals: number, language: string) => { const n = whole(amount, decimals); return n >= 10_000_000 ? writer(language, true, 1).format(n) : amountOf(amount, decimals, language, false); };
+/** What his numbers can write; the rest is said beside them. */
+export const parted = (said: string): [number: string, rest: string] => { const found = /^(<?[\d.,]+)\s?(.*)$/.exec(said); return [found?.[1] ?? said, found?.[2] ?? '']; };
 /** All of it, to the last unit, for whoever wants to know exactly. */
 export function exact(amount: string, decimals: number, language: string): string {
   const all = BigInt(amount || '0'); const one = 10n ** BigInt(decimals); const rest = (all % one).toString().padStart(decimals, '0').replace(/0+$/, '');

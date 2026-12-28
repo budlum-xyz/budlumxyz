@@ -31,7 +31,7 @@ export class Follower {
   private lay(t: number, grown = false) { if (this.at) this.flowers.set([{ id: ID, kind: this.kind, here: true }], [this.stand(this.at)], t, { grown }); }
   private readonly free = (place: Place) => this.land.free(place);
   /** Whether the whole of it is on the page there, and nothing of the page behind it. */
-  private readonly room = (place: Place) => { const { frame } = this.land; if (!frame) return false; const [a, b] = this.land.middleOf(place); const u = frame.cell * this.land.camera.z; if (!(a > u * 2 && a < frame.width - u * 2 && b > u * 5 && b < frame.height - u * 1.2)) return false; for (let dy = 0; dy <= 4; dy++) for (let dx = -1; dx <= 2; dx++) if (this.land.taken({ x: place.x + dx, y: place.y + dy })) return false; return true; };
+  private readonly room = (place: Place) => { const { frame } = this.land; if (!frame) return false; const [a, b] = this.land.middleOf(place); const u = frame.cell * this.land.camera.z; if (!(a > u * 2 && a < frame.width - u * 2 && b > u * 5 && b < frame.height - u * 1.2)) return false; for (let dy = 0; dy <= 4; dy++) for (let dx = -1; dx <= 2; dx++) if (this.land.used({ x: place.x + dx, y: place.y + dy })) return false; return true; };
   /** How many wallets its leaves and its head would hide there. */
   private readonly hides = (place: Place) => { let many = 0; for (let dy = 0; dy <= 3; dy++) for (let dx = -1; dx <= 1; dx++) if (this.land.cubeAt({ x: place.x + dx, y: place.y + dy })) many += 1; return many; };
   /** The nearest place for it: where it hides nobody, or else where it only stands on nobody. */
@@ -57,7 +57,7 @@ export class Follower {
   private hide(t: number) { this.hidden = true; this.todo = []; this.land.stand(null, t); if (this.flowers.size) this.flowers.set([], [], t, { grown: this.quiet }); }
   /** What it does between the last picture and this one. Whether every picture counts. */
   step(t: number): boolean {
-    if (!this.quiet) this.think(t); else if (!this.at && !this.sleeps && this.land.sprites) { this.at = this.spot(this.home, 24); this.lay(t, true); this.land.stand(this.at, -9); }
+    if (!this.quiet) this.think(t); else if ((!this.at || this.hidden) && !this.sleeps && this.land.sprites) { if (!this.at || !this.free(this.at) || !this.room(this.at)) this.at = this.spot(this.home, 24); this.hidden = !this.at; this.lay(t, true); this.land.stand(this.at, -9); }
     const rig = this.flowers.find(ID); if (rig && this.todo.length && t >= this.lands && rig.until < t + 0.24) {
       const next = this.todo.shift(); if (next && this.at) { if (!this.free(next)) this.todo = []; else { const [x, y] = this.foot(next); const [dx, dy] = [x - rig.x.end, y - rig.y.end]; const cell = this.land.frame?.cell ?? 30; this.land.stand(null, t + 0.1); const land = rig.hop(t, dx, dy, { high: Math.min(cell * 1.7, cell * 0.5 + Math.hypot(dx, dy) * 0.24) }); this.at = next; this.lands = land + 0.05; this.land.bloom(next.x, next.y, land - 0.02, 1, 0.1, true); if (!this.todo.length) { rig.look(land + 0.2, 0.4, 8, 26); const stands = next; window.setTimeout(() => { if (this.at === stands && !this.hidden) this.land.stand(stands, performance.now() / 1000); }, Math.max(0, (land - t) * 1000)); } } }
     }

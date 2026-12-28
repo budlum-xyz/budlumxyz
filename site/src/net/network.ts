@@ -38,9 +38,15 @@ export function useAsk<T>(key: string | null, ask: (source: Source) => Promise<T
 }
 /** A number that goes on when something happened to one of these wallets: for whatever shows them. */
 export function useNews(who: string | null): number { const [news, setNews] = useState(0); useEffect(() => { if (!who) return; return onLive(({ transfers }) => { if (transfers.some((one) => one.from === who || one.to === who)) setNews((n) => n + 1); }); }, [who]); return news; }
-/** Page after page, as long as there are more. */
-export function usePages<T>(key: string | null, ask: (source: Source, before?: string) => Promise<{ list: T[]; next: string | null; total: number | null }>, fresh: unknown = null): Asked<T[]> & { next: (() => void) | null; total: number | null; busy: boolean } {
-  const first = useAsk(key, (source) => ask(source), fresh); const { source } = useNetwork(); const [more, setMore] = useState<{ key: string; list: T[]; next: string | null } | null>(null); const [busy, setBusy] = useState(false); useEffect(() => { setMore(null); }, [key]); const own = more && more.key === key ? more : null; const next = own ? own.next : first.value?.next ?? null;
-  const go = () => { if (!source || !next || busy || key === null) return; setBusy(true); void ask(source, next).then((page) => setMore((had) => ({ key, list: [...(had?.key === key ? had.list : []), ...page.list], next: page.next })), () => undefined).finally(() => setBusy(false)); };
-  return { value: first.value && [...first.value.list, ...(own?.list ?? [])], failed: first.failed, again: first.again, next: next ? go : null, total: first.value?.total ?? null, busy };
+/** What came anew is laid before what one has already. When nothing of it is known, too much has happened since: then it begins with the new page. */
+export function joined<T>(had: { list: readonly T[]; next: string | null } | null, page: { list: readonly T[]; next: string | null }, idOf: (one: T) => string): { list: T[]; next: string | null } {
+  const here = new Set(page.list.map(idOf)); if (!had || !had.list.some((one) => here.has(idOf(one)))) return { list: [...page.list], next: page.next }; return { list: [...page.list, ...had.list.filter((one) => !here.has(idOf(one)))], next: had.next };
+}
+/** Page after page, as long as there are more. When the first one is asked for again, nothing falls out between it and the others. */
+export function usePages<T>(key: string | null, ask: (source: Source, before?: string) => Promise<{ list: T[]; next: string | null; total?: number | null }>, idOf: (one: T) => string, fresh: unknown = null): Asked<T[]> & { next: (() => void) | null; total: number | null; busy: boolean } {
+  const first = useAsk(key, (source) => ask(source), fresh); const { source } = useNetwork(); const [all, setAll] = useState<{ key: string; list: T[]; next: string | null } | null>(null); const [busy, setBusy] = useState(false); const names = useRef(idOf); names.current = idOf;
+  useEffect(() => { const page = first.value; if (page && key !== null) setAll((had) => ({ key, ...joined(had?.key === key ? had : null, page, names.current) })); }, [first.value, key]);
+  const own = all && all.key === key ? all : null; const next = own ? own.next : first.value?.next ?? null;
+  const go = () => { if (!source || !next || busy || key === null) return; setBusy(true); void ask(source, next).then((page) => setAll((had) => { if (had?.key !== key) return had; const here = new Set(had.list.map(names.current)); return { key, list: [...had.list, ...page.list.filter((one) => !here.has(names.current(one)))], next: page.next }; }), () => undefined).finally(() => setBusy(false)); };
+  return { value: own ? own.list : first.value && [...first.value.list], failed: first.failed, again: first.again, next: next ? go : null, total: first.value?.total ?? null, busy };
 }

@@ -18,7 +18,7 @@ export type Hit = { place: Place; cube: Cube | null };
 export type Which = 'land' | 'own';
 /** Before the ground, behind it, or in the room it folds into. */
 export type Side = 'front' | 'behind' | 'room';
-export type Shown = { frame: Frame | null; /** The cube in the middle. */ at: Place; z: number; /** Whether it is on its way. */ moves: boolean; /** The cube under the pointer, once it rests there. */ over: Hit | null; which: Which; side: Side; ready: boolean; /** Something was found and is listed. */ finds: boolean };
+export type Shown = { frame: Frame | null; /** The cube in the middle. */ at: Place; z: number; /** Whether it is on its way. */ moves: boolean; /** The cube under the pointer, once it rests there. */ over: Hit | null; which: Which; side: Side; ready: boolean; /** Something was found and is listed. */ finds: boolean; /** On a phone the words of a wallet are being written. */ writes: boolean };
 /** Pieces the land is asked for in, and how long nothing has to happen until it rests. */
 const PIECE = 48; const REST = 45; const CLICK = { mouse: 5, touch: 10 };
 type When = (column: number, row: number) => number | null;
@@ -27,7 +27,7 @@ const EDGES = ['top', 'right', 'bottom', 'left'] as const;
 
 class Stage {
   private painter: LandPainter | null = null; private follower: Follower | null = null; private host: HTMLElement | null = null; private frame = 0; private touched = 0; private quiet = false; private source: Source | null = null; private readonly loaded = new Set<string>(); private readonly mine = new Map<string, Cube>(); private kept: { x: number; v: number; z: number } | null = null; private pointer: { x: number; y: number } | null = null; private resting = 0; private keyOver = ''; private wheel = 0; private readonly held = new Map<number, { x: number; y: number }>(); private gone = false;
-  private state: Shown = { frame: null, at: { x: 0, y: 0 }, z: 1, moves: false, over: null, which: 'land', side: 'front', ready: false, finds: false }; private readonly watchers = new Set<() => void>(); /** Told when a cube is pressed. */ press: (hit: Hit) => void = () => undefined; /** Told when somebody moves the land by hand. */ hand: () => void = () => undefined;
+  private state: Shown = { frame: null, at: { x: 0, y: 0 }, z: 1, moves: false, over: null, which: 'land', side: 'front', ready: false, finds: false, writes: false }; private readonly watchers = new Set<() => void>(); /** Told when a cube is pressed. */ press: (hit: Hit) => void = () => undefined; /** Told when somebody moves the land by hand. */ hand: () => void = () => undefined;
 
   readonly watch = (tell: () => void) => { this.watchers.add(tell); return () => { this.watchers.delete(tell); }; };
   readonly now = () => this.state;
@@ -46,7 +46,7 @@ class Stage {
   private dressed = 0;
   /** The colours changed. */
   async dress() {
-    const { host } = this; if (!host) return; const turn = ++this.dressed; const root = document.documentElement; const tone = (root.dataset.ground ?? 'dark') as Tone; const hue = Number.parseFloat(root.style.getPropertyValue('--hue')) || 96; this.follower?.dress(host); const bud = new Image(); bud.src = `/assets/token-bud-${tone}.webp`; bud.onload = () => this.painter?.token('BUD', bud);
+    const { host } = this; if (!host) return; const turn = ++this.dressed; const root = document.documentElement; const tone = (root.dataset.ground ?? 'dark') as Tone; const said = Number.parseFloat(root.style.getPropertyValue('--hue')); const hue = Number.isNaN(said) ? 96 : said; this.follower?.dress(host); const bud = new Image(); bud.src = `/assets/token-bud-${tone}.webp`; bud.onload = () => this.painter?.token('BUD', bud);
     const sprites = await spritesOf(tone, inksOf(tone, (light) => `hsl(${hue - 11} 24% ${light}%)`)); if (turn !== this.dressed || !this.painter) return; this.painter.dress(sprites); this.go();
   }
   flower(kind: Kind) { this.follower?.be(kind); this.go(); }
@@ -59,6 +59,8 @@ class Stage {
     const { painter } = this; const { frame } = this.state; if (!painter || !frame) return; const all = new Map<number, [number, number]>(); const own = new Map<number, When>(); for (const { cells, when } of this.needs.values()) for (const [key, one] of cells) { all.set(key, one); if (when) own.set(key, when); }
     const t = seconds(); const fresh = this.from && t - this.from.t < 1.6 ? ([(this.from.x - frame.x0) / frame.cell, (this.from.y - frame.y0) / frame.cell] as const) : null; const first = this.touched === 0; painter.take(all, first ? -9 : t, first ? null : fresh ?? [frame.columns / 2, frame.mid], (c, r) => own.get(spotKey(c, r))?.(c, r) ?? null); this.touched = t; this.go();
   }
+  /** Something stands on these cubes: the flower finds another place. */
+  keepOff(name: string, holes: readonly Hole[] | null) { this.painter?.keepOff(name, holes && new Set(cellsOf(holes).map(([c, r]) => spotKey(c, r)))); this.go(); }
   light(name: string, light: Light | null, long?: number) { this.painter?.light(name, light, seconds(), long); this.go(); }
   /** The light of the face, while it is there. */
   private faceLight() { const { frame } = this.state; if (!frame) return; const k = frame.phone ? 0.7 : 1; this.light('face', !this.others.size ? { on: 'land', x: 0, y: -0.5, rx: 15 * k, ry: 11.7 * k, lines: this.shy ? 0.2 : 1, glow: this.shy ? 0.02 : 0.1 } : null); }
@@ -72,6 +74,7 @@ class Stage {
   /** The flower keeps away while something else has the page. */
   alone(name: string, sleeps: boolean) { if (sleeps) this.lonely.add(name); else this.lonely.delete(name); this.follower?.sleep(this.lonely.size > 0, seconds()); this.go(); } private readonly lonely = new Set<string>();
   finds(finds: boolean) { if (finds !== this.state.finds) this.say({ finds }); }
+  writes(writes: boolean) { if (writes !== this.state.writes) this.say({ writes }); }
   /** Whoever closed something is on the land again, also with the keyboard. */
   come() { const { activeElement } = document; if (!activeElement || activeElement === document.body) this.host?.focus({ preventScroll: true }); }
   /** Where the page was pressed last: what opens begins there. */
@@ -91,8 +94,8 @@ class Stage {
   private add({ cubes }: Land) { if (this.painter && this.state.which === 'land') { this.painter.put(cubes, seconds(), { from: { x: 0, y: 0 } }); this.go(); } }
   /** Asked for again: somebody took a place, or a while has gone by. */
   again() { this.loaded.clear(); this.ask(); }
-  /** One's own wallets stand on the land even where the network does not know them yet. */
-  keep(cubes: readonly Cube[]) { this.mine.clear(); for (const cube of cubes) this.mine.set(cube.address, cube); if (this.painter) this.painter.own = new Set(this.mine.keys()); if (this.painter && this.state.which === 'land' && cubes.length) { this.painter.put(cubes, seconds()); this.go(); } }
+  /** One's own wallets stand on the land even where the network does not know them yet; whoever stands there already is as the network says. */
+  keep(cubes: readonly Cube[]) { this.mine.clear(); for (const cube of cubes) this.mine.set(cube.address, cube); const { painter } = this; if (!painter) return; painter.own = new Set(this.mine.keys()); painter.again(); if (this.state.which === 'land') { const unknown = cubes.filter((one) => !painter.find(one.address)); if (unknown.length) painter.put(unknown, seconds()); } this.go(); }
   /** A new wallet stands on its place, and for a moment there is light round it. */
   drop(cube: Cube) { const t = seconds(); this.painter?.put([cube], t, { at_once: true }); this.painter?.wave(cube, t + 0.3); this.light('born', { on: 'land', x: cube.x + 0.5, y: -cube.y - 0.5, rx: 9, ry: 7.4, lines: 1, glow: 0.15 }, 0.2); window.setTimeout(() => this.light('born', null), 2400); this.go(); }
 
@@ -110,9 +113,17 @@ class Stage {
   home() { const { painter } = this; if (!painter) return; if (this.quiet) painter.camera.set(0, 0, 1); else painter.camera.fly(seconds(), 0, 0, 1); this.say({ over: null }); this.touched = seconds(); this.go(); }
   closer(by: number) { const { painter } = this; if (!painter) return; const z = Math.min(2, Math.max(0.34, painter.camera.end.z * by)); const near = Math.abs(z - 1) < 0.12 ? 1 : z; const { x, v } = painter.camera.end; if (this.quiet) painter.camera.set(x, v, near); else painter.camera.fly(seconds(), x, v, near, { long: 0.36 }); this.ask(); this.go(); }
   wave(place: Place) { this.painter?.wave(place, seconds()); this.go(); }
-  lift(place: Place | null) { this.painter?.lift(place, seconds()); this.go(); }
+  lift(place: Place) { this.painter?.lift(place, seconds()); this.go(); }
+  /** It is back on its place, unless another one was taken up since. */
+  lay(place: Place) { this.painter?.lay(place, seconds()); this.go(); }
   only(names: readonly string[] | null) { this.shy = names !== null; this.painter?.only(names && new Set(names), seconds()); this.faceLight(); this.go(); }
-  mood(mood: Mood) { this.painter?.mood(mood, seconds()); this.go(); }
+  /** It is the face that says it, so it has to be seen: from far away the land goes there first, and back again when it is over. */
+  mood(mood: Mood) {
+    const { painter } = this; if (!painter) return; painter.mood(mood, seconds()); this.go(); window.clearTimeout(this.sadly);
+    if (mood === 'sad') { const { end } = painter.camera; this.sadly = window.setTimeout(() => { const { frame, which, side } = this.state; if (!frame || which !== 'land' || side !== 'front' || this.others.size) return; const [x, y] = painter.cornerOf(0, 0); const far = frame.cell * 6 * painter.camera.z; if (x > far && x < frame.width - far && y > far && y < frame.height - far) return; this.left = { ...end }; this.home(); painter.mood('calm', seconds()); painter.mood('sad', seconds() + 0.5); }, 420); return; }
+    const { left } = this; this.left = null; const { end } = painter.camera; if (!left || end.x !== 0 || end.v !== 0) return; if (this.quiet) painter.camera.set(left.x, left.v, left.z); else painter.camera.fly(seconds(), left.x, left.v, left.z); this.touched = seconds(); this.ask();
+  }
+  private sadly = 0; private left: { x: number; v: number; z: number } | null = null;
   mark(place: Place | null) { this.painter?.mark(place, seconds()); this.go(); }
   cornerOf(place: Place): [number, number] { return this.painter?.cornerOf(place.x, place.y) ?? [0, 0]; }
   cubeAt(place: Place) { return this.painter?.cubeAt(place) ?? null; }
