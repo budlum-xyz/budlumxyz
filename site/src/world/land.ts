@@ -44,6 +44,7 @@ const ALL_GONE = 0.95;
 /** The face: which of its cubes are an eye, and the four of the mouth, on the land. */
 const inEye = ({ x, y }: Place) => (y >= -3 && y <= 3 && ((x >= -6 && x <= -4) || (x >= 3 && x <= 5)) ? 0 - y : null);
 const MOUTH: Readonly<Record<string, number>> = { '-2 -2': -1, '-1 -3': 1, '0 -3': 1, '1 -2': -1 };
+type Step = readonly [right: number, up: number]; const NOWHERE: Step = [0, 0]; const isFace = (one: Place) => one.x > -8 && one.x < 8 && (inEye(one) !== null || MOUTH[`${one.x} ${one.y}`] !== undefined);
 /** How long the eyes are closed when they blink. */
 const BLINK = 0.05; /** What is further away than this goes out of sight and is seen again where it arrives. */ const SEEN = 64; const PART = 14;
 /** A cube that goes shrinks into its middle; one that comes back grows out of it. */
@@ -260,17 +261,24 @@ export class LandPainter {
     const { canvas, gone, bright, away } = this; const { ratio = 1 } = this.frame ?? {}; const dim = this.dim.now(t); const sad = this.sad.now(t); const [lookX, lookY, mouthX, mouthY] = [this.look.x.now(t), this.look.y.now(t), this.turnsTo.x.now(t), this.turnsTo.y.now(t)]; const age = t - this.shakes; const shake = age > 0 && age < 0.9 ? Math.sin(age * 22) * Math.exp(-age * 4.6) * 0.42 : 0; const blink = t - this.winkAt; const shut = Math.max(this.wokeAt < 0 ? 0 : 1 - curve('io', (t - this.wokeAt - WAKES.open) / 0.34), this.quiet || blink < 0 || blink > this.holds + 0.22 ? 0 : blink < 0.09 ? curve('io', blink / 0.09) : blink < 0.09 + this.holds ? 1 : 1 - curve('o', (blink - 0.09 - this.holds) / 0.13));
     for (const one of this.order) {
       const { cube } = one; let x = ox + cube.x * u; let y = oy + (-cube.y - 1) * u; if (x < -2 * u || y < -2 * u || x > canvas.width + u || y > canvas.height + u) continue; const level = this.level(one, t); if (level <= 0.002 && one.b === 0) continue; let part = Math.min(1, level * 1.4);
-      const key = keyOf(cube.x, cube.y); const bare = cube.empty && !this.own.has(cube.address); let shrink = 1; let turned_ = 0; part *= this.clearOf(x, y);
+      const [lx, ly] = cube.x > -8 && cube.x < 8 ? this.looking(cube, shut, sad, lookX, lookY, mouthX, mouthY) : NOWHERE; const key = keyOf(cube.x, cube.y); const bare = cube.empty && !this.own.has(cube.address); let shrink = 1; let turned_ = 0; part *= this.clearOf(x, y);
       if (away) {
         const px = (x + u / 2) / ratio; const py = (y + u / 2) / ratio; const q = this.far(away, t, px, py, Math.abs(key * 7) % 97); if (q >= 1) continue;
         if (q > 0) { if (bare) part *= Math.max(0, 1 - q * 2.4); else if (away.how === 'sweep') { const [kx, ky] = away.to[0]; const d = Math.hypot(px - kx, py - ky) || 1; const k = q * q; x += ((px - kx) / d) * k * u * 9; y += ((py - ky) / d) * k * u * 9; shrink = 1 - 0.94 * k; part *= Math.min(1, (1 - q) * 2); turned_ = (away.on ? -1 : 1) * k * Math.PI * 0.5; } else { let [kx, ky] = away.to[0]; for (const one_ of away.to) if (Math.hypot(one_[0] - px, one_[1] - py) < Math.hypot(kx - px, ky - py)) [kx, ky] = one_; const k = curve('w', q); x += (kx - px) * ratio * k; y += (ky - py) * ratio * k; shrink = q < 0.68 ? 1 - 0.3 * (q / 0.68) : 0.7 - 0.62 * ((q - 0.68) / 0.32); part *= Math.min(1, (1 - q) * 8); } }
-      } else if (gone.size) { const [c, r] = this.pageCell(cube.x, cube.y); const hole = gone.get(spotKey(c, r)); if (hole) part *= 1 - this.missing(hole, t); } if (dim > 0 && !bright?.has(cube.address)) part *= 1 - 0.86 * dim; const lifted = this.lifted?.key === key ? this.lifted : null;
+      } else if (gone.size) part *= 1 - this.covered(x + lx * u, y - ly * u, t); if (dim > 0 && !bright?.has(cube.address)) part *= 1 - 0.86 * dim; const lifted = this.lifted?.key === key ? this.lifted : null;
       if (one.drop && one.b > 0 && t < one.from + one.long) y -= (1 - curve('o', (t - one.from) / one.long)) * u * 0.44; const size = (one.b > 0 ? 0.6 + 0.4 * level : 0.4 + 0.6 * level) * shrink;
-      if (cube.x > -8 && cube.x < 8) { const eye = inEye(cube); if (eye !== null) { x += lookX * u; y -= (lookY + eye * shut) * u; } const mouth = MOUTH[`${cube.x} ${cube.y}`]; if (mouth !== undefined) { x += mouthX * u; y -= (mouthY + mouth * sad) * u; } if (sad > 0 && (eye !== null || mouth !== undefined)) { x += shake * u; y += sad * u * 0.12; } }
+      x += lx * u; y -= ly * u; if (sad > 0 && isFace(cube)) { x += shake * u; y += sad * u * 0.12; }
       if (lifted) { const gone_ = lifted.up ? 1 : 1 - curve('o', (t - lifted.from) / 0.2); this.sprite(brush, 'opened', x, y, u, 1, part * gone_); part *= 1 - gone_; }
       const change = lifted ? undefined : this.changes.get(key); if (change && this.changing(brush, change, x, y, u, size, part, t)) continue;
       if (bare) { this.sprite(brush, 'cross', x, y, u, size, part); continue; } const turned = this.turns.get(cube.address); this.sprite(brush, cube.role === 'person' ? 'cube' : 'flower', x, y, u, size, part, turned_ + (turned === undefined ? 0 : curve('io', (t - turned) / 1.1) * Math.PI * 0.5));
     }
+  }
+  /** How far a cube of the face is from its own place, while the eyes look or close and the mouth follows. */
+  private looking(cube: Place, shut: number, sad: number, lookX: number, lookY: number, mouthX: number, mouthY: number): Step { const eye = inEye(cube); if (eye !== null) return [lookX, lookY + eye * shut]; const mouth = MOUTH[`${cube.x} ${cube.y}`]; return mouth === undefined ? NOWHERE : [mouthX, mouthY + mouth * sad]; }
+  /** How much of what is seen here lies where cubes of the page are gone: something is written there, and nobody stands in front of it, not even an eye that looks up. */
+  private covered(x: number, y: number, t: number): number {
+    const { frame, gone } = this; if (!frame) return 0; const c = frame.cell * frame.ratio; const fx = (x - frame.x0 * frame.ratio) / c; const fy = (y - frame.y0 * frame.ratio) / c; if (Math.abs(this.camera.z - 1) > 0.001) { const hole = gone.get(spotKey(Math.round(fx), Math.round(fy))); return hole ? this.missing(hole, t) : 0; }
+    let most = 0; const [c0, r0] = [Math.floor(fx + 0.02), Math.floor(fy + 0.02)]; for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const over = Math.max(0, 1 - Math.abs(fx - c0 - i)) * Math.max(0, 1 - Math.abs(fy - r0 - j)); if (over < 0.04) continue; const hole = gone.get(spotKey(c0 + i, r0 + j)); if (hole) most = Math.max(most, this.missing(hole, t) * Math.min(1, over * 2.4)); } return most;
   }
   /** What is seen of a cube while it becomes something else. When that is over it is drawn like any other. */
   private changing(brush: CanvasRenderingContext2D, { how, from }: Change, x: number, y: number, u: number, size: number, part: number, t: number): boolean {
