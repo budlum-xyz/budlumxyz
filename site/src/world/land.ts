@@ -15,7 +15,7 @@ import { spotKey, type Frame } from './frame.ts';
 export type Light = { /** On the land, or on the page. */ on: 'land' | 'page'; x: number; y: number; rx: number; ry: number; lines: number; glow: number };
 type Lit = Light & { lines_: Track; glow_: Track; gone: boolean };
 type Stand = { cube: Cube; from: number; long: number; a: number; b: number; e: Curve; drop: boolean };
-type Gone = { column: number; row: number; from: number; a: number; b: 0 | 1 };
+type Gone = { column: number; row: number; from: number; a: number; b: 0 | 1; /** How much of a picture behind it is seen, from 0 to 1, and when that goes if nobody looks through any more. */ lit: number; out: number; /** What on the page needs it, and when it goes again where that needs it only later. */ of: string; again: number };
 type Petal = { x: number; y: number; from: number; hold: number; part: number; kept: boolean };
 type Run = { way: readonly Place[]; from: number; pace: number; token: string; to: Address | null; dive: boolean; rise: boolean; told: boolean };
 /** What a cube goes through where it stands: its first money fills its petals, or somebody becomes a validator and they open. */
@@ -84,7 +84,7 @@ export class LandPainter {
   /** The cubes of the page under these cubes of the land. */
   under_(left: number, right: number, low: number, high: number): Set<number> { const all = new Set<number>(); for (let y = low; y <= high; y++) for (let x = left; x <= right; x++) all.add(spotKey(...this.pageCell(x, y))); return all; }
   /** Whether the page has taken the cube that is there now. */
-  taken({ x, y }: Place) { const [c, r] = this.pageCell(x, y); return (this.gone.get(spotKey(c, r))?.b ?? 0) === 1; }
+  taken({ x, y }: Place) { const [c, r] = this.pageCell(x, y); const one = this.gone.get(spotKey(c, r)); return one !== undefined && (one.b === 1 || one.again < Infinity); }
 
   // Who stands there.
   put(cubes: readonly Cube[], t: number, { all = false, from, at_once = false }: { /** Whoever is not among them goes. */ all?: boolean; /** Where it begins. */ from?: Place; at_once?: boolean } = {}) {
@@ -134,19 +134,25 @@ export class LandPainter {
   }
 
   // What the page takes.
-  /** These cubes are gone from now on. They go and come from `origin` on, wave by wave, or in the order that is told. */
-  take(cells: ReadonlyMap<number, readonly [number, number]>, t: number, origin: readonly [number, number] | null, when?: (column: number, row: number) => number | null) {
-    let far = 0; if (origin) for (const [c, r] of cells.values()) far = Math.max(far, Math.hypot(c - origin[0], r - origin[1])); const now = this.quiet || !this.frame;
-    for (const [key, [column, row]] of cells) { const had = this.gone.get(key); if (had?.b === 1) continue; const wait = when?.(column, row) ?? (origin ? Math.min(0.5, Math.hypot(column - origin[0], row - origin[1]) * 0.024) : 0); this.gone.set(key, { column, row, from: now ? -9 : t + wait, a: had ? this.missing(had, t) : 0, b: 1 }); }
-    for (const [key, one] of this.gone) if (one.b === 1 && !cells.has(key)) { const d = origin ? Math.hypot(one.column - origin[0], one.row - origin[1]) : 0; this.gone.set(key, { ...one, from: now ? -9 : t + Math.max(0, Math.min(0.34, (Math.max(far, 12) - d) * 0.014)), a: this.missing(one, t), b: 0 }); } this.again();
+  /** These cubes are gone from now on, each for something on the page. They go and come from `origin` on, wave by wave, or in the order that is told. */
+  take(cells: ReadonlyMap<number, readonly [column: number, row: number, of: string]>, t: number, origin: readonly [number, number] | null, when?: (column: number, row: number) => number | null) {
+    const now = this.quiet || !this.frame; /** Gone already, for a page that is left, and needed by the next one only later: until then the cube is back. */ const later = new Map<number, number>();
+    for (const [key, [column, row, of]] of cells) {
+      const had = this.gone.get(key); if (had && had.of === of && (had.b === 1 || had.again < Infinity)) continue; const wait = when?.(column, row) ?? (origin ? Math.min(0.5, Math.hypot(column - origin[0], row - origin[1]) * 0.024) : 0);
+      const waits = wait > 0.6 && !now; if (had?.b === 1 && t >= had.from) { had.of = of; if (waits) later.set(key, t + wait); continue; } if (had && waits && this.missing(had, t) > 0) { Object.assign(had, { of, again: t + wait }); continue; }
+      this.gone.set(key, { column, row, from: now ? -9 : t + wait, a: had ? this.missing(had, t) : 0, b: 1, lit: had?.lit ?? 0, out: t, of, again: Infinity });
+    }
+    // Those that are not needed any more come back at once, one after the other: the furthest first, and last where one pressed. A picture goes with them.
+    const back = [...this.gone.values()].filter((one) => one.b === 1 || one.again < Infinity).map((one) => ({ one, key: spotKey(one.column, one.row), d: origin ? Math.hypot(one.column - origin[0], one.row - origin[1]) : 0 })).filter(({ one, key }) => !cells.has(key) || later.has(key) || one.lit > 0); const [least, most] = back.reduce(([a, b], { d }) => [Math.min(a, d), Math.max(b, d)], [Infinity, 0]);
+    for (const { key, one, d } of back) { const at = t + ((most - d) / Math.max(10, most - least)) * 0.24; const again = later.get(key) ?? Infinity; if (cells.has(key) && again === Infinity) one.out = at; else if (one.b === 0) one.again = Infinity; else this.gone.set(key, { ...one, from: now ? -9 : at, a: this.missing(one, t), b: 0, again }); } this.again();
   }
-  private readonly missing = ({ from, a, b }: Gone, t: number) => (t <= from ? a : a + (b - a) * curve('o', (t - from) / (b ? GOES : COMES)));
+  private readonly missing = ({ from, a, b }: Pick<Gone, 'from' | 'a' | 'b'>, t: number) => (t <= from ? a : a + (b - a) * curve('o', (t - from) / (b ? GOES : COMES)));
   light(name: string, light: Light | null, t: number, long = 0.7) {
     const had = this.lights.get(name); if (!light) { if (had) { had.gone = true; had.lines_.to(t, 0.4, 0, 'o'); had.glow_.to(t, 0.4, 0, 'o'); } this.again(); return; }
     const one: Lit = had ? Object.assign(had, light, { gone: false }) : { ...light, lines_: new Track(0), glow_: new Track(0), gone: false }; if (this.quiet) { one.lines_.set(light.lines); one.glow_.set(light.glow); } else { one.lines_.to(t, long, light.lines, 'o'); one.glow_.to(t, long, light.glow, 'o'); } this.lights.set(name, one); this.again();
   }
-  /** A picture that is seen where the cubes are gone, or none. */
-  behind(view: Seen | null, t: number) { if (view) { this.view = view; if (this.quiet) this.seenBy.set(1); else if (this.seenBy.end !== 1) this.seenBy.to(t, 0.34, 1, 'o'); this.viewed = Math.max(...[...view.cells.values()].map((one) => one.from)) + 0.4; } else if (this.view) { if (this.quiet) this.view = null; else this.seenBy.to(t, 0.34, 0, 'o'); } this.again(); } private readonly seenBy = new Track(0); private viewed = 0;
+  /** A picture that is seen where the cubes are gone, or none: then the cubes come back over it. Where something else needs one of them, it goes there. */
+  behind(view: Seen | null, t: number) { if (view) { this.view = view; this.covers = null; this.viewed = Math.max(...[...view.cells.values()].map((one) => one.from)) + 0.4; } else if (this.view) { if (this.quiet) this.view = null; else this.covers ??= t; } this.again(); } private covers: number | null = null; private viewed = 0; /** Something of it is still on its way. */ private lights_ = false; private drawnAt = 0;
 
   // The ground hears.
   touch(px: number, py: number, t: number) { const { x, y } = this.at(px, py); const key = keyOf(x, y); if (key === this.under) return; this.leave(t); this.under = key; if (!this.taken({ x, y })) this.petals.set(key, { x, y, from: t, hold: Infinity, part: 1, kept: true }); this.again(); }
@@ -176,10 +182,10 @@ export class LandPainter {
     const floor = this.floor.now(t); if (floor > 0.004) { brush.globalAlpha = floor; this.lines(brush, 'cell', ox, oy, u); this.shine(brush, t, ox, oy, u, floor); brush.globalAlpha = 1; if (floor > 0.5) this.opened(brush, t, ox, oy, u); } this.deep(brush, t, ox, oy, u); this.holes(brush, t); this.people(brush, t, ox, oy, u); this.money(brush, t, ox, oy, u); this.place(brush, t, ox, oy, u); brush.globalCompositeOperation = 'destination-over'; if (floor > 0.004) this.glow(brush, t, ox, oy, u, floor); brush.globalCompositeOperation = 'source-over'; return busy;
   }
   private busy(t: number): boolean {
-    if (this.view && this.seenBy.end === 0 && !this.seenBy.busy(t)) this.view = null; if (this.dim.busy(t) || this.floor.busy(t) || this.seenBy.busy(t) || (this.view && t < this.viewed) || this.sad.busy(t) || this.look.busy(t) || this.turnsTo.busy(t) || this.runs.length || this.petals.size > (this.petals.has(this.under) ? 1 : 0) + (this.stood ? 1 : 0) || t - this.shakes < 0.9 || (t > this.winkAt && t < this.winkAt + this.holds + 0.25)) { this.tidy(t); return true; }
+    if (this.covers !== null && t - this.covers > 0.85) { this.view = null; this.covers = null; } if (this.covers !== null || this.lights_ || this.dim.busy(t) || this.floor.busy(t) || (this.view && t < this.viewed) || this.sad.busy(t) || this.look.busy(t) || this.turnsTo.busy(t) || this.runs.length || this.petals.size > (this.petals.has(this.under) ? 1 : 0) + (this.stood ? 1 : 0) || t - this.shakes < 0.9 || (t > this.winkAt && t < this.winkAt + this.holds + 0.25)) { this.tidy(t); return true; }
     if (t - this.wokeAt < WAKES.open + 0.4) return true; if (this.changes.size || this.pits.size) { this.tidy(t); for (const [key, one] of this.changes) if (t - one.from > FILLS.all) this.changes.delete(key); if (this.changes.size || this.pits.size) return true; }
     if (this.away) { if (t - this.away.from < ALL_GONE + 0.1) return true; this.away.before = null; if (!this.away.on) this.away = null; } if (this.lifted && t - this.lifted.from < 0.5) return true; if (this.spot && t - this.spot.from < 0.5) return true; for (const one of this.stands.values()) if (t < one.from + one.long) return true; else if (one.b === 0) this.stands.delete(keyOf(one.cube.x, one.cube.y));
-    for (const [key, one] of this.gone) if (t < one.from + COMES) return true; else if (one.b === 0) this.gone.delete(key); for (const one of this.lights.values()) if (one.lines_.busy(t) || one.glow_.busy(t)) return true; for (const from of this.turns.values()) if (t - from < 1.2) return true;
+    for (const [key, one] of this.gone) if (t < one.from + COMES || one.again < Infinity) return true; else if (one.b === 0) this.gone.delete(key); for (const one of this.lights.values()) if (one.lines_.busy(t) || one.glow_.busy(t)) return true; for (const from of this.turns.values()) if (t - from < 1.2) return true;
     for (const one of this.petals.values()) if (one.kept && t - one.from < 0.5) return true; if (this.order.length !== this.stands.size) this.sort(); this.turns.clear(); return false;
   }
   private tidy(t: number) { for (const [key, one] of this.petals) if (!one.kept && t > one.from + one.hold + 0.9) this.petals.delete(key); this.runs = this.runs.filter((one) => { const runs = t < one.from + (one.way.length + TAIL + 2) * one.pace + FADE + 0.3; if (!runs && !one.told && one.to) { one.told = true; this.arrived(one.to); } return runs; }); for (const [key, one] of this.pits) { if (t > one.until && this.lights.get(`pit ${key}`)?.gone === false) this.light(`pit ${key}`, null, t); if (t > one.until + COMES) this.pits.delete(key); } for (const [name, one] of this.lights) if (one.gone && !one.lines_.busy(t) && !one.glow_.busy(t)) this.lights.delete(name); if (this.spot && !this.spot.on && t - this.spot.from > 0.5) this.spot = null; }
@@ -214,10 +220,12 @@ export class LandPainter {
     for (const one of this.petals.values()) { const age = t - one.from; if (age < 0) continue; const left = age - one.hold; const part = one.part * curve('o', age / 0.14) * (left > 0 ? 1 - curve('s', left / 0.7) : 1); const size = 0.25 + 0.75 * curve('b', age / 0.36) - (left > 0.1 ? 0.6 * curve('io', (left - 0.1) / 0.6) : 0); this.sprite(brush, 'opened', ox + one.x * u, oy + (-one.y - 1) * u, u, size, part); }
   }
   private holes(brush: CanvasRenderingContext2D, t: number) {
-    const { frame, view, sprites } = this; if (!frame || !sprites) return; const { ratio } = frame; const c = frame.cell * ratio; const start = [frame.x0 * ratio, frame.y0 * ratio] as const; const clear = this.seenBy.now(t);
-    for (const [key, { column, row, ...one }] of this.gone) {
-      const part = this.missing({ column, row, ...one }, t); if (part <= 0) continue; const x = Math.round(start[0] + column * c); const y = Math.round(start[1] + row * c); brush.clearRect(x, y, c, c);
-      const own = view?.cells.get(key); const lit = own ? (own.on ? curve('o', (t - own.from) / GOES) : 1 - curve('o', (t - own.from) / GOES)) * clear : 0; if (view && lit > 0) { const k = c * (0.2 + 0.8 * part); const a = x + (c - k) / 2; const b = y + (c - k) / 2; const { image } = view; const sx = image.naturalWidth / (view.width * ratio); const sy = image.naturalHeight / (view.height * ratio); brush.globalAlpha = part * lit; brush.drawImage(image, (a - view.x * ratio) * sx, (b - view.y * ratio) * sy, k * sx, k * sy, a, b, k, k); brush.globalAlpha = 1; }
+    const { frame, view, sprites } = this; if (!frame || !sprites) return; const { ratio } = frame; const c = frame.cell * ratio; const start = [frame.x0 * ratio, frame.y0 * ratio] as const; const step = Math.min(0.05, Math.max(0, t - this.drawnAt)) / 0.22; this.drawnAt = t; this.lights_ = false;
+    for (const [key, one] of this.gone) {
+      if (t >= one.again) Object.assign(one, { from: one.again, a: this.missing(one, one.again), b: 1, again: Infinity }); const part = this.missing(one, t); if (part <= 0) continue; const x = Math.round(start[0] + one.column * c); const y = Math.round(start[1] + one.row * c); brush.clearRect(x, y, c, c);
+      // A cube that goes shows what is behind it, and one that comes back covers it; where the cube is gone already it comes or goes by itself.
+      if (view || one.lit) { const own = view?.cells.get(key); const aim = one.lit > 0 && (one.b === 0 || (this.covers !== null && t < one.out)) ? one.lit : view && this.covers === null && one.b === 1 && own?.on && (t >= own.from || one.lit > 0) ? 1 : 0; one.lit = this.quiet || (aim === 1 && part < 1) ? aim : aim > one.lit ? Math.min(aim, one.lit + step) : Math.max(aim, one.lit - step); if (one.lit !== aim) this.lights_ = true; }
+      if (view && one.lit > 0) { const k = c * (0.2 + 0.8 * part); const a = x + (c - k) / 2; const b = y + (c - k) / 2; const { image } = view; const sx = image.naturalWidth / (view.width * ratio); const sy = image.naturalHeight / (view.height * ratio); brush.globalAlpha = part * one.lit; brush.drawImage(image, (a - view.x * ratio) * sx, (b - view.y * ratio) * sy, k * sx, k * sy, a, b, k, k); brush.globalAlpha = 1; }
       if (part < 1) this.sprite(brush, 'cell', x, y, c, 1 - 0.9 * part, 1 - part);
     }
   }

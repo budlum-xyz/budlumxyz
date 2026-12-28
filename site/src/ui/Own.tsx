@@ -8,11 +8,12 @@ import type { Cube } from '../../../shared/types.ts';
 import { learn, useApps } from '../net/known.ts';
 import { useAsk, useNetwork } from '../net/network.ts';
 import { calm } from '../own/paint.ts';
-import { GARDEN, nameOf, signOf } from '../pictures.ts';
+import { GARDEN, nameOf } from '../pictures.ts';
 import { go, useKept, type Kept } from '../store.ts';
 import { placeText, useWords } from '../words.ts';
 import { stage } from '../world/stage.ts';
 import { holesOf, pointOf, type Hole } from '../world/frame.ts';
+import { AppLine } from './AppLine.tsx';
 import { letters, Petals, place, Press, Rolls, Say, useFrame, useHoles, useLeaving, useLight, Who } from './bits.tsx';
 
 type Spot = { x: number; y: number; s: number };
@@ -30,7 +31,7 @@ export function OwnSheet() {
   if (!frame) return null; const [, high] = pointOf(frame, 'mc', 0, top); const u = frame.unit;
   return <><Rolls way="y" step={step * u} stops={stops} clip={[high - (c / 2) * u, 0, frame.height - high - (ROWS * step + c) * u, 0]} onAt={setFirst}><ul className="kept">{shown.map((one, i) => <Mine key={one.address} kept={one} cube={fresh.value?.find((had) => had.address === one.address) ?? null} at={at[i]} i={i} phone={phone} />)}</ul>
     <Press hold="mc" x={add.x} y={add.y} w={add.s} h={add.s} className={`adds comes${shown.length ? '' : ' is-first'}`} style={{ '--late': `${0.3 + Math.min(12, shown.length) * 0.05}s` } as CSSProperties} aria-label={t('add')} onClick={() => go({ at: 'known', x: null, y: null })}><Petals /></Press></Rolls>
-    {kept.map((app, i) => <Press key={app.id} hold="bc" {...(phone ? { x: 684, y: 2088, w: 330, h: 144 } : { x: 1980 + i * 300, y: 1980, w: 280, h: 120 })} className="comes" style={{ '--late': '.5s' } as CSSProperties} aria-label={app.name} onClick={() => go({ at: 'ecosystem', open: false })}><span className="app-line"><i style={{ backgroundImage: `url(${signOf(app) ?? ''})` }} /><span className="say">{app.name}</span></span></Press>)}</>;
+    {kept.map((app, i) => <Press key={app.id} hold="bc" {...(phone ? { x: 684, y: 2088, w: 330, h: 144 } : { x: 1980 + i * 300, y: 1980, w: 280, h: 120 })} aria-label={app.name} onClick={() => go({ at: 'ecosystem', open: false })}><AppLine app={app} late_={0.5} /></Press>)}</>;
 }
 /** One of them: its cube comes over from where it stood, and turns on the way. */
 function Mine({ kept, cube, at, i, phone }: { kept: Kept; cube: Cube | null; at: Spot; i: number; phone: boolean }) {
