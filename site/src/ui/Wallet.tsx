@@ -30,7 +30,7 @@ export type Shown = Wallet & { away?: boolean; /** What Garden said is in it, an
 type Turn = (part: Part) => void;
 const late = (s: number) => ({ '--late': `${s}s` }) as CSSProperties;
 /** What went: so much of a token, or a picture. */
-const Went = ({ one, className }: { one: Transfer; className: string }) => (one.nft === null ? <TokenSign token={one.token} className={className} /> : <i className={`who is-cube ${className}`} aria-hidden="true" />);
+const Went = ({ one, className }: { one: Transfer; className: string }) => (one.nft === null ? <TokenSign token={one.token} className={className} /> : <i className={`is-nft ${className}`} aria-hidden="true" />);
 const muchOf = (one: Transfer, decimals: number | undefined, language: Language) => (one.nft === null ? brief(one.amount, decimals ?? 6, language) : 'NFT');
 const heardOf = (one: Transfer, amount: string) => (one.nft === null ? `${amount} ${one.token}` : amount);
 /** One's own wallet is there also when the network has not heard of it: with nothing in it, or with what is not known here. */
@@ -159,12 +159,12 @@ function Held({ token, amount, of, i, phone, step }: { token: Token; amount: str
 }
 /** The pictures somebody has, two beside each other under the head, as on his page 42:22500. One that is pressed shows the way it went. */
 function Nfts({ owner, phone, rows }: { owner: string; phone: boolean; rows: number }) {
-  const frame = useFrame(); const found = usePages(`nfts ${owner}`, (source, before) => source.nfts({ owner, before }), (one) => one.id); const list = found.value ?? []; const { t } = useWords(); if (!frame) return null; const [cell, s, gap] = phone ? [72, 480, 48] : [60, 366, 48]; const { next } = found;
-  return <><Scrolls x={phone ? 36 : 2820} y={phone ? 576 : 444} w={s * 2 + gap} h={rows * cell} label="NFT" onEnd={next}><div className="tiles" style={{ gap: `${(phone ? 44 : 36) * frame.unit}px ${gap * frame.unit}px` }}>{list.map((nft, i) => <Tile key={nft.id} nft={nft} i={i} s={s} phone={phone} />)}</div></Scrolls><span className="hush" role="status">{found.value !== undefined && !list.length && !next ? t('nothing') : ''}</span></>;
+  const frame = useFrame(); const found = usePages(`nfts ${owner}`, (source, before) => source.nfts({ owner, before }), (one) => one.id); const list = found.value ?? []; const { t } = useWords(); if (!frame) return null; const [cell, s, gap] = phone ? [72, 408, 48] : [60, 306, 48]; const { next } = found;
+  return <><Scrolls x={phone ? 36 : 2820} y={phone ? 600 : 468} w={s * 2 + gap} h={rows * cell - 24} label="NFT" onEnd={next}><div className="tiles" style={{ gap: `${(phone ? 44 : 36) * frame.unit}px ${gap * frame.unit}px` }}>{list.map((nft, i) => <Tile key={nft.id} nft={nft} i={i} s={s} phone={phone} />)}</div></Scrolls><span className="hush" role="status">{found.value !== undefined && !list.length && !next ? t('nothing') : ''}</span></>;
 }
 export function Tile({ nft, i, s, phone, chosen = false }: { nft: Nft; i: number; s: number; phone: boolean; chosen?: boolean }) {
   const frame = useFrame(); const cubes = useCubes([nft.author]); const { box, flown } = useParts<HTMLDivElement>(`nft ${nft.id}`); if (!frame) return null; const u = frame.unit;
-  return <div ref={box} role="listitem" className={`tile${chosen ? ' is-chosen' : ''}`} style={{ width: s * u }}><Press className="tile-press" aria-current={chosen || undefined} onClick={() => go({ at: 'go', id: nft.id })}><span className={`tile-picture ${flown ? 'flown' : 'comes'}`} data-part={`nft ${nft.id}`} style={{ width: s * u, height: s * u, ...late(0.06 + Math.min(i, 9) * 0.05) }}><Picture nft={nft} /></span><span className="say is-bold fades" style={{ fontSize: letters(frame, phone ? 36 : 30), marginTop: 14 * u, ...late(0.16 + Math.min(i, 9) * 0.05) }}>{nft.title}</span><span className="say tone-0 fades" style={{ fontSize: letters(frame, phone ? 30 : 26), ...late(0.2 + Math.min(i, 9) * 0.05) }}>{nameOf(cubes(nft.author), 4)}</span></Press></div>;
+  return <div ref={box} role="listitem" className={`tile${chosen ? ' is-chosen' : ''}`} style={{ width: s * u }}><Press className="tile-press" aria-current={chosen || undefined} onClick={() => go({ at: 'go', id: nft.id })}><span className={`tile-picture ${flown ? 'flown' : 'comes'}`} data-part={`nft ${nft.id}`} style={{ width: s * u, height: s * u, ...late(0.06 + Math.min(i, 9) * 0.05) }}><Picture /></span><span className="say is-bold fades" style={{ fontSize: letters(frame, phone ? 36 : 30), marginTop: 14 * u, ...late(0.16 + Math.min(i, 9) * 0.05) }}>{nft.title}</span><span className="say tone-0 fades" style={{ fontSize: letters(frame, phone ? 30 : 26), ...late(0.2 + Math.min(i, 9) * 0.05) }}>{nameOf(cubes(nft.author), 4)}</span></Press></div>;
 }
 
 /** How far one was in the transfers of a wallet, in lines. */
