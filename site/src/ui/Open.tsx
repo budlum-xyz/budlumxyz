@@ -22,7 +22,7 @@ import { letters, Petals, place, Press, Put, useFrame, useHoles, useLeaving, use
 const late = (s: number) => ({ '--late': `${s}s` }) as CSSProperties;
 /** The cube somebody pressed: where it is, and what can be done with it. */
 export function PlaceSheet({ x, y }: { x: number; y: number }) {
-  const frame = useFrame(); const leaving = useLeaving(); const { t } = useWords(); const phone = frame?.phone ?? false; const here = useAsk(`place ${x} ${y}`, (source) => source.land({ left: x, right: x, low: y, high: y })); const cube = here.value?.cubes[0]; const free = here.value !== undefined && !cube && canTake({ x, y });
+  const frame = useFrame(); const leaving = useLeaving(); const { t } = useWords(); const phone = frame?.phone ?? false; const here = useAsk(`place ${x} ${y}`, (source) => source.land({ left: x, right: x, low: y, high: y })); const cube = here.value?.cubes.find((one) => one.address); const free = here.value !== undefined && !cube && canTake({ x, y });
   useLayoutEffect(() => { if (leaving || !frame) return; stage.mark({ x, y }); const [px, py] = stage.cornerOf({ x, y }); const c = frame.cell; if (phone || px < c * 3 || px > frame.width - c * 13 || py < c * 6 || py > frame.height - c * 7 || stage.now().z !== 1) stage.centre({ x, y }); return () => stage.mark(null); }, [x, y, leaving]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (cube) go({ at: 'wallet', who: cube.name ?? cube.address, part: 'all' }, { instead: true }); }, [cube]);
   /** Beside the cube, wherever on the page that is. */

@@ -59,6 +59,8 @@ class Stage {
     const { painter } = this; const { frame } = this.state; if (!painter || !frame) return; const all = new Map<number, [number, number]>(); const own = new Map<number, When>(); for (const { cells, when } of this.needs.values()) for (const [key, one] of cells) { all.set(key, one); if (when) own.set(key, when); }
     const t = seconds(); const fresh = this.from && t - this.from.t < 1.6 ? ([(this.from.x - frame.x0) / frame.cell, (this.from.y - frame.y0) / frame.cell] as const) : null; const first = this.touched === 0; painter.take(all, first ? -9 : t, first ? null : fresh ?? [frame.columns / 2, frame.mid], (c, r) => own.get(spotKey(c, r))?.(c, r) ?? null); this.touched = t; this.go();
   }
+  /** Something stands on these cubes: the flower finds another place. */
+  keepOff(name: string, holes: readonly Hole[] | null) { this.painter?.keepOff(name, holes && new Set(cellsOf(holes).map(([c, r]) => spotKey(c, r)))); this.go(); }
   light(name: string, light: Light | null, long?: number) { this.painter?.light(name, light, seconds(), long); this.go(); }
   /** The light of the face, while it is there. */
   private faceLight() { const { frame } = this.state; if (!frame) return; const k = frame.phone ? 0.7 : 1; this.light('face', !this.others.size ? { on: 'land', x: 0, y: -0.5, rx: 15 * k, ry: 11.7 * k, lines: this.shy ? 0.2 : 1, glow: this.shy ? 0.02 : 0.1 } : null); }
@@ -114,7 +116,13 @@ class Stage {
   /** It is back on its place, unless another one was taken up since. */
   lay(place: Place) { this.painter?.lay(place, seconds()); this.go(); }
   only(names: readonly string[] | null) { this.shy = names !== null; this.painter?.only(names && new Set(names), seconds()); this.faceLight(); this.go(); }
-  mood(mood: Mood) { this.painter?.mood(mood, seconds()); this.go(); }
+  /** It is the face that says it, so it has to be seen: from far away the land goes there first, and back again when it is over. */
+  mood(mood: Mood) {
+    const { painter } = this; if (!painter) return; painter.mood(mood, seconds()); this.go(); window.clearTimeout(this.sadly);
+    if (mood === 'sad') { const { end } = painter.camera; this.sadly = window.setTimeout(() => { const { frame, which, side } = this.state; if (!frame || which !== 'land' || side !== 'front' || this.others.size) return; const [x, y] = painter.cornerOf(0, 0); const far = frame.cell * 6 * painter.camera.z; if (x > far && x < frame.width - far && y > far && y < frame.height - far) return; this.left = { ...end }; this.home(); painter.mood('calm', seconds()); painter.mood('sad', seconds() + 0.5); }, 420); return; }
+    const { left } = this; this.left = null; const { end } = painter.camera; if (!left || end.x !== 0 || end.v !== 0) return; if (this.quiet) painter.camera.set(left.x, left.v, left.z); else painter.camera.fly(seconds(), left.x, left.v, left.z); this.touched = seconds(); this.ask();
+  }
+  private sadly = 0; private left: { x: number; v: number; z: number } | null = null;
   mark(place: Place | null) { this.painter?.mark(place, seconds()); this.go(); }
   cornerOf(place: Place): [number, number] { return this.painter?.cornerOf(place.x, place.y) ?? [0, 0]; }
   cubeAt(place: Place) { return this.painter?.cubeAt(place) ?? null; }

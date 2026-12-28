@@ -55,7 +55,7 @@ const Drawn = ({ one, style, className = '' }: { one: Drawing; style?: CSSProper
 export const Written = ({ word }: { word: keyof typeof WORDS }) => <Drawn one={WORDS[word]} className="written" />;
 /** A number in his own numbers. `high` is their height in the drawing. */
 export function Digits({ value, high, className = '' }: { value: string; high: number; className?: string }) {
-  const k = high / 80; let i = 0; return <span className={`digits ${className}`} role="img" aria-label={value} style={{ height: `calc(var(--u) * ${high})`, gap: `calc(var(--u) * ${16 * k})` }}>{[...value].map((one, n) => { const drawn = DIGITS[one]; i += 1; if (!drawn) return <i key={n} style={{ width: `calc(var(--u) * ${20 * k})` }}>{one.trim()}</i>; return <Drawn key={`${n}${one}`} one={drawn} style={{ height: `calc(var(--u) * ${drawn.box[3] * k})`, '--i': i } as CSSProperties} />; })}</span>;
+  const k = high / 80; let i = 0; return <span className={`digits ${className}`} role="img" aria-label={value} style={{ height: `calc(var(--u) * ${high})`, gap: `calc(var(--u) * ${16 * k})` }}>{[...value].map((one, n) => { const drawn = DIGITS[one]; i += 1; if (!drawn) return one.trim() ? <b key={n} style={{ fontSize: `calc(var(--u) * ${high})`, lineHeight: 1 }}>{one}</b> : <i key={n} style={{ width: `calc(var(--u) * ${20 * k})` }} />; return <Drawn key={`${n}${one}`} one={drawn} style={{ height: `calc(var(--u) * ${drawn.box[3] * k})`, '--i': i } as CSSProperties} />; })}</span>;
 }
 
 /** A picture of his with its own light or shadow round it, which reaches over its edge. */
@@ -76,12 +76,13 @@ export function Petals({ full = 0, className = '' }: { /** Which are full: one n
 /**
  * What is on its way out stays a moment longer, as it is, so that nothing is
  * cut off: it is the same page that goes, not a new one in its place. Whoever
- * comes back before it is gone finds it where it was.
+ * comes back before it is gone finds it where it was: it keeps its place among
+ * the others too, for whatever is moved on the page forgets how far one was in it.
  */
 type Stays<T> = { value: T; key: string; /** Until when it is still there; the one that is open has no end. */ until: number | null };
 export function useStays<T>(value: T, keyOf: (value: T) => string, long = 420): { value: T; key: string; leaves: boolean }[] {
-  const key = keyOf(value); const [had, setAll] = useState<readonly Stays<T>[]>(() => [{ value, key, until: null }]); const last = had[had.length - 1]; let all = had;
-  if (last.key !== key) { const until = performance.now() + (calm() ? 0 : long); all = [...had.filter((one) => one.key !== key).map((one) => (one.until === null ? { ...one, until } : one)), { value, key, until: null }]; setAll(all); } else if (last.value !== value) { all = [...had.slice(0, -1), { value, key, until: null }]; setAll(all); }
+  const key = keyOf(value); const [had, setAll] = useState<readonly Stays<T>[]>(() => [{ value, key, until: null }]); const last = had.find((one) => one.until === null); let all = had; const now: Stays<T> = { value, key, until: null };
+  if (last?.key !== key) { const until = performance.now() + (calm() ? 0 : long); const gone = had.map((one) => (one.key === key ? now : one.until === null ? { ...one, until } : one)); all = gone.includes(now) ? gone : [...gone, now]; setAll(all); } else if (last.value !== value) { all = had.map((one) => (one === last ? now : one)); setAll(all); }
   useEffect(() => { const ends = all.flatMap(({ until }) => (until === null ? [] : [until])); if (!ends.length) return; const timer = window.setTimeout(() => setAll((now) => now.filter(({ until }) => until === null || until > performance.now() + 4)), Math.max(0, Math.min(...ends) - performance.now()) + 5); return () => window.clearTimeout(timer); }, [all]);
   return all.map((one) => ({ value: one.value, key: one.key, leaves: one.until !== null }));
 }

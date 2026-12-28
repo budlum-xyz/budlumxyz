@@ -31,7 +31,7 @@ export class Follower {
   private lay(t: number, grown = false) { if (this.at) this.flowers.set([{ id: ID, kind: this.kind, here: true }], [this.stand(this.at)], t, { grown }); }
   private readonly free = (place: Place) => this.land.free(place);
   /** Whether the whole of it is on the page there, and nothing of the page behind it. */
-  private readonly room = (place: Place) => { const { frame } = this.land; if (!frame) return false; const [a, b] = this.land.middleOf(place); const u = frame.cell * this.land.camera.z; if (!(a > u * 2 && a < frame.width - u * 2 && b > u * 5 && b < frame.height - u * 1.2)) return false; for (let dy = 0; dy <= 4; dy++) for (let dx = -1; dx <= 2; dx++) if (this.land.taken({ x: place.x + dx, y: place.y + dy })) return false; return true; };
+  private readonly room = (place: Place) => { const { frame } = this.land; if (!frame) return false; const [a, b] = this.land.middleOf(place); const u = frame.cell * this.land.camera.z; if (!(a > u * 2 && a < frame.width - u * 2 && b > u * 5 && b < frame.height - u * 1.2)) return false; for (let dy = 0; dy <= 4; dy++) for (let dx = -1; dx <= 2; dx++) if (this.land.used({ x: place.x + dx, y: place.y + dy })) return false; return true; };
   /** How many wallets its leaves and its head would hide there. */
   private readonly hides = (place: Place) => { let many = 0; for (let dy = 0; dy <= 3; dy++) for (let dx = -1; dx <= 1; dx++) if (this.land.cubeAt({ x: place.x + dx, y: place.y + dy })) many += 1; return many; };
   /** The nearest place for it: where it hides nobody, or else where it only stands on nobody. */

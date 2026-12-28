@@ -4,7 +4,7 @@
  * sees what it holds, and through it to its own.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { BUD } from '../../../shared/amounts.ts';
+import { brief, BUD, parted } from '../../../shared/amounts.ts';
 import type { Cube, Tie } from '../../../shared/types.ts';
 import { useLook } from '../look/look.ts';
 import { learn, useTokens } from '../net/known.ts';
@@ -17,7 +17,6 @@ import { placeText, useWords } from '../words.ts';
 import { stage } from '../world/stage.ts';
 import { Digits, letters, place, Say, TokenSign, useFrame } from './bits.tsx';
 import { Corners } from './Corners.tsx';
-import { short } from './Wallet.tsx';
 
 type Back = Extract<View, { at: 'map' | 'token' }>;
 const isBack = (view: View): view is Back => view.at === 'map' || view.at === 'token';
@@ -51,7 +50,7 @@ export function Behind() {
   /** With the keyboard one goes through the same stones that are seen, in the same order. */
   const seen = one ? [one] : scene && all ? scene.stones.flatMap(({ id }) => all.find((had) => had.who.address === id) ?? []) : [];
   if (!there || !frame || !now) return null; const to = (cube: Pick<Cube, 'address' | 'name'>) => cube.name ?? cube.address; const press = (id: string | null) => { if (!id) return; const it = all?.find((had) => had.who.address === id); if (!it) return; if (one?.who.address === id) go({ at: 'map', who: to(it.who), near: null }); else if (!one) go({ ...now, near: to(it.who) }); };
-  const coin = tokens.find((had) => had.id === (token ? holders.value?.token.id : BUD)); const amount = token ? one?.sum.toString() : has.value?.holdings.find((had) => had.token === BUD)?.amount ?? (has.value ? '0' : undefined); const said = amount === undefined ? null : short(amount, coin?.decimals ?? 6, language);
+  const coin = tokens.find((had) => had.id === (token ? holders.value?.token.id : BUD)); const amount = token ? one?.sum.toString() : has.value?.holdings.find((had) => had.token === BUD)?.amount ?? (has.value ? '0' : undefined); const said = amount === undefined ? null : brief(amount, coin?.decimals ?? 6, language);
   return <div ref={place_} className={`depths${awake ? ' is-over' : ''}`} data-off={!on || undefined} data-near={(on && one !== null) || undefined} data-testid="behind">
     <div className="depth-light" /><Corners />
     <canvas ref={canvas} role="img" aria-label={who ? t('stones') : t('holders')} onPointerMove={(event) => { if (event.pointerType !== 'touch') depth.current?.point({ x: event.clientX, y: event.clientY }); }} onPointerLeave={() => depth.current?.point(null)} onClick={(event) => { const it = depth.current; if (!it) return; const id = it.hit(event.clientX, event.clientY); if (id) press(id); else if (who && !one && it.hitMiddle(event.clientX, event.clientY)) go({ at: 'wallet', who, part: 'all' }); }} />
@@ -61,9 +60,9 @@ export function Behind() {
 /** What is written beside the stone one stands before: who, where, and how much it holds. It keeps out of the way of the thread. */
 function Told({ cube, said, symbol, between, depth }: { cube: Cube; said: string | null; symbol: string; between: bigint | null; depth: Depth | null }) {
   const frame = useFrame(); const { language } = useWords(); const [thread, setThread] = useState<ReturnType<Depth['thread']>>(null); useEffect(() => { const timer = window.setTimeout(() => setThread(depth?.thread() ?? null), 60); return () => window.clearTimeout(timer); }, [depth, frame]); if (!frame) return null; const { phone, unit } = frame;
-  const slope = thread && between !== null && thread.dx > 0.05 ? thread.dy / thread.dx : null; const shift = phone || slope === null || slope >= 0.5 ? 0 : slope >= 0 ? -270 : 370; const [n, rest] = said === null ? ['', ''] : (/^([\d.,]+)\s?(.*)$/.exec(said) ?? ['', said, '']).slice(1); const wide = [...n].reduce((all, one) => all + (one === '.' ? 38 : one === ',' ? 48 : 190), 0); const high = phone ? Math.min(168, (168 * 960) / Math.max(1, wide * 0.89)) : Math.min(190, (190 * Math.min(1330, (frame.columns / 2 - 6) * 60 - 220)) / Math.max(1, wide)); const late = (s: number) => ({ '--late': `${s}s` }) as CSSProperties;
+  const slope = thread && between !== null && thread.dx > 0.05 ? thread.dy / thread.dx : null; const shift = phone || slope === null || slope >= 0.5 ? 0 : slope >= 0 ? -270 : 370; const [n, rest] = said === null ? ['', ''] : parted(said); const wide = [...n].reduce((all, one) => all + (one === '.' ? 38 : one === ',' ? 48 : 190), 0); const high = phone ? Math.min(168, (168 * 960) / Math.max(1, wide * 0.89)) : Math.min(190, (190 * Math.min(1330, (frame.columns / 2 - 6) * 60 - 220)) / Math.max(1, wide)); const late = (s: number) => ({ '--late': `${s}s` }) as CSSProperties;
   const mark = thread && between !== null && between > 0n ? (() => { const d = (phone ? 440 : 800) * unit; const x = Math.min(frame.width - 190 * unit, Math.max(80 * unit, thread.x + thread.dx * d)); const y = Math.min(frame.height - 260 * unit, Math.max((phone ? 420 : 330) * unit, thread.y + thread.dy * d)); return { x, y }; })() : null; const hold = phone ? 'bl' : 'mc'; const at = phone ? { x: 48, name: 1236, place: 1332, digits: 1416 } : { x: 2220, name: 800 + shift, place: 900 + shift, digits: 1010 + shift };
   return <div className="told"><Say hold={hold} x={at.x} y={at.name} size={72} bold className="comes" style={late(0.55)}>{nameOf(cube)}</Say><Say hold={hold} x={at.x} y={at.place} size={phone ? 40 : 40} tone={0} className="comes" style={late(0.62)}>{placeText(cube.x, cube.y)}</Say>
     {n && <div className="put amount rises" style={{ ...place(frame, hold, at.x, at.digits), ...late(0.66), gap: `calc(var(--u) * ${phone ? 24 : 36})` }}><Digits value={n} high={high} /><span className="say tone-2 fades" style={{ fontSize: letters(frame, phone ? 44 : 56), ...late(0.9) }}>{`${rest}${rest ? ' ' : ''}${symbol}`}</span></div>}
-    {mark && between !== null && <div className="put thread-mark comes" style={{ left: mark.x - 36 * unit, top: mark.y - 36 * unit, ...late(0.95) }}><span style={{ width: 72 * unit, height: 72 * unit }}><TokenSign token={BUD} className="fills" /></span><span className="say" style={{ fontSize: letters(frame, 44) }}>{short(between.toString(), 6, language)}</span></div>}</div>;
+    {mark && between !== null && <div className="put thread-mark comes" style={{ left: mark.x - 36 * unit, top: mark.y - 36 * unit, ...late(0.95) }}><span style={{ width: 72 * unit, height: 72 * unit }}><TokenSign token={BUD} className="fills" /></span><span className="say" style={{ fontSize: letters(frame, 44) }}>{brief(between.toString(), 6, language)}</span></div>}</div>;
 }
