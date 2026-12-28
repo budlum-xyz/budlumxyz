@@ -42,15 +42,15 @@ export function outOf(view: View): View {
 }
 /** `budlum.xyz/papatya.bud` is a wallet as well: whatever stands there is looked for. */
 const start = (): View => { if (typeof window === 'undefined') return { at: 'land' }; const { hash, pathname } = window.location; if (hash.length > 1) return readAddress(hash); let word = ''; try { word = decodeURIComponent(pathname.replace(/^\/|\/$/g, '')); } catch { /* Nothing that can be read. */ } if (!word || /^(index|404)\.html$/.test(word)) return { at: 'land' }; const { name } = readAsked(word); return name ? { at: 'wallet', who: name, part: 'all' } : { at: 'found', words: word }; };
-let view = start(); const watchers = new Set<() => void>(); const tell = () => watchers.forEach((one) => one());
+let view = start(); const watchers = new Set<() => void>(); const leavers = new Set<() => void>(); /** Told before anything else is shown: whatever goes on to the next page is still where it was. */ export const onLeave = (one: () => void) => { leavers.add(one); return () => { leavers.delete(one); }; }; const tell = () => { leavers.forEach((one) => one()); watchers.forEach((one) => one()); }; /** What was open before this. */ let before: View = view; export const was = () => before;
 /** How many steps one has made in this page: as long as there is one, the cross goes back over it. */
 type Step = { deep?: number; /** What was open before. */ from?: string };
 const step = (): Step => (typeof window === 'undefined' ? {} : (window.history.state as Step | null) ?? {}); const deep = () => Number(step().deep ?? 0);
-if (typeof window !== 'undefined') window.addEventListener('popstate', () => { view = start(); tell(); });
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => { before = view; view = start(); tell(); });
 export function go(next: View, { instead = false }: { /** The last one is not kept for the way back. */ instead?: boolean } = {}) {
-  const said = addressOf(next); const was = addressOf(view); if (said === was && next.at === view.at) return; const url = `/${window.location.search}${said ? `#${said}` : ''}`;
+  const said = addressOf(next); const here = addressOf(view); if (said === here && next.at === view.at) return; const url = `/${window.location.search}${said ? `#${said}` : ''}`;
   // Where one was a moment ago is a step back, not a step on: the way back never goes round in circles.
-  if (!instead && deep() > 0 && step().from === said) { window.history.back(); return; } view = next; if (instead) window.history.replaceState(step(), '', url); else window.history.pushState({ deep: deep() + 1, from: was } satisfies Step, '', url); tell();
+  if (!instead && deep() > 0 && step().from === said) { window.history.back(); return; } before = view; view = next; if (instead) window.history.replaceState(step(), '', url); else window.history.pushState({ deep: deep() + 1, from: here } satisfies Step, '', url); tell();
 }
 /** One step back, always. */
 export function back() { if (view.at === 'land') return; if (deep() > 0) window.history.back(); else go(outOf(view), { instead: true }); }

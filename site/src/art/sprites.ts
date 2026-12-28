@@ -18,7 +18,7 @@ export function inksOf(tone: Tone, own: (light: number, part?: number) => string
 const pictureOf = (svg: string) => { const image = new Image(); image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`; return image.decode().then(() => image); };
 const inked = (svg: string, from: string, [colour, part]: Ink) => svg.replaceAll(`stroke="${from}"`, `stroke="${colour}"`).replaceAll(`fill="${from}"`, `fill="${colour}"`).replace(/stroke-opacity="0\.(1|24)"/g, `stroke-opacity="${part}"`).replace(/fill-opacity="0\.32"/g, `fill-opacity="${part}"`);
 
-export type Name = 'cell' | 'lit' | 'cross' | 'spot' | 'trace' | 'opened' | 'cube' | 'chosen' | 'flower';
+export type Name = 'cell' | 'lit' | 'cross' | 'spot' | 'trace' | 'opened' | 'full' | 'cube' | 'chosen' | 'flower';
 /** How much paper is round the cube of a picture, in parts of a cube, on each side. */
 type Sheet = { image: HTMLImageElement; room: number };
 export type Sprites = { tone: Tone; inks: Inks; get: (name: Name, side: number) => { image: HTMLCanvasElement; room: number } };
@@ -30,7 +30,7 @@ export async function spritesOf(tone: Tone, inks: Inks): Promise<Sprites> {
   const flower = lit ? FLOWER_LIT : FLOWER_LIT.replace('stdDeviation="30"', 'stdDeviation="15"').replace(/0 0 0 0 0\.984 0 0 0 0 0\.988 0 0 0 0 0\.980 0 0 0 0\.42 0/, `0 0 0 0 0.0235 0 0 0 0 0.0275 0 0 0 0 0.0196 0 0 0 ${tone === 'colored' ? 0.36 : 0.42} 0`);
   const spot = lit ? SPOT : SPOT.replace(/0 0 0 0 0\.984 0 0 0 0 0\.988 0 0 0 0 0\.980 0 0 0 0\.42 0/, '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0');
   const made: Record<Name, readonly [svg: string, room: number]> = {
-    cell: [inked(CELL, '#DDE6D5', inks.line), 0], lit: [inked(CELL, '#DDE6D5', inks.lit), 0], cross: [inked(CROSS, '#FBFCFA', inks.cross), 0], spot: [inked(spot, '#98AE89', inks.spot), 58.75 / 60], trace: [inked(TRACE, '#98AE89', inks.trace), 0], opened: [inked(TRACE, '#98AE89', inks.opened), 0],
+    cell: [inked(CELL, '#DDE6D5', inks.line), 0], lit: [inked(CELL, '#DDE6D5', inks.lit), 0], cross: [inked(CROSS, '#FBFCFA', inks.cross), 0], spot: [inked(spot, '#98AE89', inks.spot), 58.75 / 60], trace: [inked(TRACE, '#98AE89', inks.trace), 0], opened: [inked(TRACE, '#98AE89', inks.opened), 0], full: [inked(TRACE, '#98AE89', inks.cube), 0],
     cube: [cube.replaceAll(GREEN, inks.cube[0]), lit ? 1 : 0.5], chosen: [chosen.replaceAll(GREEN, inks.cube[0]).replace(lit ? '#060705' : 'stroke="#FBFCFA"', lit ? inks.chosen[0] : `stroke="${inks.chosen[0]}"`), lit ? 1 : 0.5], flower: [flower.replaceAll(GREEN, inks.cube[0]), 70.625 / 60],
   };
   const names = Object.keys(made) as Name[]; const sheets = Object.fromEntries(await Promise.all(names.map(async (name) => [name, { image: await pictureOf(made[name][0]), room: made[name][1] }] as const))) as Record<Name, Sheet>;
