@@ -76,11 +76,11 @@ export class Rig {
   doze(t: number) { this.look(t, 0.5, 58, 0); this.open(t + 0.06, 0, { st: 0.02, d: 0.36 }); this.heart.to(t + 0.3, 0.24, 0.8, 'io'); return this; }
   /** They are back. */
   wake(t: number, stand: Pick<Stand, 'rx' | 'ry'>) { this.heart.to(t, 0.3, 1.12, 'o'); this.heart.to(t + 0.3, 0.3, 1, 's'); this.open(t + 0.05, 1, { st: 0.03, d: 0.48 }); return this.look(t + 0.1, 0.55, stand.rx, stand.ry, 'o'); }
-  /** They left for good: it closes, and the ground takes it back. */
-  leave(t: number) {
-    this.look(t, 0.5, 60, 0); this.open(t + 0.08, 0, { st: 0.022, d: 0.34 }); const a = t + 0.3 + 0.022 * this.petals.length; this.heart.to(a - 0.2, 0.2, 0.8, 'io'); const d = 0.46;
-    [[this.grownA, this.leafA, -50], [this.grownB, this.leafB, 50]].forEach(([size, turn, way]) => { (turn as Track).to(a - 0.12, 0.34, way as number, 'io'); (size as Track).to(a + 0.06, 0.3, 0, 'i'); });
-    this.up.to(a + 0.1, d, 0, 'io'); this.head.to(a + 0.1, d, 0.12, 'io'); this.there.to(a + 0.1 + d - 0.08, 0.08, 0, 'l'); this.shade.to(a + 0.2, d, 0, 'io'); return this.done(a + 0.15 + d);
+  /** They left for good: it closes, and the ground takes it back. Where something needs its place it hurries: `k` of the time. */
+  leave(t: number, k = 1) {
+    this.look(t, 0.5 * k, 60, 0); this.open(t + 0.08 * k, 0, { st: 0.022 * k, d: 0.34 * k }); const a = t + (0.3 + 0.022 * this.petals.length) * k; this.heart.to(a - 0.2 * k, 0.2 * k, 0.8, 'io'); const d = 0.46 * k;
+    [[this.grownA, this.leafA, -50], [this.grownB, this.leafB, 50]].forEach(([size, turn, way]) => { (turn as Track).to(a - 0.12 * k, 0.34 * k, way as number, 'io'); (size as Track).to(a + 0.06 * k, 0.3 * k, 0, 'i'); });
+    this.up.to(a + 0.1 * k, d, 0, 'io'); this.head.to(a + 0.1 * k, d, 0.12, 'io'); this.there.to(a + 0.02 * k + d, 0.08 * k, 0, 'l'); this.shade.to(a + 0.2 * k, d, 0, 'io'); return this.done(a + 0.15 * k + d);
   }
   /** Whatever it was doing, it stands as it stood. */
   settle(t: number, stand: Pick<Stand, 'rx' | 'ry'>) { this.lean(t, 0.24, 0, 's'); this.press(t, 0.2, 1, 1, 's'); this.leaf(t, 0.24, 0, 0, 's'); this.heart.to(t, 0.2, 1, 's'); this.petals.forEach((one, i) => this.bends[i].to(t, 0.24, bent(one.lift, this.amount), 's')); this.until = 0; return this.look(t, 0.3, stand.rx, stand.ry, 's'); }
@@ -109,9 +109,9 @@ export class Flowers {
   private readonly shadow: boolean; constructor(shadow = true) { this.shadow = shadow; }
   get size() { return this.minds.length; }
   /** Who is there now, and where each of them stands. `grown` puts them there at once; `first` is when the first comes up. */
-  set(people: readonly Somebody[], stands: readonly Stand[], t: number, { grown = false, first = 0, high }: { grown?: boolean; first?: number; /** How far over the way there they fly; by itself it is as the way is long. */ high?: number } = {}) {
+  set(people: readonly Somebody[], stands: readonly Stand[], t: number, { grown = false, hurry, first = 0, high }: { grown?: boolean; /** Whoever leaves takes so much of the time. */ hurry?: number; first?: number; /** How far over the way there they fly; by itself it is as the way is long. */ high?: number } = {}) {
     let late = 0;
-    for (const mind of this.minds) if (!mind.leaving && !people.some((one) => one.id === mind.who.id)) { mind.leaving = true; if (grown) mind.rig.until = 0; else mind.rig.leave(t + late++ * 0.13); }
+    for (const mind of this.minds) if (!mind.leaving && !people.some((one) => one.id === mind.who.id)) { mind.leaving = true; if (grown) mind.rig.until = 0; else mind.rig.leave(t + late++ * 0.13, hurry); }
     if (grown) this.minds = this.minds.filter((mind) => !mind.leaving);
     people.forEach((who, i) => {
       const stand = stands[i]; const mind = this.minds.find((one) => one.who.id === who.id && !one.leaving); if (!stand) return;
