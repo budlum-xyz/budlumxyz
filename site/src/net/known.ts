@@ -10,7 +10,6 @@ const asked = new Set<Address>(); let waits: Address[] = []; let timer = 0; cons
 function refresh(what: 'tokens' | 'apps') { const { source } = network(); if (!source || Date.now() - last[what] < 45_000) return; last[what] = Date.now(); if (what === 'tokens') void source.tokens().then((tokens) => say({ tokens }), () => { last.tokens = 0; }); else void source.apps().then((apps) => say({ apps, told: true }), () => { last.apps = 0; }); }
 export function useTokens(): readonly Token[] { const { source } = useNetwork(); useEffect(() => { refresh('tokens'); }, [source]); return useSyncExternalStore(watch, () => known.tokens, () => known.tokens); }
 export function useApps(): readonly App[] { const { source } = useNetwork(); useEffect(() => { refresh('apps'); }, [source]); return useSyncExternalStore(watch, () => known.apps, () => known.apps); }
-export const useAppsTold = () => useSyncExternalStore(watch, () => known.told, () => known.told);
 /** These are asked for together with everybody else who is missed in the same moment. */
 function wish(all: readonly Address[]) {
   for (const one of all) if (one && !known.cubes.has(one) && !asked.has(one)) { asked.add(one); waits.push(one); } if (!waits.length || timer) return;

@@ -10,7 +10,7 @@ import type { Place } from '../../../shared/types.ts';
 export const NEAR = 2.4; export const WIDE = 0.3;
 /** The furthest that is seen passing by. */
 const SEEN = 84;
-type Move = { from: number; long: number; e: Curve; x: [number, number]; v: [number, number]; z: [number, number]; /** Cubes that are left out in the middle. */ skip: [number, number]; swell: number };
+type Move = { from: number; long: number; e: Curve; x: [number, number]; v: [number, number]; z: [number, number]; /** Cubes that are left out in the middle. */ skip: [number, number]; swell: number; /** One place of the page does not move meanwhile: it is so many of the page's cubes from the middle. */ holds?: readonly [number, number] };
 
 export class Camera {
   x = 0; v = 0; z = 1; private move: Move | null = null; half = 0;
@@ -27,6 +27,10 @@ export class Camera {
     if (far > SEEN) { const part = 1 - SEEN / far; skip[0] = Math.round(dx * part); skip[1] = Math.round(dv * part); }
     const way = Math.min(far, SEEN); this.move = { from: t, long: long ?? Math.min(1.7, 0.42 + way * 0.018 + Math.abs(Math.log(z / this.z)) * 0.3), e, x: [this.x, toX], v: [this.v, toV], z: [this.z, z], skip, swell: long === undefined && way > 14 ? Math.min(0.32, way * 0.006) : 0 };
   }
+  /** To another size, round a point that is `dx`, `dv` of the page's cubes from the middle: what lies there stays there, and at the end the lines fall together again. */
+  close(t: number, z: number, dx = 0, dv = 0, long = 0.72) {
+    const [x, v] = [this.x + dx / this.z - dx / z, this.v + dv / this.z - dv / z]; const [toX, toV] = z === 1 ? this.rest(x, v) : [x, v]; this.move = { from: t, long, e: 'w', x: [this.x, toX], v: [this.v, toV], z: [this.z, z], skip: [0, 0], swell: 0, holds: [dx, dv] };
+  }
   /** It was let go while it moved, so many cubes in a second. */
   glide(t: number, vx: number, vv: number) {
     const speed = Math.hypot(vx, vv); const run = Math.min(0.24, 5 / Math.max(speed, 1) + 0.12); const [x, v] = this.z === 1 ? this.rest(this.x + vx * run, this.v + vv * run) : [this.x + vx * run, this.v + vv * run]; const far = Math.hypot(x - this.x, v - this.v);
@@ -39,6 +43,7 @@ export class Camera {
     const { move } = this; if (!move) return false; const u = (t - move.from) / move.long; const part = curve(move.e, u); const over = part > 0.5 ? 1 : 0;
     const at = ([a, b]: [number, number], skip: number) => a + (b - a - skip) * part + skip * over; this.x = at(move.x, move.skip[0]); this.v = at(move.v, move.skip[1]);
     this.z = Math.exp(Math.log(move.z[0]) + (Math.log(move.z[1]) - Math.log(move.z[0])) * part) * (1 - move.swell * Math.sin(Math.PI * Math.min(1, Math.max(0, part))));
+    if (move.holds) { const { holds: [dx, dv], x, v, z } = move; /** How much of it is only the way back onto the lines. */ const [offX, offV] = [x[1] - (x[0] + dx / z[0] - dx / z[1]), v[1] - (v[0] + dv / z[0] - dv / z[1])]; this.x = x[0] + dx / z[0] - dx / this.z + offX * part; this.v = v[0] + dv / z[0] - dv / this.z + offV * part; }
     if (u >= 1) { [this.x, this.v, this.z] = [move.x[1], move.v[1], move.z[1]]; this.move = null; return false; } return true;
   }
 }

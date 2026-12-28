@@ -1,56 +1,56 @@
 /**
- * Go: goods on their way from company to company. What they pass opens the
- * ground and stays open behind them, so that at the end the whole way lies
- * there.
+ * Go: the way something went, from hand to hand. Everybody who had it stands
+ * on the ground, and the cubes open from one to the next as they do when money
+ * goes over the land; what they passed stays open a little. At the side is
+ * what it is, and what else is on its way. A picture somebody has in their
+ * wallet is looked at here too.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Cube } from '../../../shared/types.ts';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import type { Cube, Nft, Place } from '../../../shared/types.ts';
 import { learn } from '../net/known.ts';
 import { useAsk } from '../net/network.ts';
 import { calm } from '../own/paint.ts';
 import { nameOf } from '../pictures.ts';
-import { go } from '../store.ts';
-import { useWords } from '../words.ts';
+import { back, go } from '../store.ts';
+import { useWords, when } from '../words.ts';
 import { stage } from '../world/stage.ts';
-import { holesOf, type Hold, type Hole } from '../world/frame.ts';
-import { downOf, letters, place, Press, useEmpty, useFrame, useHoles, useLeaving, useLight } from './bits.tsx';
-import { useTurns } from './flies.ts';
-import { Picture } from './Nfts.tsx';
+import { pointOf, type Frame, type Hole } from '../world/frame.ts';
+import { useParts } from './flies.ts';
+import { Picture } from './Picture.tsx';
+import { letters, Press, Say, useEmpty, useFrame, useHoles, useLeaving, useLight, Who } from './bits.tsx';
 
-type Point = readonly [x: number, y: number];
-type Plan = { hold: Hold; /** Each company: its cube, and where its name stands. */ stops: readonly { x: number; y: number; s: number; name: Point; holes: readonly Hole[] }[]; /** The way, corner by corner, and the cubes it takes. */ way: readonly Point[]; road: readonly Hole[]; goods: { x: number; y: number; s: number }; end: { title: Point; under: Point; holes: readonly Hole[] } };
-const WIDE: Plan = {
-  hold: 'mc', stops: [{ x: 300, y: 540, s: 240, name: [420, 786], holes: [[5, 9, 4, 4], [5, 13, 4, 1]] }, { x: 1080, y: 1140, s: 240, name: [1200, 1386], holes: [[18, 19, 4, 4], [18, 23, 4, 1]] }, { x: 1860, y: 480, s: 240, name: [1980, 426], holes: [[31, 8, 4, 4], [31, 7, 4, 1]] }],
-  way: [[420, 660], [1200, 660], [1200, 1260], [1980, 1260], [1980, 600], [2820, 600], [2820, 1200]], road: [[9, 10, 10, 2], [19, 10, 2, 9], [22, 20, 10, 2], [32, 12, 2, 8], [35, 9, 11, 2], [46, 9, 2, 8]], goods: { x: 2880, y: 1200, s: 390 }, end: { title: [2720, 1404], under: [2720, 1484], holes: [[45, 17, 6, 6], [45, 23, 7, 3]] },
-};
-const PHONE: Plan = {
-  hold: 'tc', stops: [{ x: 108, y: 288, s: 216, name: [216, 514], holes: [[2, 4, 3, 3], [2, 7, 3, 1]] }, { x: 684, y: 576, s: 216, name: [792, 802], holes: [[10, 8, 3, 3], [10, 11, 3, 1]] }, { x: 108, y: 864, s: 216, name: [216, 1090], holes: [[2, 12, 3, 3], [2, 15, 3, 1]] }],
-  way: [[216, 396], [792, 396], [792, 684], [216, 684], [216, 972], [720, 972], [720, 1260]], road: [[5, 5, 7, 1], [11, 6, 1, 2], [3, 9, 7, 1], [3, 10, 1, 2], [5, 13, 6, 1], [10, 14, 1, 1]], goods: { x: 720, y: 1260, s: 387 }, end: { title: [488, 1450], under: [488, 1532], holes: [[8, 15, 5, 5], [7, 20, 8, 1], [7, 21, 5, 1]] },
-};
-/** The same, so many rows lower. */
-function lowered(plan: Plan, by: number, unit: number): Plan {
-  if (!by) return plan; const y = by * unit; const point = ([a, b]: Point): Point => [a, b + y]; const cubes = (holes: readonly Hole[]) => holes.map(([c, r, w, h]): Hole => [c, r + by, w, h]);
-  return { ...plan, stops: plan.stops.map((one) => ({ ...one, y: one.y + y, name: point(one.name), holes: cubes(one.holes) })), way: plan.way.map(point), road: cubes(plan.road), goods: { ...plan.goods, y: plan.goods.y + y }, end: { title: point(plan.end.title), under: point(plan.end.under), holes: cubes(plan.end.holes) } };
+const late = (s: number) => ({ '--late': `${s}s` }) as CSSProperties;
+/** So many hands have room; of a longer way one sees the first and the last ones. */
+const MOST = 6;
+/** Where each of them stands, in cubes of the page: up and down in turn, so that a way between two of them goes through the ground. Each is two cubes wide. */
+function spotsOf(frame: Frame, many: number): { c: number; r: number }[] {
+  const { phone, columns, rows } = frame; if (phone) { const top = 15; const step = Math.max(3, Math.min(5, Math.floor((rows - top - 8) / Math.max(1, many - 1)))); return Array.from({ length: many }, (_, i) => ({ c: i % 2 ? columns - 5 : 2, r: top + i * step })); }
+  const wide = columns - 22; const step = Math.max(5, Math.min(10, Math.floor((wide - 2) / Math.max(1, many - 1)))); const left = 2 + Math.max(0, Math.round((wide - (many - 1) * step - 2) / 2)); const mid = Math.round(rows / 2); return Array.from({ length: many }, (_, i) => ({ c: left + i * step, r: mid + (i % 2 ? 2 : -4) }));
 }
-/** How far along the way each corner is, and all of it. */
-function measured(way: readonly Point[]) { const far = [0]; for (let i = 1; i < way.length; i++) far.push(far[i - 1] + Math.abs(way[i][0] - way[i - 1][0]) + Math.abs(way[i][1] - way[i - 1][1])); return { far, all: far[far.length - 1] }; }
-const LONG = 3.1; const START = 0.5;
-
-export function GoSheet() {
-  const frame = useFrame(); const ways = useAsk('ways', (source) => source.ways()); const one = ways.value?.[0]; const phone = frame?.phone ?? false; const unit = phone ? 72 : 60; const down = phone ? 0 : downOf(frame, 7, 26); const plan = useMemo(() => lowered(phone ? PHONE : WIDE, down, unit), [phone, down, unit]); const goods = useRef<HTMLSpanElement>(null); const line = useRef<SVGPolylineElement>(null); const [passed, setPassed] = useState(calm() ? 9 : 0); useEffect(() => { if (one) learn(one.who); }, [one]);
-  /** The companies: the first, the last, and what lies between them as far as there is room for it. */
-  const hands = useMemo((): (Cube | null)[] => { if (!one) return []; const all = one.steps.map((step) => one.who.find((who) => who.address === step.to) ?? null); return all.length <= 4 ? all : [all[0], ...all.slice(-3)]; }, [one]); const stops = plan.stops.slice(0, Math.max(0, hands.length - 1)); const { far, all } = measured(plan.way); const from = stops.length < 3 ? far[(3 - stops.length) * 2] : 0; const way = plan.way.slice(stops.length < 3 ? (3 - stops.length) * 2 : 0); const roads = plan.road.slice(stops.length < 3 ? (3 - stops.length) * 2 : 0); const mine = plan.stops.slice(3 - stops.length);
-  /** When the goods pass a cube. */
-  const when = (c: number, r: number): number | null => { if (!frame || calm()) return 0; const [[a, b]] = holesOf(frame, plan.hold, [[frame.phone ? 1 : 0, 0]]); const x = (c - a + 0.5) * unit + (frame.phone ? 36 : 0); const y = (r - b + 0.5) * unit; let best = Infinity; let at = 0; plan.way.forEach(([x1, y1], i) => { const next = plan.way[i + 1]; if (!next) return; const [x2, y2] = next; const dx = x2 - x1; const dy = y2 - y1; const long = Math.abs(dx) + Math.abs(dy); const t = Math.min(1, Math.max(0, ((x - x1) * dx + (y - y1) * dy) / (long * long))); const d = Math.hypot(x - x1 - dx * t, y - y1 - dy * t); if (d < best - 1) { best = d; at = far[i] + long * t; } }); return START + Math.max(0, (at - from - 40) / (all - from)) * LONG + Math.max(0, best - 60) * 0.0004; };
-  const none = ways.value !== undefined && !one; const { t } = useWords(); const leaving = useLeaving(); useEffect(() => { if (!none || leaving) return; stage.mood('sad'); return () => stage.mood('calm'); }, [none, leaving]); const known = Boolean(one); useTurns(leaving, known); /** Everybody goes to the company that is nearest: these are the cubes they become. */ useEmpty('ground', 'gather', plan.hold, mine.length ? mine.map(({ x, y, s }) => [x + s / 2, y + s / 2] as const) : [[420, 660]], known); useHoles('go', known ? [[plan.hold, [...mine.flatMap((stop) => stop.holes), ...roads, ...plan.end.holes]]] : null, when); const lit = (i: number, x: number, y: number, r: number) => (known && passed > i && i >= 0 ? { hold: plan.hold, x, y, rx: r, ry: r * 0.92, lines: 1, glow: 0.15 } : null); const spotOf = (i: number) => mine[i] ?? { x: 0, y: 0, s: 0 }; const wide = frame?.phone ? 420 : 620; const [a_, b_, c_] = [spotOf(0), spotOf(1), spotOf(2)]; useLight('go 0', lit(mine.length > 0 ? 0 : -1, a_.x + a_.s / 2, a_.y + a_.s / 2, wide)); useLight('go 1', lit(mine.length > 1 ? 1 : -1, b_.x + b_.s / 2, b_.y + b_.s / 2, wide)); useLight('go 2', lit(mine.length > 2 ? 2 : -1, c_.x + c_.s / 2, c_.y + c_.s / 2, wide)); useLight('go', lit(mine.length, plan.goods.x, plan.goods.y + 60, wide * 1.4));
-  useLayoutEffect(() => {
-    const box = goods.current; const thread = line.current; if (!box || !thread || !frame || !known) return; const u = frame.unit; const { far: own, all: long } = measured(way); const end = way[way.length - 1]; const steps = way.map(([x, y], i) => ({ transform: `translate(${(x - end[0]) * u}px, ${(y - end[1]) * u}px) scale(.36)`, offset: (own[i] / long) * 0.92 })); if (calm()) { setPassed(9); return; }
-    const moves = [box.animate([{ ...steps[0], opacity: 0, offset: 0 }, { ...steps[0], opacity: 1, offset: 0.02 }, ...steps.slice(1), { transform: 'none', offset: 1 }], { duration: LONG * 1000 * 1.08, delay: START * 1000, easing: 'linear', fill: 'backwards' }), thread.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: LONG * 1000, delay: START * 1000, easing: 'linear', fill: 'backwards' })];
-    const timers = mine.map((_, i) => { const at = own[i * 2] ?? long; return window.setTimeout(() => setPassed((had) => Math.max(had, i + 1)), (START + (at / long) * LONG - (i ? 0.1 : 0.35)) * 1000); }); timers.push(window.setTimeout(() => setPassed(mine.length + 1), (START + LONG * 0.96) * 1000)); return () => { for (const move of moves) move.finish(); for (const timer of timers) window.clearTimeout(timer); };
-  }, [known, frame]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (none) return <span className="hush" role="status">{t('nothing')}</span>; if (!frame || !one) return null; const u = frame.unit; const at = (point: Point) => place(frame, plan.hold, point[0], point[1]); const origin = at([0, 0]); const holder = hands[hands.length - 1]; const g = plan.goods;
-  return <div className="goes"><svg className="put goes-way" style={{ left: origin.left, top: origin.top, width: 1, height: 1 }} aria-hidden="true"><polyline ref={line} points={way.map(([x, y]) => `${x * u},${y * u}`).join(' ')} pathLength="1" strokeDasharray="1" /></svg>
-    {mine.map((stop, i) => { const who = hands[i]; return <Press key={i} hold={plan.hold} x={stop.x} y={stop.y} w={stop.s} h={stop.s} className={`stop${passed > i ? ' is-passed' : ''}`} aria-label={who ? nameOf(who) : undefined} onClick={() => { if (who) go({ at: 'wallet', who: who.name ?? who.address, part: 'all' }); }}><i className="who is-cube fills" data-cube="" /><span className="put say is-bold is-middle" style={{ left: '50%', top: (stop.name[1] - stop.y) * u, fontSize: letters(frame, frame.phone ? 44 : 38) }}>{who ? nameOf(who, 4) : ''}</span></Press>; })}
-    <span ref={goods} className="put goods" style={{ ...at([g.x - g.s / 2, g.y - g.s / 2]), width: g.s * u, height: g.s * u }}><Press className="fills" data-picture={one.nft.id} aria-label={one.nft.title} onClick={() => go({ at: 'nft', id: one.nft.id })}><Picture nft={one.nft} /></Press></span>
-    <span className={`put say is-bold goes-end${passed > mine.length ? ' is-passed' : ''}`} style={{ ...at(plan.end.title), fontSize: letters(frame, 60) }}>{one.nft.title}</span><Press className={`say tone-0 goes-end${passed > mine.length ? ' is-passed' : ''}`} style={{ ...at(plan.end.under), fontSize: letters(frame, frame.phone ? 42 : 38), transitionDelay: '.08s' } as CSSProperties} onClick={() => { if (holder) go({ at: 'wallet', who: holder.name ?? holder.address, part: 'all' }); }}><span>{holder ? nameOf(holder, 4) : ''}</span></Press></div>;
+/** How long one hand takes to the next. */
+const APART = 0.12;
+export function GoSheet({ id }: { id: string | null }) {
+  const frame = useFrame(); const leaving = useLeaving(); const { t, language } = useWords(); const phone = frame?.phone ?? false; const ways = useAsk('ways', (source) => source.ways()); const asked = useAsk(id ? `way ${id}` : null, (source) => source.way(id ?? '')); const one = id ? asked.value ?? ways.value?.find((had) => had.nft.id === id) : ways.value?.[0]; const none = id ? asked.value === null : ways.value !== undefined && !ways.value.length; useEffect(() => { if (one) learn(one.who); }, [one]);
+  const hands = useMemo(() => { if (!one) return []; const all = one.steps.map((step) => ({ step, who: one.who.find((who) => who.address === step.to) ?? { address: step.to, name: null } as Pick<Cube, 'address' | 'name'> & Partial<Cube> })); return all.length <= MOST ? all : [all[0], ...all.slice(1 - MOST)]; }, [one]); const spots = useMemo(() => (frame ? spotsOf(frame, Math.max(1, hands.length)) : []), [frame, hands.length]); const c = phone ? 72 : 60;
+  useEffect(() => { if (!none || leaving) return; stage.mood('sad'); return () => stage.mood('calm'); }, [none, leaving]); useEmpty('ground', 'gather', phone ? 'tc' : 'tl', spots.length ? spots.map((spot) => [(spot.c + (phone ? 1.5 : 1)) * c, (spot.r + 1) * c] as const) : [[600, 600]], Boolean(one));
+  useHoles('go', one ? [['tl', spots.flatMap((spot, i): Hole[] => { const name = Math.max(4, Math.min(6, Math.ceil(nameOf(hands[i]?.who ?? { address: '', name: null }, 4).length * 0.42) + 1)); return [[spot.c + (phone ? 1 : 0), spot.r, 2, 2], [spot.c + (phone ? 1 : 0) + 1 - Math.floor(name / 2), spot.r + 2, name, phone ? 1 : 2]]; })], ['tr', phone ? [[14, 5], [1, 5, 6, 6], [7, 5, 7, 6]] : [[46, 3], [47, 4, 8, 8], [47, 12, 10, 2]]]] : null); useLight('go', one ? (phone ? { hold: 'tc', x: 540, y: 1400, rx: 900, ry: 1100, lines: 0.7 } : { hold: 'tl', x: ((frame?.columns ?? 64) - 18) * 30, y: (frame?.rows ?? 36) * 30, rx: 1500, ry: 1000, lines: 0.75 }) : null);
+  // From hand to hand, one after the other; what was passed stays a little open as long as one looks at it.
+  const [passed, setPassed] = useState(calm() ? MOST : 0); const [again, setAgain] = useState(0); const key = one ? `${one.nft.id} ${spots.length} ${frame?.width} ${frame?.height} ${again}` : '';
+  useEffect(() => {
+    if (!key || leaving || !frame) return; const at = (i: number): Place => { const [x, y] = [frame.x0 + (spots[i].c + 0.5) * frame.cell, frame.y0 + (spots[i].r + 0.5) * frame.cell]; return stage.placeAt(x, y); }; const timers: number[] = []; if (calm()) { setPassed(MOST); for (let i = 1; i < spots.length; i++) stage.trail(at(i - 1), at(i), 0); return () => stage.trail(null); }
+    setPassed(0); timers.push(window.setTimeout(() => { setPassed(1); let from = 0.34; for (let i = 1; i < spots.length; i++) { from = stage.trail(at(i - 1), at(i), from) + APART; timers.push(window.setTimeout(() => setPassed((had) => Math.max(had, i + 1)), (from - APART) * 1000)); } }, 520)); return () => { for (const timer of timers) window.clearTimeout(timer); stage.trail(null); };
+  }, [key, leaving]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!frame) return null; const u = frame.unit; const s = 2 * frame.cell; const closing = phone ? [972, 360, 72] : [2760, 180, 60];
+  return <><Press hold="tr" x={closing[0]} y={closing[1]} w={closing[2]} h={closing[2]} className="close fades" aria-label={t('close')} onClick={back}><i className="close-petals" /></Press>
+    {hands.map(({ step, who }, i) => { const { c: column, r } = spots[i] ?? { c: 0, r: 0 }; const last = i === hands.length - 1; return <Press key={step.hash} className={`stop${passed > i ? ' is-passed' : ''}${last ? ' is-last' : ''}`} style={{ left: frame.x0 + column * frame.cell, top: frame.y0 + r * frame.cell, width: s, height: s }} onClick={() => go({ at: 'wallet', who: who.name ?? who.address, part: 'all' })}><Who cube={{ role: 'person', empty: false, ...who }} className="fills" /><span className="stop-said" style={{ top: s + 10 * u }}><b className="say is-bold" style={{ fontSize: letters(frame, phone ? 36 : 32) }}>{nameOf(who, 4)}</b>{!phone && <span className="say tone-3" style={{ fontSize: letters(frame, 25) }}>{when(step.at, language).split('  ')[0]}</span>}</span></Press>; })}
+    {one && <What key={one.nft.id} nft={one.nft} owner={hands[hands.length - 1]?.who ?? null} phone={phone} frame={frame} onAgain={() => setAgain((n) => n + 1)} />}{ways.value && <Others all={ways.value.map((way) => way.nft)} here={one?.nft.id ?? null} phone={phone} frame={frame} />}<span className="hush" role="status">{none ? t('nothing') : ''}</span></>;
+}
+/** What it is, and who has it now. A press on it sends it on its way once more. */
+function What({ nft, owner, phone, frame, onAgain }: { nft: Nft; owner: (Pick<Cube, 'address' | 'name'> & Partial<Cube>) | null; phone: boolean; frame: Frame; onAgain: () => void }) {
+  const { t } = useWords(); const { box, flown } = useParts<HTMLDivElement>(`nft ${nft.id}`); const u = frame.unit; const [x, y, s, tx, ty] = phone ? [36, 360, 432, 504, 396] : [2820, 240, 480, 2820, 740];
+  return <div ref={box}><Press hold="tr" x={x} y={y} w={s} h={s} data-part={`nft ${nft.id}`} className={flown ? 'flown' : 'comes'} aria-label={`${nft.title}, ${t('way')}`} style={late(0.06)} onClick={onAgain}><Picture nft={nft} /></Press><Say hold="tr" x={tx} y={ty} size={phone ? 48 : 42} bold className="comes" style={late(0.16)}>{nft.title}</Say>{owner && <Press hold="tr" x={tx} y={ty + (phone ? 74 : 56)} className="say tone-0 comes" style={{ fontSize: letters(frame, phone ? 36 : 30), ...late(0.22) }} onClick={() => go({ at: 'wallet', who: owner.name ?? owner.address, part: 'all' })}><span className="go-owner"><i style={{ width: 44 * u, height: 44 * u }}><Who cube={{ role: 'person', empty: false, ...owner }} className="fills" /></i>{nameOf(owner, 4)}</span></Press>}</div>;
+}
+/** What else is on its way, small and beside each other. */
+function Others({ all, here, phone, frame }: { all: readonly Nft[]; here: string | null; phone: boolean; frame: Frame }) {
+  const { t } = useWords(); const list = all.filter((one) => one.id !== here).slice(0, phone ? 3 : 4); const [left, top] = pointOf(frame, 'tr', phone ? 504 : 2820, phone ? 672 : 960); useHoles('others', list.length && !phone ? [['tr', [[47, 15, list.length * 3, 3]]]] : null); if (!list.length) return null; const u = frame.unit; const s = (phone ? 120 : 156) * u; return <div className="put go-others" style={{ left, top, gap: 24 * u }} role="group" aria-label={t('goods')}>{list.map((nft, i) => <button key={nft.id} type="button" className="press comes" style={{ width: s, height: s, position: 'relative', ...late(0.28 + i * 0.05) }} aria-label={nft.title} onClick={() => go({ at: 'go', id: nft.id })}><Picture nft={nft} /></button>)}</div>;
 }

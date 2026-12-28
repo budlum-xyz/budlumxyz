@@ -8,7 +8,7 @@ The page only looks. It has no wallet inside and sends nothing to the chain.
 
 | | |
 |---|---|
-| `site/` | The page: React and a few canvases, built with Vite. `src/world` is the land, `src/stones` what lies behind it, `src/ui` everything that opens. `src/art` holds the drawings as they were exported from Figma, each with the number it has there; the pictures are in `public/assets`. `src/own` is the flower and the pointer of Garden 1.2, taken over from [budlum.com](https://github.com/budlum-xyz/budlum.com) |
+| `site/` | The page: React and a few canvases, built with Vite. `src/world` is the land, `src/stones` what lies behind it, `src/ui` everything that opens. `src/art` holds the drawings as they were exported from Figma, each with the number it has there; the pictures are in `public/assets`. `src/look` is how the page is coloured: three cubes and a ring, as Garden 1.2 has them; `src/own` its flower and its pointer. Both are taken over from [budlum.com](https://github.com/budlum-xyz/budlum.com) |
 | `server/` | Follows a node of Budlum and answers the page. [server/README.md](server/README.md) |
 | `shared/` | What both of them mean by the same words, the rules of the land, and the example network |
 | `wallet/` | The protocol's own wallet core, compiled for the browser: it makes the 24 words, the address, and the proof with which a cube is taken |
@@ -40,9 +40,15 @@ GitHub Pages serves the root of `main` (Settings, Pages, Deploy from a branch). 
 
 `site/public/config.json` names the servers the page may ask, the first that answers is taken. As long as the list is empty, or none of them answers, the page shows an example network that is made in the page itself, and says so on every screen: every wallet, name, amount and price in it is made up. Once a public node is there: run the server beside it, put its address into `config.json`, build, commit.
 
+## Colours, and the way to Garden
+
+`?look=` says the ground, the hue and the writing, `light-204-c` for example, and Garden reads and writes the same words: whoever goes from one page to the other keeps their colours. What has no place of its own in `src/look/look.css` has no colour.
+
+Whoever has a wallet in Garden connects it here with its address. The app answers budlum.com and no other page, so this one opens it the way budlum.com does (`src/ui/garden.ts`) and takes what is brought back from there: 64 letters, no word and no key. As long as the network has not heard of the wallet, three points stand where the number would be, and a press on them opens Garden, where the testnet is said yes to.
+
 ## What it keeps
 
-In the browser, and nowhere else: the wallets and applications somebody put on their key (addresses, no words), the colours, the language. The 24 words of a new wallet exist in one worker while the panel is open and are gone when it closes. The page's own policy lets it reach only itself, `*.budlum.xyz` and `*.budlum.com`.
+In the browser, and nowhere else: one's own wallets, whoever else is kept, the applications and which of them lie beside the key (addresses, no words), the colours, the language. The 24 words of a new wallet exist in one worker while the panel is open and are gone when it closes. The page's own policy lets it reach only itself, `*.budlum.xyz` and `*.budlum.com`.
 
 ## Licences
 

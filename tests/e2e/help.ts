@@ -11,6 +11,12 @@ export async function open(page: Page, hash = '', look = 'dark'): Promise<void> 
 export async function still(page: Page, long = 1100): Promise<void> { await page.waitForTimeout(long); }
 /** What is open now, not what is on its way out. */
 export const sheet = (page: Page, at: string) => page.locator(`.sheet.is-${at}:not([data-leaves])`);
+/** The key to what is one's own, and the sparkle with everything in it: the colours, and the four words. */
+export const key = (page: Page) => page.getByRole('button', { name: 'cüzdanın', exact: true });
+export const menu = async (page: Page) => { const sparkle = page.getByRole('button', { name: 'Menü' }); if ((await sparkle.getAttribute('aria-expanded')) !== 'true') await sparkle.click(); };
+export const to = async (page: Page, word: string) => { await menu(page); await page.getByRole('button', { name: word, exact: true }).click(); };
+/** Where the flower has its foot on the page, or nothing when it is not there. */
+export const flower = (page: Page) => page.evaluate(() => { const [x, y] = (document.querySelector<HTMLElement>('.land')?.dataset.flower ?? '').split(' ').map(Number); return y === undefined || Number.isNaN(x) ? null : { x, y }; });
 /** The middle of a cube of the land on the page, while the land lies still. */
 export const cube = (page: Page, x: number, y: number) => page.evaluate(([a, b]) => { const style = getComputedStyle(document.documentElement); const [c, cx, cy] = ['--c', '--cx', '--cy'].map((name) => Number.parseFloat(style.getPropertyValue(name))); const [atX = 0, atY = 0] = (document.querySelector<HTMLElement>('.land')?.dataset.at ?? '').split(' ').map(Number); return { x: cx + (a - atX + 0.5) * c, y: cy + (-b - 1 + atY + 0.5) * c }; }, [x, y] as const);
 export const kept = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('budlum.kept') ?? '{}') as { wallets?: { address: string; mine: boolean; x: number; y: number }[]; apps?: string[] });
@@ -20,4 +26,4 @@ export const painted = (page: Page, which: string) => page.evaluate((selector) =
 export const words = (page: Page) => page.locator('.seed-word').allTextContents();
 export async function fill(page: Page, all: readonly string[], press: 'click' | 'tap' = 'click'): Promise<void> { await expect(page.locator('.pool button').first()).toBeVisible(); const gaps = (await words(page)).flatMap((word, i) => (word ? [] : [i])); expect(gaps.length).toBe(await page.locator('.pool li').count()); for (const gap of gaps) await page.locator('.pool button:not(.is-gone)', { hasText: new RegExp(`^${all[gap]}$`) }).first()[press](); }
 /** Every page there is. */
-export const PLACES = ['', 'wallet/beyza.bud', 'wallet/beyza.bud/tokens', 'wallet/beyza.bud/transfers', 'map/beyza.bud', 'map/beyza.bud/ayaz.bud', 'token/BUD', 'token/BUD/elif.bud', 'search/bah', 'search/zzzz', 'nfts', 'nft/1', 'at/56,-24', 'open/56,-24', 'known', 'own', 'go', 'market', 'market/price', 'ecosystem', 'ecosystem/garden', 'participation'];
+export const PLACES = ['', 'wallet/beyza.bud', 'wallet/beyza.bud/tokens', 'wallet/beyza.bud/nfts', 'wallet/beyza.bud/transfers', 'map/beyza.bud', 'map/beyza.bud/elif.bud', 'map/tarla.bud', 'token/BUD', 'token/BUD/elif.bud', 'search/a', 'search/zzzz', 'at/56,-24', 'open/56,-24', 'known', 'own', 'go', 'go/1', 'market', 'market/price', 'ecosystem', 'participation'];

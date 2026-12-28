@@ -3,7 +3,8 @@
  * does there: it looks after the pointer, is stroked, wriggles and jumps. Here
  * it follows as well, from cube to cube, and never sets its foot on a wallet.
  * When a place of the page opens under it, it hops out of the way; when the
- * land is moved on without it, it comes after.
+ * land is moved on without it, it comes after. It is painted on a small paper
+ * of its own, and that is laid on the land with everybody else.
  */
 import { flowerColours } from '../own/colour.ts';
 import { draw, shine, type Colours, type Kind } from '../own/flower.ts';
@@ -11,16 +12,17 @@ import { grain } from '../own/grain.ts';
 import { Flowers, type Pointer, type Stand } from '../own/living.ts';
 import { fit } from '../own/paint.ts';
 import type { Place } from '../../../shared/types.ts';
-import type { LandPainter } from './land.ts';
+import type { LandPainter, Laid } from './land.ts';
 import { hops, near, nearest, wayTo } from './walk.ts';
 
 /** The paper it is painted on, and where its foot is on it. */
 const PAPER = { width: 220, height: 232, x: 110, y: 208 }; const ID = 'own';
 export class Follower {
   private readonly flowers = new Flowers(false); private colours: Colours | null = null; private noise: CanvasPattern | null = null; private at: Place | null = null; private todo: Place[] = []; private lands = 0; private asked = 0; private drawn = 0; private pointer: Pointer | null = null; private sees: Pointer | null = null; private kind: Kind = { n: 8, tint: 'white' }; private hidden = false;
-  private readonly canvas: HTMLCanvasElement; private readonly land: LandPainter; /** Nothing may move. */ quiet = false; /** Where it stands when nobody points at anything. */ home: Place = { x: 9, y: -5 };
-  constructor(canvas: HTMLCanvasElement, land: LandPainter) { this.canvas = canvas; this.land = land; canvas.style.width = `${PAPER.width}px`; canvas.style.height = `${PAPER.height}px`; }
-  dress(place: Element) { this.colours = flowerColours(place); this.noise = null; this.drawn = 0; }
+  private readonly canvas = document.createElement('canvas'); private readonly land: LandPainter; /** Nothing may move. */ quiet = false; /** Where it stands when nobody points at anything. */ home: Place = { x: 9, y: -5 };
+  /** Where its foot is on the page, and how large it is seen: for whoever has to know. */ seen: { x: number; y: number; k: number } | null = null;
+  constructor(land: LandPainter) { this.land = land; land.front = { box: () => this.box(), lay: (brush, box) => brush.drawImage(this.canvas, ...box) }; }
+  dress() { this.colours = flowerColours(); this.noise = null; this.drawn = 0; }
   /** Something else has the page: it goes until that is over. */
   sleep(sleeps: boolean, t: number) { if (sleeps === this.sleeps) return; this.sleeps = sleeps; if (sleeps && !this.hidden) this.hide(t); this.asked = t + 0.5; } private sleeps = false;
   be(kind: Kind) { if (kind.n === this.kind.n && kind.tint === this.kind.tint) return; this.kind = kind; if (this.at) { this.flowers.set([], [], performance.now() / 1000, { grown: true }); this.lay(performance.now() / 1000, true); } }
@@ -45,11 +47,22 @@ export class Follower {
   private here(): Place { const { x, v } = this.land.camera; return Math.hypot(x, v) < 12 ? this.home : { x: Math.round(x) - 7, y: -Math.round(v) - 4 }; }
   /** It stays where it is until then. */
   waits(t: number) { this.asked = Math.max(this.asked, t); }
-  /** Somebody pressed there: it is stroked, or it comes. */
-  press(px: number, py: number, t: number): boolean { const [x, y] = this.toLand(px, py); if (this.quiet || this.hidden) return false; const id = this.flowers.hit(x, y, t); const rig = id ? this.flowers.find(id) : undefined; if (!rig) return false; if (rig.until < t) { const land = rig.hop(t, 0, 0, { high: 40 }); rig.laugh(land + 0.4); this.lands = land + 1.2; } return true; }
+  /** Whether its head or its leaves are there. A finger is broader than a pointer. */
+  over(px: number, py: number, t: number, finger = false): boolean { if (this.quiet || this.hidden || !this.flowers.size) return false; const [x, y] = this.toLand(px, py); const far = finger ? 14 : 0; return [[0, 0], [far, 0], [-far, 0], [0, far], [0, -far]].some(([a, b]) => this.flowers.hit(x + a, y + b, t) !== null); }
+  /** Somebody pressed there: it hops and laughs. */
+  press(t: number) { const rig = this.flowers.find(ID); if (rig && rig.until < t) { const land = rig.hop(t, 0, 0, { high: 40 }); rig.laugh(land + 0.4); this.lands = land + 1.2; } }
+  /** A hand lies on it. It leans into it, closes its petals a little, and the ground round it feels it; when it has been stroked for a while it laughs. */
+  private hand: { x: number; y: number; far: number; next: number; since: number } | null = null;
+  stroke(px: number, py: number, t: number) {
+    const [x, y] = this.toLand(px, py); this.sees = { x: px, y: py, speed: 0, at: t }; const rig = this.flowers.find(ID); if (!rig) return; const { hand } = this; if (!hand) { this.hand = { x, y, far: 0, next: t, since: t }; this.todo = []; this.pointer = { x, y, speed: 0, at: t }; rig.open(t, 0.66, { st: 0.006, d: 0.3, e: 's' }); return; }
+    const [dx, dy] = [x - hand.x, y - hand.y]; const far = Math.hypot(dx, dy); hand.x = x; hand.y = y; hand.far += far; /** It is stroked, however fast the hand goes. */ this.pointer = { x, y, speed: 40, at: t }; if (far < 0.6 || t < hand.next || rig.until > t + 0.5) return; hand.next = t + 0.2; const side = Math.max(-1, Math.min(1, dx / 7)); rig.lean(t, 0.2, side * 8, 's').lean(t + 0.24, 0.36, 0, 's'); rig.leaf(t, 0.18, 9 * side + 5, 9 * side - 5, 's').leaf(t + 0.2, 0.34, 0, 0, 's'); rig.press(t, 0.14, 1.03, 0.965, 's').press(t + 0.15, 0.24, 1, 1, 's'); if (hand.far > 46 && this.at) { hand.far = 0; this.land.wave(this.at, t, 2.3); }
+  }
+  /** The hand is gone. */
+  lets(t: number) { const { hand } = this; if (!hand) return; this.hand = null; const rig = this.flowers.find(ID); if (!rig) return; rig.open(t, 1, { st: 0.014, d: 0.42 }); if (t - hand.since > 0.5) rig.laugh(t + 0.1); this.lands = t + 1; }
+  get held() { return this.hand !== null; }
   /** Where it goes next, when it has nothing else to do. */
   private think(t: number) {
-    const { land } = this; if (this.sleeps) return; if (land.camera.moving) { this.asked = t + 0.35; return; } if (t < this.asked) return; this.asked = t + 0.25; const box = land.seen(); const at = this.at;
+    const { land } = this; if (this.sleeps || this.hand) return; if (land.camera.moving) { this.asked = t + 0.35; return; } if (t < this.asked) return; this.asked = t + 0.25; const box = land.seen(); const at = this.at;
     const wants = this.sees && t - this.sees.at < 9 ? land.at(this.sees.x, this.sees.y) : null;
     if (!at || at.x < box.left - 1 || at.x > box.right + 1 || at.y < box.low - 1 || at.y > box.high + 5) {
       // The land went on without it: it comes in from the side it was left on.
@@ -75,9 +88,12 @@ export class Follower {
     }
     const { pointer } = this; this.flowers.step(t, { pointer: this.quiet || !pointer || this.todo.length ? null : pointer, plays: t > this.lands + 0.4 }); const busy = this.flowers.busy(t) || this.todo.length > 0 || t < this.lands; return busy;
   }
-  /** It is painted on a small paper that goes with it. A picture that shows only its breath can wait. */
-  paint(t: number, busy: boolean) {
-    const { canvas, colours, land } = this; const { frame, camera } = land; if (!frame || !colours) return; const [one] = this.flowers.poses(t, this.quiet); canvas.hidden = !one; if (!one) return; const z = camera.z; const px = (one.x - camera.x * frame.cell) * z + frame.cx; const py = (one.y - one.pose.lift * one.s - camera.v * frame.cell) * z + frame.cy; canvas.style.transform = `translate3d(${px - PAPER.x}px, ${py - PAPER.y}px, 0) scale(${z})`;
-    if (!busy && t - this.drawn < 0.032) return; this.drawn = t; const brush = fit(canvas, PAPER.width, PAPER.height, 2); if (!brush) return; this.noise ??= grain(brush); brush.clearRect(0, 0, PAPER.width, PAPER.height); brush.translate(PAPER.x, PAPER.y); shine(brush, one.pose, one.s, colours.shine); draw(brush, one.pose, one.s, colours, this.noise);
+  private pose: { x: number; y: number; lift: number } | null = null;
+  /** It is painted on its small paper. A picture that shows only its breath can wait. Whether there is another one now. */
+  paint(t: number, busy: boolean): boolean {
+    const { canvas, colours, land } = this; if (!land.frame || !colours) return false; if (!busy && t - this.drawn < 0.032) return false; const [one] = this.flowers.poses(t, this.quiet); const had = this.pose !== null; if (!one) { this.pose = null; this.seen = null; return had; }
+    this.drawn = t; const brush = fit(canvas, PAPER.width, PAPER.height, 2); if (!brush) return false; this.pose = { x: one.x, y: one.y, lift: one.pose.lift * one.s }; this.noise ??= grain(brush); brush.clearRect(0, 0, PAPER.width, PAPER.height); brush.translate(PAPER.x, PAPER.y); shine(brush, one.pose, one.s, colours.shine); draw(brush, one.pose, one.s, colours, this.noise); return true;
   }
+  /** Where the paper lies on the land, as large as the land is seen. */
+  private box(): Laid | null { const { pose, land } = this; const { frame, camera } = land; if (!pose || !frame) return null; const z = camera.z; const x = (pose.x - camera.x * frame.cell) * z + frame.cx; const y = (pose.y - pose.lift - camera.v * frame.cell) * z + frame.cy; this.seen = { x, y, k: z }; const r = frame.ratio; return [(x - PAPER.x * z) * r, (y - PAPER.y * z) * r, PAPER.width * z * r, PAPER.height * z * r]; }
 }
