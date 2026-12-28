@@ -111,7 +111,7 @@ export function KnownSheet({ x, y }: { x: number | null; y: number | null }) {
     setWords(next); const odd = next.findIndex((one) => one && !knows(one)); const after = next.findIndex((one, i) => !one && i >= from); const to = odd >= 0 ? odd : after < 0 ? next.indexOf('') : after; if (odd >= 0) { setWrong((n) => n + 1); again(); }
     if (to >= 0) { setAt(to); setText(next[to]); return; } const last = Math.max(0, Math.min(23, from - 1)); setAt(last); setText(next[last]); field.current?.blur(); void check(next).catch(fails);
   };
-  const put = (said: string) => { if (busy || done || !said) return; const meant = said === text ? could : list.filter((one) => one.startsWith(said)); const word = knows(said) ? said : meant.length === 1 ? meant[0] : null; if (word === null) { setWrong((n) => n + 1); return; } settle(words.map((had, i) => (i === at ? word : had)), at + 1); };
+  const put = (said: string) => { if (busy || done) return; const meant = said === text ? could : list.filter((one) => one.startsWith(said)); /** Nothing is no word either. */ const word = !said ? null : knows(said) ? said : meant.length === 1 ? meant[0] : null; if (word === null) { setWrong((n) => n + 1); return; } settle(words.map((had, i) => (i === at ? word : had)), at + 1); };
   const write = (value: string) => {
     if (busy || done) return; const parts = value.toLowerCase().split(/\s+/).filter(Boolean); if (parts.length > 1) { const from = parts.length >= 24 ? 0 : at; settle(words.map((had, i) => parts[i - from] ?? had), Math.min(24, from + parts.length)); return; } if (/\s$/.test(value) && parts[0]) put(parts[0]); else setText(parts[0] ?? '');
   };
