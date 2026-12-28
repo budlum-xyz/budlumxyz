@@ -5,7 +5,7 @@
  * a number holds; times are milliseconds since 1970.
  */
 export type Address = string;
-/** On the land: `x` goes to the right and `y` up. The land begins at 0, 0. */
+/** On the land: `x` goes to the right and `y` up, counted on without a gap; what a cube is called has no 0 (`saidOf` in land.ts). */
 export type Place = { x: number; y: number };
 /** A plain cube, the flower of four petals, the wide flower. */
 export type Role = 'person' | 'validator' | 'developer';

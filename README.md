@@ -44,11 +44,13 @@ GitHub Pages serves the root of `main` (Settings, Pages, Deploy from a branch). 
 
 `?look=` says the ground, the hue and the writing, `light-204-c` for example, and Garden reads and writes the same words: whoever goes from one page to the other keeps their colours. What has no place of its own in `src/look/look.css` has no colour.
 
-Whoever has a wallet in Garden connects it here with its address. The app answers budlum.com and no other page, so this one opens it the way budlum.com does (`src/ui/garden.ts`) and whoever comes back pastes the address into the row that waits for it: 64 letters, no word and no key. Nothing comes over by itself. As long as the network has not heard of the wallet, three points stand where the number would be, and a press on them opens Garden, where the testnet is said yes to.
+Whoever has a wallet in Garden connects it here with one press. The app answers budlum.com and no other page, so the way leads through there (`src/ui/garden.ts`): this page makes 128 random bits, opens the app with them as `pair?invite=budlum-xyz-<letters>`, the app opens budlum.com paired and with the same letters, and that page asks it for the wallet and comes back to `#garden/<letters>/<address>/<units>`. The letters count once and for fifteen minutes; what comes with others is not taken, so no link can put somebody else's wallet here. Where the app is not there, its page opens instead. No word, no key and no pairing secret comes over.
+
+What Garden said is in the wallet is shown with the time it said so, and a press asks again; once the network of this page knows the wallet itself, that counts. While the phone is not on the testnet there is no number: three points stand in its place, and a press on them opens Garden, where the testnet is said yes to. On an iPhone, for which there is no app, and for a wallet on another device, its address can be written instead.
 
 ## What it keeps
 
-In the browser, and nowhere else: one's own wallets, whoever else is kept, (their addresses, no words), the names of the applications and which of them lie beside the key, the colours, the language. The 24 words of a new wallet exist in one worker while the panel is open and are gone when it closes. The page's own policy lets it reach only itself, `*.budlum.xyz` and `*.budlum.com`.
+In the browser, and nowhere else: one's own wallets, what Garden said is in them, whoever else is kept, (their addresses, no words), the names of the applications and which of them lie beside the key, the colours, the language. The 24 words of a new wallet exist in one worker while the panel is open and are gone when it closes. The page's own policy lets it reach only itself, `*.budlum.xyz` and `*.budlum.com`.
 
 ## Licences
 

@@ -1,5 +1,10 @@
 /**
- * The land: an open grid that begins at 0, 0 and goes on in every direction.
+ * The land: an open grid that goes on in every direction from one point, 0, 0,
+ * where four cubes meet. That point is no cube, and neither is anything on the
+ * two lines through it: the cubes round it are 1, 1 and −1, 1 and −1, −1 and
+ * 1, −1. Inside, the cubes are counted on without a gap, for only so can one
+ * reckon with them; `saidOf` and `heardOf` are the way out and in, and whatever
+ * somebody reads or writes goes through them.
  * The face in its middle, and everything else on the first screen, belongs to
  * the Budlum team. Everything around it belongs to whoever takes it.
  */
@@ -12,6 +17,9 @@ export const HOME: Box = { left: -32, right: 31, low: -18, high: 17 };
 export const inside = ({ x, y }: Place, box: Box) => x >= box.left && x <= box.right && y >= box.low && y <= box.high;
 export const onLand = ({ x, y }: Place) => Number.isInteger(x) && Number.isInteger(y) && Math.abs(x) <= FAR && Math.abs(y) <= FAR;
 export const canTake = (place: Place) => onLand(place) && !inside(place, HOME);
+/** What a cube is called along one line, and which one is meant by that. There is no 0: that is the line between two of them. */
+export const saidOf = (n: number) => (n < 0 ? n : n + 1);
+export const heardOf = (n: number): number | null => (n === 0 ? null : n < 0 ? n : n - 1);
 /** One number for a cube, for everything that is looked up by its place. */
 export const keyOf = (x: number, y: number) => (y + 1_048_576) * 2_097_152 + (x + 1_048_576);
 export const placeOf = (key: number): Place => ({ x: (key % 2_097_152) - 1_048_576, y: Math.floor(key / 2_097_152) - 1_048_576 });

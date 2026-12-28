@@ -42,6 +42,8 @@ All of it is JSON, in the words of `shared/types.ts`, and may be read from any p
 
 ## Places
 
+The `x` and `y` in what is asked and answered count on without a gap, 0 among them. What somebody reads and writes, `x,y` for `{who}` and in the search too, has no 0: the point 0, 0 lies where four cubes meet, and those are 1, 1 and −1, 1 and −1, −1 and 1, −1 (`saidOf` and `heardOf` in `shared/land.ts`).
+
 The protocol knows no places: they are kept here. A wallet whose owner chose none stands where its address says (`placeFor` in `shared/land.ts`). Whoever takes a cube sends a proof made by the wallet: signed with both the Ed25519 and the ML-DSA-87 key of the account over the chain, the cube and the time. It is checked with `placed` of `wallet/src/lib.rs`, the same code the page signs with, and anybody can check it again. It is no transaction and can never become one. One wallet stands on one cube and may move once an hour.
 
 **Back up `DATA`.** Everything else in it can be read again from the chain; the table `claims` cannot.
