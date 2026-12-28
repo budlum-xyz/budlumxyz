@@ -34,18 +34,22 @@ export class Depth {
   /** Which one is awake, and which one is stood before. */ awake: string | null = null; near: string | null = null; private far: readonly number[] = []; private farFrom = 0; /** 1 when one stands before a stone: then the others keep out of the way. */ private close_ = 0; private turn: { id: string; from: number } | null = null; quiet = false; onWake: (id: string | null) => void = () => undefined; private token: HTMLImageElement | null = null;
   constructor(canvas: HTMLCanvasElement) { this.canvas = canvas; this.brush = canvas.getContext('2d'); this.quiet = calm(); }
   close() { this.gone = true; cancelAnimationFrame(this.asked); }
-  size(frame: Frame) { this.frame = frame; if (!this.near && !this.move) this.view = this.base; this.canvas.width = Math.ceil(frame.width * frame.ratio); this.canvas.height = Math.ceil(frame.height * frame.ratio); this.go(); }
+  /** The page has another size: one still stands before the same stone, or is on the way to it. */
+  size(frame: Frame) { this.frame = frame; if (!this.turn) { const b = this.viewOf(this.near); if (this.move) this.move = { ...this.move, b }; else this.view = b; } this.canvas.width = Math.ceil(frame.width * frame.ratio); this.canvas.height = Math.ceil(frame.height * frame.ratio); this.go(); }
   async dress(place: Element) {
-    const dark = document.documentElement.dataset.ground === 'dark'; const tone = dark ? 'dark' : 'light'; const style = getComputedStyle(place); this.tie = style.getPropertyValue('--tie').trim(); this.ink = style.getPropertyValue('--ink').trim(); this.halo = style.getPropertyValue('--halo').trim(); const main = style.getPropertyValue('--spot').trim();
-    const [pencil, real, sparkle] = await Promise.all([picture(`stones-pencil-${tone}.webp`), picture(`stones-real-${tone}.webp`), picture('stone-sparkle.webp')]); if (this.gone) return; this.paper = { pencil, real, sparkle, shade: shade(real, main), pencils: dark ? PENCIL_DARK : PENCIL_LIGHT, reals: dark ? REAL_DARK : REAL_LIGHT }; this.go();
+    const turn = ++this.dressed; const dark = document.documentElement.dataset.ground === 'dark'; const tone = dark ? 'dark' : 'light'; const style = getComputedStyle(place); this.tie = style.getPropertyValue('--tie').trim(); this.ink = style.getPropertyValue('--ink').trim(); this.halo = style.getPropertyValue('--halo').trim(); const main = style.getPropertyValue('--spot').trim();
+    const [pencil, real, sparkle] = await Promise.all([picture(`stones-pencil-${tone}.webp`), picture(`stones-real-${tone}.webp`), picture('stone-sparkle.webp')]); if (this.gone || turn !== this.dressed) return; this.paper = { pencil, real, sparkle, shade: shade(real, main), pencils: dark ? PENCIL_DARK : PENCIL_LIGHT, reals: dark ? REAL_DARK : REAL_LIGHT }; this.go();
   }
+  private dressed = 0;
   /** Other stones: the ones that were there go back into the depth, or past the eye when one went through one of them. */
   show(scene: Scene, { wait = 0, past = false }: { wait?: number; past?: boolean } = {}) {
+    // One is on the way through a stone: whoever turns back before that is through, does not arrive there.
+    if (this.next?.key === scene.key) { this.next = scene; return; } this.turn = null; this.next = null;
     const t = performance.now() / 1000; const now = this.shown.find((one) => one.goes === null); if (now?.scene.key === scene.key) { const had = new Map(now.bodies.map((one) => [one.id, one])); now.scene = scene; now.bodies = scene.stones.map((one, i) => Object.assign(had.get(one.id) ?? this.body(one, i), one)); this.go(); return; }
     for (const one of this.shown) if (one.goes === null) { one.goes = t; one.past = past; } this.shown.push({ scene, bodies: scene.stones.map((one, i) => this.body(one, i)), from: this.quiet ? -9 : t + wait, born: false, goes: null, past: false }); if (scene.token) void picture(scene.token).then((image) => { this.token = image; this.go(); }); this.awake = null; this.go();
   }
   private body(one: Stone, i: number): Body { const spot = PENCIL_DARK[one.shape]; const heavy = Math.min(1, (Math.sqrt(spot[6] * spot[7]) * one.size) / 300); return { ...one, heavy, wake: 0, dx: 0, dy: 0, phase: (i * 2.399963) % 6.283 }; }
-  hide() { const t = performance.now() / 1000; for (const one of this.shown) if (one.goes === null) one.goes = t; this.near = null; this.go(); }
+  hide() { this.turn = null; this.next = null; const t = performance.now() / 1000; for (const one of this.shown) if (one.goes === null) one.goes = t; this.near = null; this.go(); }
   /** All of it on the page: on a low one it is seen from a little further away. */
   private get base(): View { const { frame } = this; if (!frame) return { x: 0, y: 0, k: 1 }; return { x: 0, y: 0, k: frame.phone ? Math.min(1, (frame.rows - 12) / 18) : Math.min(1, (frame.rows - 4) / 31, (frame.columns - 6) / 40) }; }
   /** How large the sparkle in the middle is. */

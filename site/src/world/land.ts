@@ -85,7 +85,9 @@ export class LandPainter {
   private sort() { this.order = [...this.stands.values()].sort((a, b) => a.cube.x - b.cube.x || b.cube.y - a.cube.y); }
   private readonly level = (one: Stand, t: number) => (t <= one.from ? one.a : one.a + (one.b - one.a) * curve(one.e, (t - one.from) / one.long));
   /** A wallet left its cube for the page; where it stood, its petals stay. */
-  lift(place: Place | null, t: number) { const key = place ? keyOf(place.x, place.y) : null; if (key === null) { if (this.lifted?.up) this.lifted = { ...this.lifted, from: t, up: false }; } else if (this.lifted?.key !== key || !this.lifted.up) this.lifted = { key, from: t, up: true }; this.again(); }
+  lift({ x, y }: Place, t: number) { const key = keyOf(x, y); if (this.lifted?.key !== key || !this.lifted.up) this.lifted = { key, from: t, up: true }; this.again(); }
+  /** And back again, if it is still this one. */
+  lay({ x, y }: Place, t: number) { if (this.lifted?.up && this.lifted.key === keyOf(x, y)) this.lifted = { ...this.lifted, from: t, up: false }; this.again(); }
   /** Only these are seen as they are; the others step back into the ground. */
   only(names: ReadonlySet<string> | null, t: number) { if (names) this.bright = names; this.dim.to(t, 0.26, names ? 1 : 0, 'o'); this.again(); }
   mood(mood: Mood, t: number) { const aim = mood === 'sad' ? 1 : 0; if (this.sad.end === aim) return; this.sad.to(t, 0.34, aim, 'b'); if (aim) this.shakes = t + 0.2; this.again(); }
@@ -134,7 +136,8 @@ export class LandPainter {
   /** Cube by cube from one wallet to another. What is too far away to be seen falls behind the ground and comes up again there. */
   send(from: Place, to: Place, t: number, token: string, who: Address | null) {
     const way: Place[] = [{ ...from }]; let { x, y } = from; const corner = Math.abs(to.x - x) > 3 ? Math.round((x + to.x) / 2) : x; for (const [a, b] of [[corner, y], [corner, to.y], [to.x, to.y]] as const) while (x !== a || y !== b) { if (x !== a) x += Math.sign(a - x); else y += Math.sign(b - y); way.push({ x, y }); }
-    if (way.length < 3) return t; const pace = Math.max(0.045, Math.min(0.09, 2.4 / way.length)); const add = (part: readonly Place[], at: number, dive: boolean, rise: boolean) => { this.runs.push({ way: part, from: at, pace, token, to: rise || !dive ? who : null, dive, rise, told: false }); return at + part.length * pace; };
+    // Neighbours have no cube between them: it is there at once.
+    if (way.length < 3) { if (who && way.length === 2) this.arrived(who); return t; } const pace = Math.max(0.045, Math.min(0.09, 2.4 / way.length)); const add = (part: readonly Place[], at: number, dive: boolean, rise: boolean) => { this.runs.push({ way: part, from: at, pace, token, to: rise || !dive ? who : null, dive, rise, told: false }); return at + part.length * pace; };
     this.again(); if (way.length <= 64) return add(way, t, false, false); const cut = 14; const end = add(way.slice(0, cut), t, true, false); return add(way.slice(-cut), end + 0.36, false, true);
   }
   get sends() { return this.runs.length > 0; }
@@ -152,7 +155,7 @@ export class LandPainter {
     for (const [key, one] of this.gone) if (t < one.from + COMES) return true; else if (one.b === 0) this.gone.delete(key); for (const one of this.lights.values()) if (one.lines_.busy(t) || one.glow_.busy(t)) return true; for (const from of this.turns.values()) if (t - from < 1.2) return true;
     for (const one of this.petals.values()) if (one.kept && t - one.from < 0.5) return true; if (this.order.length !== this.stands.size) this.sort(); this.turns.clear(); return false;
   }
-  private tidy(t: number) { for (const [key, one] of this.petals) if (!one.kept && t > one.from + one.hold + 0.9) this.petals.delete(key); this.runs = this.runs.filter((one) => t < one.from + (one.way.length + TAIL + 2) * one.pace + FADE + 0.3); for (const [name, one] of this.lights) if (one.gone && !one.lines_.busy(t)) this.lights.delete(name); if (this.spot && !this.spot.on && t - this.spot.from > 0.5) this.spot = null; }
+  private tidy(t: number) { for (const [key, one] of this.petals) if (!one.kept && t > one.from + one.hold + 0.9) this.petals.delete(key); this.runs = this.runs.filter((one) => { const runs = t < one.from + (one.way.length + TAIL + 2) * one.pace + FADE + 0.3; if (!runs && !one.told && one.to) { one.told = true; this.arrived(one.to); } return runs; }); for (const [name, one] of this.lights) if (one.gone && !one.lines_.busy(t)) this.lights.delete(name); if (this.spot && !this.spot.on && t - this.spot.from > 0.5) this.spot = null; }
   /** The eyes look to where one points, and blink from time to time. */
   private watch(t: number, pointer: { x: number; y: number } | null) {
     if (this.quiet) return; if (t > this.winkAt + 0.3) this.winkAt = t + 3.4 + this.next() * 5; const [x] = this.cornerOf(0, 0); const cell = (this.frame?.cell ?? 30) * this.camera.z; const aim = !pointer ? 0 : pointer.x > x + cell * 7.5 ? 1 : pointer.x < x - cell * 7.5 ? -1 : 0; if (aim !== this.looks) { this.looks = aim; this.look.to(t + 0.05, 0.14, aim, 'o'); }

@@ -46,7 +46,7 @@ class Stage {
   private dressed = 0;
   /** The colours changed. */
   async dress() {
-    const { host } = this; if (!host) return; const turn = ++this.dressed; const root = document.documentElement; const tone = (root.dataset.ground ?? 'dark') as Tone; const hue = Number.parseFloat(root.style.getPropertyValue('--hue')) || 96; this.follower?.dress(host); const bud = new Image(); bud.src = `/assets/token-bud-${tone}.webp`; bud.onload = () => this.painter?.token('BUD', bud);
+    const { host } = this; if (!host) return; const turn = ++this.dressed; const root = document.documentElement; const tone = (root.dataset.ground ?? 'dark') as Tone; const said = Number.parseFloat(root.style.getPropertyValue('--hue')); const hue = Number.isNaN(said) ? 96 : said; this.follower?.dress(host); const bud = new Image(); bud.src = `/assets/token-bud-${tone}.webp`; bud.onload = () => this.painter?.token('BUD', bud);
     const sprites = await spritesOf(tone, inksOf(tone, (light) => `hsl(${hue - 11} 24% ${light}%)`)); if (turn !== this.dressed || !this.painter) return; this.painter.dress(sprites); this.go();
   }
   flower(kind: Kind) { this.follower?.be(kind); this.go(); }
@@ -110,7 +110,9 @@ class Stage {
   home() { const { painter } = this; if (!painter) return; if (this.quiet) painter.camera.set(0, 0, 1); else painter.camera.fly(seconds(), 0, 0, 1); this.say({ over: null }); this.touched = seconds(); this.go(); }
   closer(by: number) { const { painter } = this; if (!painter) return; const z = Math.min(2, Math.max(0.34, painter.camera.end.z * by)); const near = Math.abs(z - 1) < 0.12 ? 1 : z; const { x, v } = painter.camera.end; if (this.quiet) painter.camera.set(x, v, near); else painter.camera.fly(seconds(), x, v, near, { long: 0.36 }); this.ask(); this.go(); }
   wave(place: Place) { this.painter?.wave(place, seconds()); this.go(); }
-  lift(place: Place | null) { this.painter?.lift(place, seconds()); this.go(); }
+  lift(place: Place) { this.painter?.lift(place, seconds()); this.go(); }
+  /** It is back on its place, unless another one was taken up since. */
+  lay(place: Place) { this.painter?.lay(place, seconds()); this.go(); }
   only(names: readonly string[] | null) { this.shy = names !== null; this.painter?.only(names && new Set(names), seconds()); this.faceLight(); this.go(); }
   mood(mood: Mood) { this.painter?.mood(mood, seconds()); this.go(); }
   mark(place: Place | null) { this.painter?.mark(place, seconds()); this.go(); }

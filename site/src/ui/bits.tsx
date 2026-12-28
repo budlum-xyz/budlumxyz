@@ -1,5 +1,5 @@
 /** Small parts that many places of the page are made of. */
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type WheelEvent } from 'react';
 import type { Cube } from '../../../shared/types.ts';
 import { DIGITS, PETALS, WORDS, type Drawing } from '../art/drawings.ts';
 import { useNetwork } from '../net/network.ts';
@@ -84,5 +84,21 @@ export function useStays<T>(value: T, keyOf: (value: T) => string, long = 420): 
   if (last.key !== key) { const until = performance.now() + (calm() ? 0 : long); all = [...had.filter((one) => one.key !== key).map((one) => (one.until === null ? { ...one, until } : one)), { value, key, until: null }]; setAll(all); } else if (last.value !== value) { all = [...had.slice(0, -1), { value, key, until: null }]; setAll(all); }
   useEffect(() => { const ends = all.flatMap(({ until }) => (until === null ? [] : [until])); if (!ends.length) return; const timer = window.setTimeout(() => setAll((now) => now.filter(({ until }) => until === null || until > performance.now() + 4)), Math.max(0, Math.min(...ends) - performance.now()) + 5); return () => window.clearTimeout(timer); }, [all]);
   return all.map((one) => ({ value: one.value, key: one.key, leaves: one.until !== null }));
+}
+/**
+ * Where there is more than has room, it goes on below or beside, and one moves
+ * it stop by stop: whatever stood in a place gives it to the next one. As long
+ * as everything has room this is only the page. `step` is how far one stop is
+ * from the next, and nothing of it is seen outside of `clip`.
+ */
+export function Rolls({ way, step, stops, start = 0, clip, onAt, children }: { way: 'x' | 'y'; step: number; stops: number; /** The stop one begins at. */ start?: number; clip?: readonly [top: number, right: number, bottom: number, left: number]; onAt?: (stop: number) => void; children: ReactNode }) {
+  const frame = useFrame(); const box = useRef<HTMLDivElement>(null); const at = useRef(start); const turned = useRef(0); const long = stops > 1; const side = way === 'x' ? 'scrollLeft' : 'scrollTop';
+  useLayoutEffect(() => { const one = box.current; if (!one || !long) return; at.current = Math.min(at.current, stops - 1); one[side] = at.current * step; }, [long, step, side]); // eslint-disable-line react-hooks/exhaustive-deps
+  const moves = () => { const one = box.current; if (!one || !long) return; const now = Math.min(stops - 1, Math.max(0, Math.round(one[side] / step))); if (now === at.current) return; at.current = now; onAt?.(now); };
+  // A wheel that only goes up and down turns what lies beside as well.
+  const wheel = ({ deltaX, deltaY }: WheelEvent) => { if (way !== 'x' || !long || Math.abs(deltaY) < Math.max(6, Math.abs(deltaX))) return; const t = performance.now(); if (t - turned.current < 380) return; turned.current = t; box.current?.scrollTo({ left: Math.min(stops - 1, Math.max(0, at.current + Math.sign(deltaY))) * step, behavior: calm() ? 'auto' : 'smooth' }); };
+  if (!frame) return null; const reach = (stops - 1) * step;
+  return <div ref={box} className={`rolls${long ? ` is-long is-${way}` : ''}`} style={long && clip ? { '--clip': `inset(${clip.map((one) => `${Math.max(0, one)}px`).join(' ')})`, scrollPadding: clip.map((one) => `${Math.max(0, one)}px`).join(' ') } as CSSProperties : undefined} onScroll={moves} onWheel={wheel}>
+    {children}{long && <><i className="rolls-end" style={way === 'x' ? { left: frame.width + reach - 1 } : { top: frame.height + reach - 1 }} />{Array.from({ length: stops }, (_, i) => <i key={i} className="rolls-stop" style={way === 'x' ? { left: i * step + Math.max(0, clip?.[3] ?? 0) } : { top: i * step + Math.max(0, clip?.[0] ?? 0) }} />)}</>}</div>;
 }
 export const Hush = ({ children }: { children: ReactNode }) => <span className="hush">{children}</span>;

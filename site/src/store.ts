@@ -46,7 +46,7 @@ let view = start(); const watchers = new Set<() => void>(); const tell = () => w
 /** How many steps one has made in this page: as long as there is one, the cross goes back over it. */
 type Step = { deep?: number; /** What was open before. */ from?: string };
 const step = (): Step => (typeof window === 'undefined' ? {} : (window.history.state as Step | null) ?? {}); const deep = () => Number(step().deep ?? 0);
-if (typeof window !== 'undefined') window.addEventListener('popstate', () => { view = readAddress(window.location.hash); tell(); });
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => { view = start(); tell(); });
 export function go(next: View, { instead = false }: { /** The last one is not kept for the way back. */ instead?: boolean } = {}) {
   const said = addressOf(next); const was = addressOf(view); if (said === was && next.at === view.at) return; const url = `/${window.location.search}${said ? `#${said}` : ''}`;
   // Where one was a moment ago is a step back, not a step on: the way back never goes round in circles.
