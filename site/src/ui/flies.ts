@@ -34,9 +34,9 @@ onLeave(() => { const all = document.querySelectorAll<HTMLElement>('.sheet:not([
 /** Where it stood, if that was only just now. */
 export const partOf = (name: string): Spot | null => (!calm() && performance.now() - parts.at < 900 ? parts.spots.get(name) ?? null : null);
 /** What has a name in this box goes from where it stood to where it is. `flown` says so before it is there: then it does not come once more. */
-export function useParts<T extends HTMLElement>(of: string): { box: RefObject<T | null>; flown: boolean } {
+export function useParts<T extends HTMLElement>(of: string, /** So far the list it is in will be moved up right after. */ up = 0): { box: RefObject<T | null>; flown: boolean } {
   const box = useRef<T | null>(null); const [flown] = useState(() => partOf(of) !== null);
-  useLayoutEffect(() => { for (const one of box.current?.querySelectorAll<HTMLElement>('[data-part]') ?? []) { const from = partOf(one.dataset.part ?? ''); if (from) comesFrom(one, from); } }, []); return { box, flown };
+  useLayoutEffect(() => { for (const one of box.current?.querySelectorAll<HTMLElement>('[data-part]') ?? []) { const from = partOf(one.dataset.part ?? ''); if (from) comesFrom(one, up ? { ...from, top: from.top + up } : from); } }, []); /* eslint-disable-line react-hooks/exhaustive-deps */ return { box, flown };
 }
 
 /** A wallet that is kept goes to the key: a second one of it leaves the head, turns once on its way and is gone in the key. */

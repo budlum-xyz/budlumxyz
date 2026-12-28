@@ -23,8 +23,13 @@ export type Name = 'cell' | 'lit' | 'cross' | 'spot' | 'trace' | 'opened' | 'ful
 type Sheet = { image: HTMLImageElement; room: number };
 export type Sprites = { tone: Tone; inks: Inks; get: (name: Name, side: number) => { image: HTMLCanvasElement; room: number } };
 
+/** The same for one hue. The last ones are kept: whoever goes back to a ground does not wait for it. */
+const made_ = new Map<string, Promise<Sprites>>();
+export function spritesFor(tone: Tone, hue: number): Promise<Sprites> {
+  const key = tone === 'colored' ? `${tone} ${hue}` : tone; const had = made_.get(key); if (had) { made_.delete(key); made_.set(key, had); return had; } const made = spritesOf(tone, inksOf(tone, (light) => `hsl(${hue - 11} 24% ${light}%)`)); made.catch(() => made_.delete(key)); made_.set(key, made); if (made_.size > 4) made_.delete([...made_.keys()][0]); return made;
+}
 /** All pictures for one ground. Each is drawn once for every size it is needed in. */
-export async function spritesOf(tone: Tone, inks: Inks): Promise<Sprites> {
+async function spritesOf(tone: Tone, inks: Inks): Promise<Sprites> {
   const lit = tone === 'dark'; const shade = (svg: string) => (tone === 'colored' ? svg.replace('0 0 0 0.42 0', '0 0 0 0.36 0') : svg); const [cube, chosen] = lit ? [CUBE_LIT, CHOSEN_LIT] : [shade(CUBE_SHADED), shade(CHOSEN_SHADED)];
   /** The validator's cube comes with the light of the dark ground; elsewhere it has the shadow every cube there has. */
   const flower = lit ? FLOWER_LIT : FLOWER_LIT.replace('stdDeviation="30"', 'stdDeviation="15"').replace(/0 0 0 0 0\.984 0 0 0 0 0\.988 0 0 0 0 0\.980 0 0 0 0\.42 0/, `0 0 0 0 0.0235 0 0 0 0 0.0275 0 0 0 0 0.0196 0 0 0 ${tone === 'colored' ? 0.36 : 0.42} 0`);
