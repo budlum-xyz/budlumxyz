@@ -18,7 +18,7 @@ export type Hit = { place: Place; cube: Cube | null };
 export type Which = 'land' | 'own';
 /** Before the ground, behind it, or in the room it folds into. */
 export type Side = 'front' | 'behind' | 'room';
-export type Shown = { frame: Frame | null; /** The cube in the middle. */ at: Place; z: number; /** Whether it is on its way. */ moves: boolean; /** The cube under the pointer, once it rests there. */ over: Hit | null; which: Which; side: Side; ready: boolean; /** Something was found and is listed. */ finds: boolean };
+export type Shown = { frame: Frame | null; /** The cube in the middle. */ at: Place; z: number; /** Whether it is on its way. */ moves: boolean; /** The cube under the pointer, once it rests there. */ over: Hit | null; which: Which; side: Side; ready: boolean; /** Something was found and is listed. */ finds: boolean; /** On a phone the words of a wallet are being written. */ writes: boolean };
 /** Pieces the land is asked for in, and how long nothing has to happen until it rests. */
 const PIECE = 48; const REST = 45; const CLICK = { mouse: 5, touch: 10 };
 type When = (column: number, row: number) => number | null;
@@ -27,7 +27,7 @@ const EDGES = ['top', 'right', 'bottom', 'left'] as const;
 
 class Stage {
   private painter: LandPainter | null = null; private follower: Follower | null = null; private host: HTMLElement | null = null; private frame = 0; private touched = 0; private quiet = false; private source: Source | null = null; private readonly loaded = new Set<string>(); private readonly mine = new Map<string, Cube>(); private kept: { x: number; v: number; z: number } | null = null; private pointer: { x: number; y: number } | null = null; private resting = 0; private keyOver = ''; private wheel = 0; private readonly held = new Map<number, { x: number; y: number }>(); private gone = false;
-  private state: Shown = { frame: null, at: { x: 0, y: 0 }, z: 1, moves: false, over: null, which: 'land', side: 'front', ready: false, finds: false }; private readonly watchers = new Set<() => void>(); /** Told when a cube is pressed. */ press: (hit: Hit) => void = () => undefined; /** Told when somebody moves the land by hand. */ hand: () => void = () => undefined;
+  private state: Shown = { frame: null, at: { x: 0, y: 0 }, z: 1, moves: false, over: null, which: 'land', side: 'front', ready: false, finds: false, writes: false }; private readonly watchers = new Set<() => void>(); /** Told when a cube is pressed. */ press: (hit: Hit) => void = () => undefined; /** Told when somebody moves the land by hand. */ hand: () => void = () => undefined;
 
   readonly watch = (tell: () => void) => { this.watchers.add(tell); return () => { this.watchers.delete(tell); }; };
   readonly now = () => this.state;
@@ -74,6 +74,7 @@ class Stage {
   /** The flower keeps away while something else has the page. */
   alone(name: string, sleeps: boolean) { if (sleeps) this.lonely.add(name); else this.lonely.delete(name); this.follower?.sleep(this.lonely.size > 0, seconds()); this.go(); } private readonly lonely = new Set<string>();
   finds(finds: boolean) { if (finds !== this.state.finds) this.say({ finds }); }
+  writes(writes: boolean) { if (writes !== this.state.writes) this.say({ writes }); }
   /** Whoever closed something is on the land again, also with the keyboard. */
   come() { const { activeElement } = document; if (!activeElement || activeElement === document.body) this.host?.focus({ preventScroll: true }); }
   /** Where the page was pressed last: what opens begins there. */
@@ -93,8 +94,8 @@ class Stage {
   private add({ cubes }: Land) { if (this.painter && this.state.which === 'land') { this.painter.put(cubes, seconds(), { from: { x: 0, y: 0 } }); this.go(); } }
   /** Asked for again: somebody took a place, or a while has gone by. */
   again() { this.loaded.clear(); this.ask(); }
-  /** One's own wallets stand on the land even where the network does not know them yet. */
-  keep(cubes: readonly Cube[]) { this.mine.clear(); for (const cube of cubes) this.mine.set(cube.address, cube); if (this.painter) this.painter.own = new Set(this.mine.keys()); if (this.painter && this.state.which === 'land' && cubes.length) { this.painter.put(cubes, seconds()); this.go(); } }
+  /** One's own wallets stand on the land even where the network does not know them yet; whoever stands there already is as the network says. */
+  keep(cubes: readonly Cube[]) { this.mine.clear(); for (const cube of cubes) this.mine.set(cube.address, cube); const { painter } = this; if (!painter) return; painter.own = new Set(this.mine.keys()); painter.again(); if (this.state.which === 'land') { const unknown = cubes.filter((one) => !painter.find(one.address)); if (unknown.length) painter.put(unknown, seconds()); } this.go(); }
   /** A new wallet stands on its place, and for a moment there is light round it. */
   drop(cube: Cube) { const t = seconds(); this.painter?.put([cube], t, { at_once: true }); this.painter?.wave(cube, t + 0.3); this.light('born', { on: 'land', x: cube.x + 0.5, y: -cube.y - 0.5, rx: 9, ry: 7.4, lines: 1, glow: 0.15 }, 0.2); window.setTimeout(() => this.light('born', null), 2400); this.go(); }
 

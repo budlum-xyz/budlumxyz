@@ -12,7 +12,7 @@ import { back, go, now, useView, type View } from '../store.ts';
 import { placeText, useWords } from '../words.ts';
 import { stage } from '../world/stage.ts';
 import type { Hole } from '../world/frame.ts';
-import { letters, Mark, Press, Put, tightOf, TokenSign, useFrame, useHoles, Who, Written } from './bits.tsx';
+import { letters, Mark, Press, Put, tightOf, TokenSign, useFrame, useHoles, useRaised, useStage, Who, Written } from './bits.tsx';
 
 /** Where a found thing leads. */
 export function wayOf(found: Found): View {
@@ -34,11 +34,6 @@ function exactOf(list: readonly Found[], words: string): Found | undefined { con
 const ORDER: readonly Found['kind'][] = ['wallet', 'place', 'token', 'nft', 'app', 'transfer']; const SHOWN = new Set<Found['kind']>(ORDER);
 function sorted(list: readonly Found[], words: string): Found[] { const exact = exactOf(list, words); return [...list].sort((a, b) => Number(b === exact) - Number(a === exact) || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)); }
 
-/** How many rows the keyboard of a phone takes away. */
-function useKeyboard(on: boolean): number {
-  const [taken, setTaken] = useState(0); useEffect(() => { const seen = window.visualViewport; if (!on || !seen) { setTaken(0); return; } const look = () => setTaken(Math.max(0, window.innerHeight - seen.height - seen.offsetTop)); look(); seen.addEventListener('resize', look); seen.addEventListener('scroll', look); return () => { seen.removeEventListener('resize', look); seen.removeEventListener('scroll', look); }; }, [on]); return taken;
-}
-
 export function Search() {
   const frame = useFrame(); const view = useView(); const { t } = useWords(); const phone = frame?.phone ?? false; const said = shownOf(view); const [words, setWords] = useState(said); const [late, setLate] = useState(said); const [writes, setWrites] = useState(false); const [typed, setTyped] = useState(view.at === 'found'); const [at, setAt] = useState(-1); const field = useRef<HTMLInputElement>(null); const eager = useRef<string | null>(view.at === 'found' ? said.trim() : null);
   useEffect(() => { setWords(said); setLate(said); setTyped(view.at === 'found'); setAt(-1); }, [view, said]); useEffect(() => { const timer = window.setTimeout(() => setLate(words), 130); return () => window.clearTimeout(timer); }, [words]); useEffect(() => { setAt(-1); }, [late]);
@@ -50,10 +45,10 @@ export function Search() {
   const front = view.at === 'land' || view.at === 'found'; useEffect(() => { if (!front) return; stage.mood(none ? 'sad' : 'calm'); return () => stage.mood('calm'); }, [none, front]); const awake = asks && front && list.length ? list.flatMap((one) => (one.kind === 'wallet' ? [one.who.address] : one.kind === 'place' && one.who ? [one.who.address] : [])).join() : null; useEffect(() => { if (awake === null) return; stage.only(awake ? awake.split(',') : []); return () => stage.only(null); }, [awake]);
   const take = (one: Found) => { eager.current = null; setTyped(false); field.current?.blur(); go(wayOf(one), { instead: now().at === 'found' }); };
   useEffect(() => { if (!found.value || eager.current === null || eager.current !== asks) return; eager.current = null; const exact = exactOf(list, asks); if (exact) take(exact); }, [found.value, asks]); // eslint-disable-line react-hooks/exhaustive-deps
-  const keyboard = useKeyboard(phone && writes); const under = frame ? frame.height - (frame.y0 + (frame.rows - 4) * frame.cell) : 0; const up = frame && keyboard > under ? Math.ceil((keyboard - under) / frame.cell) : 0; const open = typed && words.trim() !== '';
+  const up = useRaised(writes); /** The words of a wallet are written in this place: then they have it. */ const elsewhere = useStage((shown) => shown.writes); const open = typed && words.trim() !== '';
   // On a phone what is found stands over the field, on a wide page under it.
   const row = phone ? 27 - up : 3; const most = frame ? (phone ? Math.max(1, Math.min(4, Math.floor((row + frame.rows - 32 - 4) / 3))) : Math.max(1, Math.min(6, Math.floor((frame.rows - 9) / 3)))) : 1; const rows = open ? list.slice(0, most) : []; const turns = open && waits && !rows.length;
-  const tight = tightOf(frame) * 60; const other = behindOf(view); const steps = !other || (open && view.at === 'land'); const holes = (phone ? [['bl', [[1, row, 14, 1], ...rows.map((one, i): Hole => [1, row - 3 - i * 3 - (up ? 0 : 0), Math.min(14, 4 + Math.ceil(titleOf(one).length * 0.62)), 2]), ...(turns ? [[1, row - 3, 2, 2] as Hole] : [])]]] : turns ? [['tc', [[23 + tight / 60, 5, 2, 2]]]] : rows.length ? [['tc', rows.map((one, i): Hole => [23 + tight / 60, 5 + i * 3, Math.min(19, 4 + Math.ceil(titleOf(one).length * 0.52)), 2])]] : null) as Parameters<typeof useHoles>[1]; useHoles('search', holes, (c, r, f) => (phone ? null : r <= 3 ? 0 : (c - f.columns / 2 + 9) * 0.018 + Math.max(0, r - 5) * 0.02)); const lists = rows.length > 0; useEffect(() => { stage.finds(lists); }, [lists]); if (!frame) return null;
+  const tight = tightOf(frame) * 60; const other = behindOf(view); const steps = !other || (open && view.at === 'land'); const holes = (phone ? [['bl', [[1, row, 14, 1], ...rows.map((one, i): Hole => [1, row - 3 - i * 3 - (up ? 0 : 0), Math.min(14, 4 + Math.ceil(titleOf(one).length * 0.62)), 2]), ...(turns ? [[1, row - 3, 2, 2] as Hole] : [])]]] : turns ? [['tc', [[23 + tight / 60, 5, 2, 2]]]] : rows.length ? [['tc', rows.map((one, i): Hole => [23 + tight / 60, 5 + i * 3, Math.min(19, 4 + Math.ceil(titleOf(one).length * 0.52)), 2])]] : null) as Parameters<typeof useHoles>[1]; useHoles('search', elsewhere ? null : holes, (c, r, f) => (phone ? null : r <= 3 ? 0 : (c - f.columns / 2 + 9) * 0.018 + Math.max(0, r - 5) * 0.02)); const lists = rows.length > 0 || turns; useEffect(() => { stage.finds(lists); }, [lists]); if (!frame || elsewhere) return null;
   const send = () => {
     const picked = rows[at]; if (picked) { take(picked); return; } const plain_ = words.trim(); if (!plain_ || !typed) { if (!typed && view.at !== 'nfts') go({ at: 'nfts', owner: null }); return; } const asked = readAsked(plain_); if (asked.place) { setTyped(false); field.current?.blur(); go({ at: 'place', ...asked.place }); return; }
     if (found.value && plain_ === asks) { const exact = exactOf(list, plain_); if (exact) { take(exact); return; } } eager.current = plain_; setLate(plain_); field.current?.blur(); go({ at: 'found', words: plain_ }, { instead: view.at === 'found' });

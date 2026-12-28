@@ -23,6 +23,13 @@ export const tightOf = (frame: Frame | null) => (!frame || frame.phone ? 0 : Mat
 export const Leaving = createContext(false);
 export const useLeaving = () => useContext(Leaving);
 
+/** How much of the page the keyboard of a phone takes away. */
+function useKeyboard(on: boolean): number {
+  const [taken, setTaken] = useState(0); useEffect(() => { const seen = window.visualViewport; if (!on || !seen) { setTaken(0); return; } const look = () => setTaken(Math.max(0, window.innerHeight - seen.height - seen.offsetTop)); look(); seen.addEventListener('resize', look); seen.addEventListener('scroll', look); return () => { seen.removeEventListener('resize', look); seen.removeEventListener('scroll', look); }; }, [on]); return taken;
+}
+/** How many rows something at the end of a phone's page goes up, so that it stands over the keyboard. */
+export function useRaised(on: boolean): number { const frame = useFrame(); const keyboard = useKeyboard(on && Boolean(frame?.phone)); if (!frame) return 0; const under = frame.height - (frame.y0 + (frame.rows - 4) * frame.cell); return keyboard > under ? Math.ceil((keyboard - under) / frame.cell) : 0; }
+
 type At = { /** The edges it keeps to. */ hold?: Hold; x: number; y: number; w?: number; h?: number };
 /** Something at its place in the drawing. */
 export function Put({ hold = 'tl', x, y, w, h, style, className = '', children, ...rest }: At & HTMLAttributes<HTMLDivElement>) { const frame = useFrame(); if (!frame) return null; return <div className={`put ${className}`} style={{ ...place(frame, hold, x, y, w, h), ...style }} {...rest}>{children}</div>; }

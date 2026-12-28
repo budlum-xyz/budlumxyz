@@ -44,3 +44,9 @@ test('whoever turns back on the way through a stone does not arrive behind it', 
   // Before a stone the page may change its size: one stands before it as near as this page allows.
   const other = new Depth(paper() as unknown as HTMLCanvasElement); other.quiet = true; other.size(frameOf(1440, 900, 1)); other.show(one); other.go_('a'); const wide = (other as unknown as typeof inside).view.k; other.size(frameOf(390, 844, 1)); assert.notEqual((other as unknown as typeof inside).view.k, wide);
 });
+test('the words the page offers are the ones the wallet core knows', async () => {
+  const { WORDS } = await import('../../site/src/wallet/words.ts'); const { createHash } = await import('node:crypto'); assert.equal(WORDS.length, 2048); assert.equal(new Set(WORDS.map((one) => one.slice(0, 4))).size, 2048, 'four letters say which one it is');
+  assert.equal(createHash('sha256').update(`${WORDS.join('\n')}\n`).digest('hex'), '2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda'); // In the core there is a table of them: where each begins, and how long it is.
+  const core = readFileSync(new URL('../../site/src/wallet/pkg/wallet.wasm', import.meta.url)); const text = core.indexOf('abandonability'); const long = (at: number) => core.readUInt32LE(at + 4); let table = -1; for (let at = 0; at < core.length - 8 * 2048 && table < 0; at++) if (long(at) === 7 && long(at + 8) === 7 && long(at + 16) === 4 && core.readUInt32LE(at + 8) === core.readUInt32LE(at) + 7) table = at; assert.ok(table > 0); const first = core.readUInt32LE(table);
+  assert.deepEqual(WORDS.map((_, i) => { const at = text + core.readUInt32LE(table + i * 8) - first; return core.toString('latin1', at, at + long(table + i * 8)); }), [...WORDS]);
+});

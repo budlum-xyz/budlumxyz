@@ -29,8 +29,12 @@ function useGrown(id: string, /** How far the row it hangs in was moved. */ move
   useLayoutEffect(() => {
     const one = box.current; const own = one?.querySelector<HTMLElement>('[data-picture]'); if (!one || !own || leaving) return; one.style.visibility = ''; if (calm()) return; const old = [...document.querySelectorAll<HTMLElement>('[data-leaves] [data-picture]')].find((had) => had.dataset.picture === id); if (!old) return;
     const { left, top, width } = old.getBoundingClientRect(); const k = width / own.offsetWidth; const origin = one.offsetWidth * 0.505; const went = old.closest<HTMLElement>('.hangs, .goods') ?? old; went.style.visibility = 'hidden'; one.classList.add('is-moved');
-    const move = one.animate([{ transform: `translate(${left - one.offsetLeft + moved - origin * (1 - k)}px, ${top - own.offsetTop * k}px) scale(${k})` }, { transform: 'none' }], { duration: 680, easing: 'cubic-bezier(.5,0,.1,1)' }); return () => { if (move.playState === 'running') move.finish(); };
+    const move = one.animate([{ transform: `translate(${left - one.offsetLeft + moved - origin * (1 - k)}px, ${top - own.offsetTop * k}px) scale(${k})` }, { transform: 'none' }], { duration: 680, easing: 'cubic-bezier(.5,0,.1,1)' }); return () => { if (move.playState === 'running') move.finish(); went.style.visibility = ''; };
   }, [id, leaving]); return box;
+}
+/** Whoever passes it sets it swinging, away from where they came, and it comes to rest again. */
+function swing(one: HTMLElement | null, from: number) {
+  if (!one || calm() || one.getAnimations().some((had) => had.playState === 'running')) return; const { left, width } = one.getBoundingClientRect(); const d = from < left + width / 2 ? -1 : 1; one.animate([0, 1.1, -0.8, 0.45, -0.2, 0].map((turn, i) => ({ rotate: `${turn * d}deg`, offset: [0, 0.14, 0.36, 0.58, 0.8, 1][i], easing: 'cubic-bezier(.37,0,.63,1)' })), 3000);
 }
 /** Whether there is a picture of it. Where there is none its cube hangs there: it is as wide as the place it has, but for one cube on either side. */
 const usePlain = () => { const { source } = useNetwork(); return (nft: Pick<Nft, 'title'>) => pictureOf(nft, source?.example ?? false) === null; };
@@ -38,7 +42,7 @@ const MIDDLE = [0.5, 0] as const;
 /** One picture on its thread, with its name under it. */
 function Hanging({ nft, spot, i, moved }: { nft: Nft; spot: (typeof WIDE)[number]; i: number; moved: number }) {
   const frame = useFrame(); const plain = usePlain()(nft); const box = useGrown(nft.id, moved); if (!frame) return null; const u = frame.unit; const phone = frame.phone; const tip = plain ? MIDDLE : tipOf(nft); const side = phone ? 72 : 60; const wide = ((spot.holes[0][2] ?? 1) - (phone ? 1 : 2)) * side; const { x, y, s } = plain ? { x: spot.x + (spot.s - wide) / 2, y: spot.y + spot.s - wide, s: wide } : spot; const at = place(frame, 'tc', x, 0, s); const top = at.top as number;
-  return <li ref={box as React.RefObject<HTMLLIElement | null>} className="hangs" style={{ ...at, top: 0, height: top + (y + s) * u, '--late': `${0.12 + i * 0.09}s`, '--i': i } as CSSProperties}><i className="thread" style={{ left: `${tip[0] * 100}%`, top: -frame.height * 2, height: frame.height * 2 + top + (y + s * tip[1]) * u }} /><Press className="hangs-picture" data-picture={nft.id} style={{ left: 0, top: top + y * u, width: s * u, height: s * u }} onClick={() => go({ at: 'nft', id: nft.id })}><Picture nft={nft} /><span className="put say is-middle" style={{ left: '50%', top: (s + 12) * u, fontSize: letters(frame, phone ? 38 : 32) }}>{nft.title}</span></Press></li>;
+  return <li ref={box as React.RefObject<HTMLLIElement | null>} className="hangs" style={{ ...at, top: 0, height: top + (y + s) * u, '--late': `${0.12 + i * 0.09}s`, '--i': i } as CSSProperties}><i className="thread" style={{ left: `${tip[0] * 100}%`, top: -frame.height * 2, height: frame.height * 2 + top + (y + s * tip[1]) * u }} /><Press className="hangs-picture" data-picture={nft.id} style={{ left: 0, top: top + y * u, width: s * u, height: s * u }} onPointerEnter={(event) => { if (event.pointerType !== 'touch') swing(box.current, event.clientX); }} onClick={() => go({ at: 'nft', id: nft.id })}><Picture nft={nft} /><span className="put say is-middle" style={{ left: '50%', top: (s + 12) * u, fontSize: letters(frame, phone ? 38 : 32) }}>{nft.title}</span></Press></li>;
 }
 /** The one that is near. */
 function Near({ nft, x, y, s, tip }: { nft: Nft; x: number; y: number; s: number; tip: readonly [number, number] }) {
