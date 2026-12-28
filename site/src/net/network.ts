@@ -21,7 +21,7 @@ let started: Promise<void> | null = null;
 export function begin(): Promise<void> {
   started ??= (async () => {
     const all = await servers(); let found: { source: Source; status: Status } | null = null; for (const base of all) { found = await answers(base); if (found) break; }
-    if (!found) { const { Example } = await import('../../../shared/example/network.ts'); const source = new Example(); for (const { address, x, y, mine } of kept().wallets) if (mine) await source.take({ address, x, y, at: 0, proof: '' }); found = { source, status: await source.status() }; } say(found);
+    if (!found) { const { Example } = await import('../../../shared/example/network.ts'); const source = new Example(); for (const { address, x, y, mine, garden } of kept().wallets) if (mine && !garden) await source.take({ address, x, y, at: 0, proof: '' }); found = { source, status: await source.status() }; } say(found);
     found.source.watch((live) => { const { status } = state; if (status && live.block >= status.block) say({ status: { ...status, final: status.final + (live.block - status.block), block: live.block, at: live.at, transfers: status.transfers + live.transfers.length } }); listeners.forEach((tell) => tell(live)); });
     if (!found.source.example) window.setInterval(() => { void state.source?.status().then((status) => say({ status }), () => undefined); }, 30_000);
   })(); return started;

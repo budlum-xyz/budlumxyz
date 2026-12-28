@@ -15,12 +15,14 @@ export type Frame = {
 };
 export const DRAWN = { wide: { columns: 64, rows: 36, unit: 60, mid: 18 }, phone: { columns: 14, rows: 32, unit: 72, mid: 14 } } as const;
 const between = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
+/** A cube never gets larger than it does in Garden: a larger window sees more of the land, not larger signs. */
+const LARGEST = 34;
 const NONE: Edges = { top: 0, right: 0, bottom: 0, left: 0 };
 
 export function frameOf(width: number, height: number, dense: number, edges: Edges = NONE): Frame {
   const ratio = Math.min(2, Math.max(1, dense || 1)); const wide = width - edges.left - edges.right; const high = height - edges.top - edges.bottom;
   const phone = (wide < 900 && high >= wide * 0.9) || (wide < 640 && high >= 480);
-  const wish = phone ? between(Math.min(wide / 15, high / 32), 15, 44) : between(Math.min(wide / 64, high / 36), Math.max(14, Math.min(24, high / 25, wide / 54)), 44);
+  const wish = phone ? between(Math.min(wide / 15, high / 32), 15, LARGEST) : between(Math.min(wide / 66, high / 37), Math.max(14, Math.min(22.5, high / 26, wide / 54)), LARGEST);
   const cell = Math.max(1, Math.floor(wish * ratio + 0.02)) / ratio; const columns = 2 * Math.floor(wide / cell / 2 + 0.01); const rows = Math.max(12, Math.floor(high / cell + 0.02));
   const snap = (v: number) => Math.round(v * ratio) / ratio; const x0 = edges.left + snap((wide - columns * cell) / 2); const y0 = edges.top + (phone ? 0 : snap((high - rows * cell) / 2));
   const mid = phone ? Math.ceil((4 + rows - 9) / 2) : Math.floor(rows / 2);

@@ -1,7 +1,6 @@
 /**
- * Who is in the example network. The people and the pictures are those of his
- * first page, and there are few of them on purpose: nothing here pretends to
- * be a crowd. Everybody else is a cube without a name.
+ * Who is in the example network. The people are those of his first page, and
+ * there are few of them on purpose: nothing here pretends to be a crowd. Everybody else is a cube without a name.
  */
 /** Where they stand, and how much BUD each began with. Beyza's cube is one of the first screen. */
 export const PEOPLE: readonly (readonly [name: string, x: number, y: number, bud: number, btc?: number, eth?: number])[] = [
@@ -13,6 +12,6 @@ export const WENT: readonly (readonly [hours: number, from: string, to: string, 
   [44, 'elif', 'leyla', 860, 'BUD'], [96, 'kerem', 'elif', 1500, 'BUD'], [131, 'elif', 'merve', 320, 'BUD'], [177, 'avocado', 'elif', 140, 'BUD'],
 ];
 /** The pictures that are NFTs, who made them, and through whose hands they went. */
-export const PICTURES: readonly { title: string; tags: readonly string[]; hands: readonly string[] }[] = [{ title: 'bahçe', tags: ['#garden'], hands: ['ayaz', 'eurymede', 'beyza'] }, { title: 'sızan ışık', tags: ['#garden'], hands: ['ayaz', 'beyza'] }, { title: 'kırılma', tags: ['#garden'], hands: ['merve', 'beyza'] }, { title: 'gri bahçe', tags: ['#garden'], hands: ['ayaz', 'beyza'] }];
+export const PICTURES: readonly { title: string; tags: readonly string[]; hands: readonly string[] }[] = [{ title: 'ritim', tags: ['#grafik'], hands: ['ayaz', 'eurymede', 'beyza'] }, { title: 'sızan ışık', tags: ['#grafik'], hands: ['ayaz', 'beyza'] }, { title: 'kırılma', tags: ['#grafik'], hands: ['merve', 'beyza'] }, { title: 'tekrar', tags: ['#grafik'], hands: ['ayaz', 'beyza'] }];
 /** Goods and the hands they go through, from the first to the last. */
 export const GOODS: readonly { title: string; tag: string; hands: readonly string[]; places: readonly (readonly [number, number])[]; arrived: boolean }[] = [{ title: 'Lavanta balı', tag: '#go', hands: ['tarla', 'atolye', 'depo', 'magaza'], places: [[-71, 24], [-63, 31], [-52, 36], [-40, 33]], arrived: true }];

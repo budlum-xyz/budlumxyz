@@ -1,12 +1,13 @@
 /** Small parts that many places of the page are made of. */
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type WheelEvent } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import type { Cube } from '../../../shared/types.ts';
 import { DIGITS, PETALS, WORDS, type Drawing } from '../art/drawings.ts';
+import { RIBBON, SIGNS } from '../art/signs.ts';
 import { useNetwork } from '../net/network.ts';
 import { calm } from '../own/paint.ts';
 import { personOf, tokenSign } from '../pictures.ts';
 import { stage, type Shown } from '../world/stage.ts';
-import { holesOf, moved, pointOf, type Frame, type Hold, type Hole } from '../world/frame.ts';
+import { holesOf, pointOf, type Frame, type Hold, type Hole } from '../world/frame.ts';
 import type { Leaves, Light } from '../world/land.ts';
 
 export function useStage<T>(pick: (shown: Shown) => T): T { return useSyncExternalStore(stage.watch, () => pick(stage.now()), () => pick(stage.now())); }
@@ -15,8 +16,6 @@ export const useFrame = (): Frame | null => useStage((shown) => shown.frame);
 export const letters = (frame: Frame, size: number) => Math.max(size >= 40 ? 15 : 12.5, size * frame.unit);
 export const place = (frame: Frame, hold: Hold, x: number, y: number, w?: number, h?: number): CSSProperties => { const [left, top] = pointOf(frame, hold, x, y); return { left, top, ...(w === undefined ? {} : { width: w * frame.unit }), ...(h === undefined ? {} : { height: h * frame.unit }) }; };
 
-/** How many rows something in the middle has to come down, or go up, to stay between the search and the end of the page: `top` and `end` are its first and its last row in the drawing. */
-export function downOf(frame: Frame | null, top: number, end: number): number { if (!frame) return 0; const [, by] = moved(frame, 'mc'); const over = 4 - (top + by); const under = end + by - (frame.rows - 1); return over > 0 ? over : under > 0 ? -Math.min(under, top + by - 4) : 0; }
 /** On a page with fewer columns the search is shorter by so many on either side: beside it is room for a sheet. */
 export const tightOf = (frame: Frame | null) => (!frame || frame.phone ? 0 : Math.max(0, Math.min(5, Math.ceil((62 - frame.columns) / 2))));
 /** Whether what is inside is on its way out: then it neither needs cubes nor can be pressed. */
@@ -65,9 +64,12 @@ export function Digits({ value, high, className = '' }: { value: string; high: n
   const k = high / 80; let i = 0; return <span className={`digits ${className}`} role="img" aria-label={value} style={{ height: `calc(var(--u) * ${high})`, gap: `calc(var(--u) * ${16 * k})` }}>{[...value].map((one, n) => { const drawn = DIGITS[one]; i += 1; if (!drawn) return one.trim() ? <b key={n} style={{ fontSize: `calc(var(--u) * ${high})`, lineHeight: 1 }}>{one}</b> : <i key={n} style={{ width: `calc(var(--u) * ${20 * k})` }} />; return <Drawn key={`${n}${one}`} one={drawn} style={{ height: `calc(var(--u) * ${drawn.box[3] * k})`, '--i': i } as CSSProperties} />; })}</span>;
 }
 
-/** A picture of his with its own light or shadow round it, which reaches over its edge. */
-export type MarkName = 'sparkle' | 'sparkle-open' | 'plus' | 'cross' | 'send' | 'key';
-export const Mark = ({ name, className = '' }: { name: MarkName; className?: string }) => <i className={`mark is-${name} ${className}`} aria-hidden="true" />;
+/** A picture of his with its own light or shadow round it, which reaches over its edge. The small signs are his outlines: their line lies outside of them. */
+export type MarkName = 'sparkle' | 'sparkle-open' | 'key' | SignName_;
+type SignName_ = 'plus' | 'cross' | 'send'; const SIGNED: Readonly<Record<SignName_, string>> = { plus: SIGNS.sparkle, cross: SIGNS.cross, send: SIGNS.send };
+export const Mark = ({ name, className = '' }: { name: MarkName; className?: string }) => (name in SIGNED ? <svg className={`mark sign is-${name} ${className}`} viewBox="0 0 100 100" aria-hidden="true"><path d={SIGNED[name as SignName_]} /></svg> : <i className={`mark is-${name} ${className}`} aria-hidden="true" />);
+/** The ribbon that hangs from a book: whoever is kept has a full one. */
+export const Ribbon = ({ full }: { full: boolean }) => <svg className={`ribbon${full ? ' is-full' : ''}`} viewBox="-3 -3 22 40" aria-hidden="true"><path className="ribbon-line" d={RIBBON} /><path className="ribbon-full" d={RIBBON} /></svg>;
 export const Way = ({ out }: { out: boolean }) => <i className={`way ${out ? 'is-out' : 'is-in'}`} aria-hidden="true" />;
 export function TokenSign({ token, className = '' }: { token: string; className?: string }) { const sign = tokenSign(token); return <i className={`token ${className}`} style={sign ? { backgroundImage: `url(${sign})` } : undefined} data-token={token} aria-hidden="true">{sign || token === 'BUD' ? null : <b>{token.slice(0, 1)}</b>}</i>; }
 /** Somebody: their picture, or their cube. */
@@ -92,21 +94,5 @@ export function useStays<T>(value: T, keyOf: (value: T) => string, long = 420): 
   if (last?.key !== key) { const until = performance.now() + (calm() ? 0 : long); const gone = had.map((one) => (one.key === key ? now : one.until === null ? { ...one, until } : one)); all = gone.includes(now) ? gone : [...gone, now]; setAll(all); } else if (last.value !== value) { all = had.map((one) => (one === last ? now : one)); setAll(all); }
   useEffect(() => { const ends = all.flatMap(({ until }) => (until === null ? [] : [until])); if (!ends.length) return; const timer = window.setTimeout(() => setAll((now) => now.filter(({ until }) => until === null || until > performance.now() + 4)), Math.max(0, Math.min(...ends) - performance.now()) + 5); return () => window.clearTimeout(timer); }, [all]);
   return all.map((one) => ({ value: one.value, key: one.key, leaves: one.until !== null }));
-}
-/**
- * Where there is more than has room, it goes on below or beside, and one moves
- * it stop by stop: whatever stood in a place gives it to the next one. As long
- * as everything has room this is only the page. `step` is how far one stop is
- * from the next, and nothing of it is seen outside of `clip`.
- */
-export function Rolls({ way, step, stops, start = 0, clip, onAt, children }: { way: 'x' | 'y'; step: number; stops: number; /** The stop one begins at. */ start?: number; clip?: readonly [top: number, right: number, bottom: number, left: number]; onAt?: (stop: number) => void; children: ReactNode }) {
-  const frame = useFrame(); const box = useRef<HTMLDivElement>(null); const at = useRef(start); const turned = useRef(0); const long = stops > 1; const side = way === 'x' ? 'scrollLeft' : 'scrollTop';
-  useLayoutEffect(() => { const one = box.current; if (!one || !long) return; at.current = Math.min(at.current, stops - 1); one[side] = at.current * step; }, [long, step, side]); // eslint-disable-line react-hooks/exhaustive-deps
-  const moves = () => { const one = box.current; if (!one || !long) return; const now = Math.min(stops - 1, Math.max(0, Math.round(one[side] / step))); if (now === at.current) return; at.current = now; onAt?.(now); };
-  // A wheel that only goes up and down turns what lies beside as well.
-  const wheel = ({ deltaX, deltaY }: WheelEvent) => { if (way !== 'x' || !long || Math.abs(deltaY) < Math.max(6, Math.abs(deltaX))) return; const t = performance.now(); if (t - turned.current < 380) return; turned.current = t; box.current?.scrollTo({ left: Math.min(stops - 1, Math.max(0, at.current + Math.sign(deltaY))) * step, behavior: calm() ? 'auto' : 'smooth' }); };
-  if (!frame) return null; const reach = (stops - 1) * step;
-  return <div ref={box} className={`rolls${long ? ` is-long is-${way}` : ''}`} style={long && clip ? { '--clip': `inset(${clip.map((one) => `${Math.max(0, one)}px`).join(' ')})`, scrollPadding: clip.map((one) => `${Math.max(0, one)}px`).join(' ') } as CSSProperties : undefined} onScroll={moves} onWheel={wheel}>
-    {children}{long && <><i className="rolls-end" style={way === 'x' ? { left: frame.width + reach - 1 } : { top: frame.height + reach - 1 }} />{Array.from({ length: stops }, (_, i) => <i key={i} className="rolls-stop" style={way === 'x' ? { left: i * step + Math.max(0, clip?.[3] ?? 0) } : { top: i * step + Math.max(0, clip?.[0] ?? 0) }} />)}</>}</div>;
 }
 export const Hush = ({ children }: { children: ReactNode }) => <span className="hush">{children}</span>;
