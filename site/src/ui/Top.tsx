@@ -9,7 +9,7 @@ import { useNetwork } from '../net/network.ts';
 import { go, useView, type View } from '../store.ts';
 import { useWords, type Word } from '../words.ts';
 import { stage } from '../world/stage.ts';
-import type { Hole } from '../world/frame.ts';
+import { holesOf, type Hole } from '../world/frame.ts';
 import { letters, Mark, Press, Put, Say, tightOf, useFrame, useHoles, useStage, Written } from './bits.tsx';
 
 const PLACES = [['go', { at: 'go' }], ['market', { at: 'market', price: false }], ['ecosystem', { at: 'ecosystem', open: false }], ['participation', { at: 'participation' }]] as const satisfies readonly (readonly [string, View])[];
@@ -22,7 +22,9 @@ const LOCK = { wide: [[30, 33, 4, 2]], phone: [[5, 29, 6, 2]] } as const; const 
 const NAMES: Record<(typeof GROUNDS)[number], Word> = { dark: 'black', colored: 'green', light: 'white' };
 
 export function Top() {
-  const { source } = useNetwork(); const frame = useFrame(); const view = useView(); const { t } = useWords(); const phone = frame?.phone ?? false; const own = view.at === 'own'; const tight = tightOf(frame); const away = useStage((shown) => shown.finds || shown.writes) && phone; const gives = useStage((shown) => shown.gives); useHoles('top', gives ? null : phone ? (away ? HOLES.phone.slice(0, 2) : HOLES.phone) : [['tc', [[21 + tight, 3, 22 - tight * 2, 1]]], ...HOLES.wide]); useHoles('lock', gives ? null : [['bc', (own ? TURNED : LOCK)[phone ? 'phone' : 'wide']]]); if (!frame) return null; const words = phone ? PHONE : WIDE; const here = PLACES.find(([, one]) => one.at === view.at)?.[0]; const said = { fontSize: letters(frame, phone ? 44 : 38) };
+  const { source } = useNetwork(); const frame = useFrame(); const view = useView(); const { t } = useWords(); const phone = frame?.phone ?? false; const own = view.at === 'own'; const tight = tightOf(frame); const away = useStage((shown) => shown.finds || shown.writes) && phone; const gives = useStage((shown) => shown.gives); useHoles('top', gives ? null : phone ? (away ? HOLES.phone.slice(0, 2) : HOLES.phone) : [['tc', [[21 + tight, 3, 22 - tight * 2, 1]]], ...HOLES.wide]); useHoles('lock', gives ? null : [['bc', (own ? TURNED : LOCK)[phone ? 'phone' : 'wide']]]);
+  // On a phone the words, the field and the key step aside now and then. The flower does not take their place meanwhile.
+  useEffect(() => { if (!frame?.phone) return; stage.keepOff('stands', [...holesOf(frame, 'bl', [...HOLES.phone[2][1], [1, 27, 14, 1]]), ...holesOf(frame, 'bc', LOCK.phone)]); return () => stage.keepOff('stands', null); }, [frame]); if (!frame) return null; const words = phone ? PHONE : WIDE; const here = PLACES.find(([, one]) => one.at === view.at)?.[0]; const said = { fontSize: letters(frame, phone ? 44 : 38) };
  return <><div className="stands is-up">
     <Press hold="tc" {...(phone ? { x: 342, y: 156, w: 396, h: 48 } : { x: 1689, y: 62, w: 462, h: 56 })} className="name" aria-label={t('home')} onClick={() => { go({ at: 'land' }); stage.home(); }}><i className="logo" /></Press>
     <Grounds /></div><div className="stands is-down">

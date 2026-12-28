@@ -57,7 +57,7 @@ export class Follower {
       if (!edge || !this.flowers.size) { this.at = to; this.hidden = false; this.lay(t); this.land.stand(to, t + 0.5); this.lands = t + 1.2; return; }
       const from = nearest(edge, this.free, 6); if (!from) return; this.at = from; this.lay(t, true); this.go(to, t); return;
     }
-    if (!this.todo.length && (!this.free(at) || !this.room(at))) { const to = this.spot(at, 30); if (to) this.go(to, t, true); else if (!this.hidden) this.hide(t); return; }
+    if (!this.todo.length && (!this.free(at) || !this.room(at))) { const to = this.spot(at, 30); if (!to) { if (!this.hidden) this.hide(t); } else if (this.hidden) this.at = to; else this.go(to, t, true); return; }
     if (this.hidden) { this.hidden = false; this.lay(t); this.land.stand(at, t + 0.4); this.lands = t + 1.2; return; }
     if (!wants || !this.sees) return; const far = Math.hypot(wants.x - at.x, wants.y - at.y); const rests = t - this.sees.at > 0.28; if (far < 6.5 || (!rests && far < 15)) return; const to = near(wants, at, this.free, this.room, this.hides); if (to && Math.hypot(to.x - at.x, to.y - at.y) > 2) this.go(to, t);
   }
@@ -66,7 +66,7 @@ export class Follower {
     const { at } = this; if (!at) return; const known = new Map<number, boolean>(); /** Whoever is on the page stays on it. */ const fits = this.room(at) ? this.room : this.bare; const open = (place: Place) => { const key = place.x * 100_003 + place.y; let had = known.get(key); if (had === undefined) { had = this.free(place) && fits(place); known.set(key, had); } return had; };
     const way = wayTo(at, to, open); this.todo = way ? hops(at, way, open) : over ? [to] : []; if (!way && !over) { this.asked = t + 1.4; return; } this.lands = Math.min(this.lands, t);
   }
-  private hide(t: number) { this.hidden = true; this.todo = []; this.land.stand(null, t); if (this.flowers.size) this.flowers.set([], [], t, { grown: this.quiet }); }
+  private hide(t: number) { this.hidden = true; this.todo = []; this.land.stand(null, t); if (this.flowers.size) this.flowers.set([], [], t, { grown: this.quiet, hurry: 0.55 }); }
   /** What it does between the last picture and this one. Whether every picture counts. */
   step(t: number): boolean {
     if (!this.quiet) this.think(t); else if ((!this.at || this.hidden) && !this.sleeps && this.land.sprites) { if (!this.at || !this.free(this.at) || !this.room(this.at)) this.at = this.spot(this.here(), 24); this.hidden = !this.at; this.lay(t, true); this.land.stand(this.at, -9); }

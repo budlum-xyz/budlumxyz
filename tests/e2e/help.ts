@@ -3,7 +3,7 @@ import { type Page, test as plain, expect } from '@playwright/test';
 /** Nothing the page says to its console goes unheard, and the page never becomes wider than the window. */
 export const test = plain.extend<{ quiet: void; /** What is meant to go wrong, and may be said. */ may: RegExp | null }>({
   may: [null, { option: true }],
-  quiet: [async ({ page, may }, use) => { const said: string[] = []; page.on('console', (one) => { if ((one.type() === 'error' || one.type() === 'warning') && !may?.test(one.text())) said.push(one.text()); }); page.on('pageerror', (one) => said.push(String(one))); await use(); expect(said).toEqual([]); if (!page.isClosed()) expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0); }, { auto: true }],
+  quiet: [async ({ page, may }, use) => { const said: string[] = []; page.on('console', (one) => { if ((one.type() === 'error' || one.type() === 'warning') && !may?.test(one.text())) said.push(one.text()); }); page.on('pageerror', (one) => said.push(String(one))); await use(); expect(said).toEqual([]); if (page.isClosed()) return; expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0); /** Nor was it pushed aside. */ expect(await page.evaluate(() => { const one = document.querySelector('.page'); if (one) one.scrollLeft = one.scrollTop = 40; return [one?.scrollLeft ?? 0, one?.scrollTop ?? 0]; })).toEqual([0, 0]); }, { auto: true }],
 });
 export { expect };
 export async function open(page: Page, hash = '', look = 'dark'): Promise<void> { await page.goto(`/?look=${look}${hash ? `#${hash}` : ''}`); await expect(page.getByRole('button', { name: 'Budlum' })).toBeVisible(); await still(page); }

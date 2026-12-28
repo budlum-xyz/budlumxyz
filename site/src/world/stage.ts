@@ -78,7 +78,7 @@ class Stage {
   wake() { if (!this.state.wakes) return; window.clearTimeout(this.waking); this.asleep = false; this.painter?.hurries(seconds()); this.say({ wakes: false }); this.alone('wakes', false); this.faceLight(); } private waking = 0;
   behind(view: Seen | null) { this.painter?.behind(view, seconds()); this.go(); }
   /** The page goes through the ground, or into the room. */
-  goTo(side: Side) { if (side !== this.state.side) { this.hush(); this.painter?.bare(side === 'room', seconds()); this.say({ side, over: null }); this.touched = seconds(); this.go(); } }
+  goTo(side: Side) { if (side !== this.state.side) { this.hush(); /** Whoever is behind the ground does not see the flower on it; it comes again when the land lies still. */ this.alone('behind', side === 'behind'); this.painter?.bare(side === 'room', seconds()); this.say({ side, over: null }); this.touched = seconds(); this.go(); } }
   private readonly others = new Map<string, { how: Leaves; to: readonly (readonly [number, number])[] }>();
   /** Something needs the whole ground: everybody goes, and is back once nobody needs it any more. */
   empty(name: string, how: Leaves | null, to: readonly (readonly [number, number])[] = []) { if (how) this.others.set(name, { how, to }); else if (!this.others.delete(name)) return; const last = [...this.others.values()].at(-1); this.painter?.leaves(last?.how ?? null, last?.to ?? [], seconds()); if (how) this.hush(); this.say({ over: null }); this.faceLight(); this.touched = seconds(); this.go(); }

@@ -1,6 +1,7 @@
 /** Whatever is open, and what was open a moment ago: one goes while the other comes, and nothing is cut off. */
 import { plain } from '../pictures.ts';
-import { useView, type View } from '../store.ts';
+import { useState } from 'react';
+import { useView, was, type View } from '../store.ts';
 import { say, type Word } from '../words.ts';
 import { Leaving, useStays } from './bits.tsx';
 import { EcosystemSheet } from './Ecosystem.tsx';
@@ -22,5 +23,7 @@ function Sheet({ view }: { view: View }) { switch (view.at) { case 'wallet': cas
   case 'go': return <GoSheet />; case 'market': return <MarketSheet price={view.price} />; case 'ecosystem': return <EcosystemSheet open={view.open} />; case 'participation': return <SwapSheet />; default: return null; } }
 export function Opened() {
   const view = useView(); /** Whoever goes behind the ground is longer on the way. */ const all = useStays(view, keyOf, view.at === 'map' ? 900 : 520);
-  return <>{all.map(({ value, key, leaves }) => <section key={key} className={`sheet is-${value.at}`} data-leaves={leaves || undefined} inert={leaves} aria-hidden={leaves || undefined} aria-label={saidOf(value) || say(NAMED[value.at] ?? 'land')}><Leaving value={leaves}><Sheet view={value} /></Leaving></section>)}</>;
+  return <>{all.map(({ value, key, leaves }) => <Page key={key} view={value} leaves={leaves} />)}</>;
 }
+/** A page knows what was there before it: some things need a moment until they are out of the way. */
+function Page({ view, leaves }: { view: View; leaves: boolean }) { const [after] = useState(() => was().at); return <section className={`sheet is-${view.at}`} data-after={after} data-leaves={leaves || undefined} inert={leaves} aria-hidden={leaves || undefined} aria-label={saidOf(view) || say(NAMED[view.at] ?? 'land')}><Leaving value={leaves}><Sheet view={view} /></Leaving></section>; }
