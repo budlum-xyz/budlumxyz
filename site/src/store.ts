@@ -5,6 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { readAsked } from '../../shared/asked.ts';
+import { heardOf, saidOf } from '../../shared/land.ts';
 import type { Cube } from '../../shared/types.ts';
 
 export type Part = 'all' | 'tokens' | 'nfts' | 'transfers'; const PARTS: readonly string[] = ['tokens', 'nfts', 'transfers'];
@@ -14,12 +15,12 @@ export type View =
   | { at: 'place'; x: number; y: number } | { at: 'open'; x: number; y: number } | { at: 'known'; x: number | null; y: number | null }
   | { at: 'go'; /** Whose way is shown. */ id: string | null } | { at: 'market'; price: boolean } | { at: 'ecosystem' } | { at: 'participation' } | { at: 'own' };
 
-const safe = encodeURIComponent; const whole = (word: string | undefined) => (word !== undefined && /^-?\d{1,7}$/.test(word) ? Number(word) : null);
+const safe = encodeURIComponent; const whole = (word: string | undefined) => (word !== undefined && /^-?\d{1,7}$/.test(word) ? heardOf(Number(word)) : null); const spot = (x: number, y: number) => `${saidOf(x)},${saidOf(y)}`;
 export function addressOf(view: View): string {
   switch (view.at) {
     case 'land': return ''; case 'wallet': return `wallet/${safe(view.who)}${view.part === 'all' ? '' : `/${view.part}`}`; case 'transfer': return `transfer/${safe(view.hash)}${view.who ? `/${safe(view.who)}` : ''}`; case 'map': return `map/${safe(view.who)}${view.near ? `/${safe(view.near)}` : ''}`; case 'token': return `token/${safe(view.token)}${view.near ? `/${safe(view.near)}` : ''}`;
     case 'found': return `search/${safe(view.words)}`; case 'go': return view.id ? `go/${safe(view.id)}` : 'go';
-    case 'place': return `at/${view.x},${view.y}`; case 'open': return `open/${view.x},${view.y}`; case 'known': return view.x === null ? 'known' : `known/${view.x},${view.y}`; case 'market': return view.price ? 'market/price' : 'market'; default: return view.at;
+    case 'place': return `at/${spot(view.x, view.y)}`; case 'open': return `open/${spot(view.x, view.y)}`; case 'known': return view.x === null || view.y === null ? 'known' : `known/${spot(view.x, view.y)}`; case 'market': return view.price ? 'market/price' : 'market'; default: return view.at;
   }
 }
 export function readAddress(hash: string): View {
@@ -58,18 +59,18 @@ export const now = () => view;
 export const useView = () => useSyncExternalStore((one) => { watchers.add(one); return () => { watchers.delete(one); }; }, () => view, () => view);
 
 /** A wallet somebody keeps: its address, and where it stood when it was taken along. */
-export type Kept = Pick<Cube, 'address' | 'name' | 'x' | 'y' | 'role'> & { /** It is one's own; everybody else is only kept. */ mine: boolean; /** It lives in Garden: what is in it is known once the network knows it. */ garden?: boolean };
+export type Kept = Pick<Cube, 'address' | 'name' | 'x' | 'y' | 'role'> & { /** It is one's own; everybody else is only kept. */ mine: boolean; /** It lives in Garden: what is in it is known once the network knows it. */ garden?: boolean; /** What Garden said is in it, in the units of BUD, and when. */ told?: { amount: string; at: number } };
 type Keeps = { wallets: Kept[]; /** Which of one's own is shown first. */ first: string | null; /** What one has on one's own ground, and what of it lies beside the key. */ apps: string[]; dock: string[] };
 const NAME = 'budlum.kept'; const NONE: Keeps = { wallets: [], first: null, apps: [], dock: [] };
 const names = (all: unknown): string[] => (Array.isArray(all) ? all.filter((one): one is string => typeof one === 'string') : []);
-const readKept = (): Keeps => { try { const had = JSON.parse(window.localStorage.getItem(NAME) ?? '{}') as Partial<Keeps>; return { wallets: (had.wallets ?? []).filter((one) => /^[0-9a-f]{64}$/.test(one.address) && Number.isInteger(one.x) && Number.isInteger(one.y)), first: typeof had.first === 'string' ? had.first : null, apps: names(had.apps), dock: names(had.dock) }; } catch { return NONE; } };
+const readKept = (): Keeps => { try { const had = JSON.parse(window.localStorage.getItem(NAME) ?? '{}') as Partial<Keeps>; return { wallets: (had.wallets ?? []).filter((one) => /^[0-9a-f]{64}$/.test(one.address) && Number.isInteger(one.x) && Number.isInteger(one.y)).map(({ told, ...one }) => (told && /^\d{1,20}$/.test(told.amount) && Number.isFinite(told.at) ? { ...one, told } : one)), first: typeof had.first === 'string' ? had.first : null, apps: names(had.apps), dock: names(had.dock) }; } catch { return NONE; } };
 let keeps: Keeps = typeof window === 'undefined' ? NONE : readKept(); const keepers = new Set<() => void>();
 function write(next: Keeps) { keeps = next; try { window.localStorage.setItem(NAME, JSON.stringify(next)); } catch { /* It is kept as long as the page is open. */ } keepers.forEach((one) => one()); }
 if (typeof window !== 'undefined') window.addEventListener('storage', (event) => { if (event.key === NAME) { keeps = readKept(); keepers.forEach((one) => one()); } });
 export const kept = () => keeps;
 export const useKept = () => useSyncExternalStore((one) => { keepers.add(one); return () => { keepers.delete(one); }; }, () => keeps, () => keeps);
 /** Whoever has it already does not lose that it is theirs. One's own that is new is the one that is shown. */
-export const keepWallet = (one: Kept) => { const had = keeps.wallets.find((all) => all.address === one.address); const mine = one.mine || (had?.mine ?? false); write({ ...keeps, first: one.mine && !had?.mine ? one.address : keeps.first, wallets: [...keeps.wallets.filter((all) => all.address !== one.address), { ...one, mine, ...(one.garden || had?.garden ? { garden: true } : {}) }] }); };
+export const keepWallet = (one: Kept) => { const had = keeps.wallets.find((all) => all.address === one.address); const mine = one.mine || (had?.mine ?? false); write({ ...keeps, first: one.mine && !had?.mine ? one.address : keeps.first, wallets: [...keeps.wallets.filter((all) => all.address !== one.address), { ...one, mine, ...(one.garden || had?.garden ? { garden: true } : {}), .../** Only Garden itself says that nothing is known any more. */ ('told' in one ? {} : had?.told ? { told: had.told } : {}) }] }); };
 export const dropWallet = (address: string) => write({ ...keeps, first: keeps.first === address ? null : keeps.first, wallets: keeps.wallets.filter((had) => had.address !== address) });
 /** One's own, the one that is shown first before the others. */
 export function mineOf({ wallets, first }: Pick<Keeps, 'wallets' | 'first'>): Kept[] { const mine = wallets.filter((one) => one.mine); const at = mine.findIndex((one) => one.address === first); return at > 0 ? [mine[at], ...mine.filter((_, i) => i !== at)] : mine; }

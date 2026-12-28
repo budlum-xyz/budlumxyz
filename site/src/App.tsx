@@ -13,6 +13,7 @@ import { useFrame, useStage } from './ui/bits.tsx';
 import { Behind } from './ui/Behind.tsx';
 import { Pointed, Sums } from './ui/Beside.tsx';
 import { pressed } from './ui/flies.ts';
+import { takeAnswer } from './ui/garden.ts';
 import { Opened } from './ui/Opened.tsx';
 import { saidOf, Search } from './ui/Search.tsx';
 import { Top } from './ui/Top.tsx';
@@ -28,7 +29,7 @@ function Land() {
 let comes = 0; const stays = () => window.clearTimeout(comes);
 export function App() {
   const view = useView(); const frame = useFrame(); const { wallets } = useKept(); const gives = useStage((shown) => shown.gives); const wakes = useStage((shown) => shown.wakes); const side = useStage((shown) => shown.side); const roams = useStage((shown) => shown.roams);
-  useEffect(() => { edges(); void begin(); }, []); useEffect(stays, [view]);
+  useEffect(() => { edges(); void begin(); void takeAnswer(); }, []); useEffect(stays, [view]);
   useEffect(() => { stage.press = ({ place, cube }) => { if (stage.now().which === 'own') return; const { at } = now(); if (cube?.address) { const who = cube.name ?? cube.address; const wait = stage.nears(cube, stage.now().frame?.phone ? 0 : 15); stays(); if (wait) comes = window.setTimeout(() => go({ at: 'wallet', who, part: 'all' }), wait); else go({ at: 'wallet', who, part: 'all' }); } else if (stage.now().z < 1) stage.nears(place); else if (at === 'land') { if (stage.now().z === 1) go({ at: 'place', ...place }); } else if (at === 'place') go({ at: 'place', ...place }, { instead: true }); else if (at === 'wallet' || at === 'transfer' || at === 'found') go({ at: 'land' }); }; }, []);
   useEffect(() => { const key = (event: KeyboardEvent) => { stays(); stage.wake(); if (event.key === 'Escape' && !event.defaultPrevented) back(); }; const press = (event: PointerEvent) => { stays(); stage.wake(); stage.pressed(event.clientX, event.clientY); }; const click = (event: MouseEvent) => pressed(event.target); document.addEventListener('keydown', key); document.addEventListener('pointerdown', press, true); document.addEventListener('click', click, true); return () => { stays(); document.removeEventListener('click', click, true); document.removeEventListener('keydown', key); document.removeEventListener('pointerdown', press, true); }; }, []);
   // The name of the window says what is open, for the way back and for whoever keeps it.

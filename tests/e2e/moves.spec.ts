@@ -2,7 +2,7 @@
 import { cube, expect, kept, menu, open, sheet, still, test } from './help.ts';
 
 test('whoever one points at is said beside their cube, and only as long as one does', async ({ page }) => {
-  await open(page); const at = await cube(page, 5, 2); await page.mouse.move(at.x, at.y, { steps: 3 }); const name = page.locator('.pointed'); await expect(name).toContainText('Beyza'); await expect(name).toContainText('x 5  y 2'); await still(page, 500);
+  await open(page); const at = await cube(page, 5, 2); await page.mouse.move(at.x, at.y, { steps: 3 }); const name = page.locator('.pointed'); await expect(name).toContainText('Beyza'); await expect(name).toContainText('x 6  y 3'); await still(page, 500);
   // It stands beside the cube, not on it.
   const box = await name.boundingBox(); const half = 12; expect(box && (box.x > at.x + half - 2 || box.x + box.width < at.x - half + 2 || box.y > at.y + half - 2 || box.y + box.height < at.y - half + 2)).toBe(true); await page.mouse.move(300, 300, { steps: 3 }); await expect(name).toHaveCount(0);
 });

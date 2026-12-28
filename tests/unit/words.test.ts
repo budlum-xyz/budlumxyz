@@ -6,7 +6,7 @@ import { addressOf, outOf, readAddress, type View } from '../../site/src/store.t
 
 test('what is written into the search is read as what it is', () => {
   const hex = 'ab'.repeat(32); assert.equal(readAsked(` 0x${hex.toUpperCase()} `).address, hex); assert.equal(readAsked(hex.slice(1)).address, null); assert.equal(readAsked('Papatya.BUD').name, 'papatya.bud'); assert.equal(readAsked('menü.lale.bud').name, 'menu.lale.bud'); assert.equal(readAsked('-a.bud').name, null);
-  for (const [words, x, y] of [['47,12', 47, 12], ['x 47 y -12', 47, -12], ['x:47, y:12', 47, 12], ['-3 8', -3, 8], ['x-5y9', -5, 9], ['−7/2', -7, 2]] as const) assert.deepEqual(readAsked(words).place, { x, y }, words); assert.equal(readAsked('9999999,1').place, null); assert.equal(readAsked('#3382').block, 3382); assert.equal(readAsked('3382').block, 3382); assert.equal(readAsked('12a').block, null);
+  for (const [words, x, y] of [['47,12', 46, 11], ['x 47 y -12', 46, -12], ['x:47, y:12', 46, 11], ['-3 8', -3, 7], ['x-5y9', -5, 8], ['−7/2', -7, 1], ['1 1', 0, 0], ['-1 1', -1, 0], ['-1 -1', -1, -1], ['1 -1', 0, -1]] as const) assert.deepEqual(readAsked(words).place, { x, y }, words); assert.equal(readAsked('9999999,1').place, null); for (const none of ['0 0', '0,1', 'x 1 y 0']) assert.equal(readAsked(none).place, null, none); assert.equal(readAsked('#3382').block, 3382); assert.equal(readAsked('3382').block, 3382); assert.equal(readAsked('12a').block, null);
 });
 test('Turkish letters lead to the same name', () => { assert.equal(plainOf('İĞNE ÇİÇEĞİ'), 'igne cicegi'); assert.equal(plainOf('ISIRGAN'), 'isirgan'); assert.equal(plainOf('Şöför Ürünü'), 'sofor urunu'); });
 test('amounts are read as one writes them, and nothing that is there is a nought', () => {
