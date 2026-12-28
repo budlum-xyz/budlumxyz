@@ -11,7 +11,7 @@ import { learn, useApps, useCubes, useTokens } from '../net/known.ts';
 import { useAsk, useNetwork, useNews, usePages } from '../net/network.ts';
 import { calm } from '../own/paint.ts';
 import { nameOf, personOf, signOf } from '../pictures.ts';
-import { back, dropWallet, go, keepWallet, useKept, useView, type View } from '../store.ts';
+import { back, dropWallet, go, keepWallet, useKept, useView, type View, kept } from '../store.ts';
 import { placeText, useWords, when, type Language } from '../words.ts';
 import { stage } from '../world/stage.ts';
 import type { Hole } from '../world/frame.ts';
@@ -22,6 +22,9 @@ type Part = 'all' | 'tokens' | 'transfers' | 'approval';
 export function short(amount: string, decimals: number, language: Language): string { const n = whole(amount, decimals); return n >= 10_000_000 ? new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 }).format(n) : amountOf(amount, decimals, language, false); }
 /** What his numbers can write; the rest is said beside them. */
 const split = (said: string): [number: string, rest: string] => { const found = /^[<]?([\d.,]+)\s?(.*)$/.exec(said); return found ? [found[1], found[2]] : [said, '']; };
+
+/** One's own wallet is there also when the network has not heard of it: with nothing in it. */
+function ownOf(who: string | null): Wallet | null { const one = kept().wallets.find((had) => had.mine && (had.address === who || had.name === who)); if (!one) return null; const { address, name, x, y, role } = one; return { cube: { address, name, x, y, role, empty: true, claimed: true }, names: name ? [name] : [], holdings: [], nfts: 0, stake: null, since: null, last: null, sent: 0, received: 0, apps: [], sites: [] }; }
 
 /** The cube on its way from the land to the page, and back. */
 function Head({ cube, spin, from }: { cube: Cube | null; /** Whoever it belongs to is not known yet. */ spin: boolean; from: Place | null }) {
@@ -50,8 +53,8 @@ function holesOf(part: Part, phone: boolean, wallet: Wallet | null, rows: number
 
 export function WalletSheet({ view }: { view: Extract<View, { at: 'wallet' | 'transfer' }> }) {
   const frame = useFrame(); const leaving = useLeaving(); const { t, language } = useWords(); const phone = frame?.phone ?? false; const one = useAsk(view.at === 'transfer' ? `transfer ${view.hash}` : null, (source) => source.transfer(view.at === 'transfer' ? view.hash : '')); const who = view.at === 'wallet' ? view.who : view.who ?? one.value?.from ?? null; const part: Part = view.at === 'transfer' ? 'approval' : view.part;
-  const found = useAsk(who ? `wallet ${who}` : null, (source) => source.wallet(who ?? '')); const last = useRef<Wallet | null>(null); const news = useNews(found.value?.cube.address ?? null); const fresh = useAsk(who && news ? `wallet ${who}` : null, (source) => source.wallet(who ?? ''), news); const wallet = fresh.value ?? found.value ?? (found.value === null ? null : last.current); if (wallet) last.current = wallet; const cube = wallet?.cube ?? null;
-  const [from] = useState<Place | null>(() => { const { over } = stage.now(); const known = over?.cube ?? null; return known && (known.name === who || known.address === who) ? known : null; }); const none = found.value === null; const { source } = useNetwork();
+  const found = useAsk(who ? `wallet ${who}` : null, async (source) => (await source.wallet(who ?? '')) ?? ownOf(who)); const last = useRef<Wallet | null>(null); const news = useNews(found.value?.cube.address ?? null); const fresh = useAsk(who && news ? `wallet ${who}` : null, (source) => source.wallet(who ?? ''), news); const wallet = fresh.value ?? found.value ?? (found.value === null ? null : last.current); if (wallet) last.current = wallet; const cube = wallet?.cube ?? null;
+  const [from] = useState<Place | null>(() => { const { over } = stage.now(); const known = over?.cube ?? null; return known && (known.name === who || known.address === who) ? known : who ? stage.seek(who) : null; }); const none = found.value === null; const { source } = useNetwork();
   useEffect(() => { if (cube) learn([cube]); }, [cube]);
   // Its cube has left the land. Where that is not seen, the land goes there first.
   useLayoutEffect(() => {

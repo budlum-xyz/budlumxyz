@@ -34,7 +34,7 @@ class Stage {
   private say(next: Partial<Shown>) { this.state = { ...this.state, ...next }; for (const tell of this.watchers) tell(); }
 
   open(host: HTMLElement, canvas: HTMLCanvasElement, flower: HTMLCanvasElement): () => void {
-    this.gone = false; this.quiet = calm(); const painter = new LandPainter(canvas); const follower = new Follower(flower, painter); this.painter = painter; this.follower = follower; this.host = host; painter.quiet = this.quiet; follower.quiet = this.quiet; painter.arrived = (who) => this.arrived(who);
+    this.gone = false; this.quiet = calm(); const painter = new LandPainter(canvas); const follower = new Follower(flower, painter); this.painter = painter; painter.own = new Set(this.mine.keys()); this.follower = follower; this.host = host; painter.quiet = this.quiet; follower.quiet = this.quiet; painter.arrived = (who) => this.arrived(who);
     for (const name of ['BUD', 'BTC', 'ETH']) { const image = new Image(); image.src = `/assets/token-${name === 'BUD' ? 'bud-dark' : name.toLowerCase()}.webp`; image.onload = () => painter.token(name, image); }
     const sized = () => {
       const style = getComputedStyle(document.documentElement); const [top, right, bottom, left] = EDGES.map((name) => Number.parseFloat(style.getPropertyValue(`--edge-${name}`)) || 0); const frame = frameOf(document.documentElement.clientWidth, window.innerHeight, window.devicePixelRatio, { top, right, bottom, left }); const had = this.state.frame; if (had && had.width === frame.width && had.height === frame.height && had.ratio === frame.ratio && had.x0 === frame.x0 && had.y0 === frame.y0) return;
@@ -65,7 +65,7 @@ class Stage {
   private shy = false;
   behind(view: Seen | null) { this.painter?.behind(view, seconds()); this.go(); }
   /** The page goes through the ground, or into the room. */
-  goTo(side: Side) { if (side !== this.state.side) { this.say({ side, over: null }); this.touched = seconds(); this.go(); } }
+  goTo(side: Side) { if (side !== this.state.side) { this.painter?.bare(side === 'room', seconds()); this.say({ side, over: null }); this.touched = seconds(); this.go(); } }
   private readonly others = new Map<string, { how: Leaves; to: readonly (readonly [number, number])[] }>();
   /** Something needs the whole ground: everybody goes, and is back once nobody needs it any more. */
   empty(name: string, how: Leaves | null, to: readonly (readonly [number, number])[] = []) { if (how) this.others.set(name, { how, to }); else if (!this.others.delete(name)) return; const last = [...this.others.values()].at(-1); this.painter?.leaves(last?.how ?? null, last?.to ?? [], seconds()); this.say({ over: null }); this.faceLight(); this.touched = seconds(); this.go(); }
@@ -92,9 +92,9 @@ class Stage {
   /** Asked for again: somebody took a place, or a while has gone by. */
   again() { this.loaded.clear(); this.ask(); }
   /** One's own wallets stand on the land even where the network does not know them yet. */
-  keep(cubes: readonly Cube[]) { this.mine.clear(); for (const cube of cubes) this.mine.set(cube.address, cube); if (this.painter && this.state.which === 'land' && cubes.length) { this.painter.put(cubes, seconds()); this.go(); } }
-  /** One wallet comes down on its place. */
-  drop(cube: Cube) { const t = seconds(); this.painter?.put([cube], t); this.painter?.wave(cube, t + 0.1); this.go(); }
+  keep(cubes: readonly Cube[]) { this.mine.clear(); for (const cube of cubes) this.mine.set(cube.address, cube); if (this.painter) this.painter.own = new Set(this.mine.keys()); if (this.painter && this.state.which === 'land' && cubes.length) { this.painter.put(cubes, seconds()); this.go(); } }
+  /** A new wallet stands on its place, and for a moment there is light round it. */
+  drop(cube: Cube) { const t = seconds(); this.painter?.put([cube], t, { at_once: true }); this.painter?.wave(cube, t + 0.3); this.light('born', { on: 'land', x: cube.x + 0.5, y: -cube.y - 0.5, rx: 9, ry: 7.4, lines: 1, glow: 0.15 }, 0.2); window.setTimeout(() => this.light('born', null), 2400); this.go(); }
 
   /** From the land to one's own ground and back: the key turns, and whoever stands there is swept away with it. */
   turn(which: Which, key: readonly [number, number] = [0, 0]) {
@@ -117,6 +117,7 @@ class Stage {
   cornerOf(place: Place): [number, number] { return this.painter?.cornerOf(place.x, place.y) ?? [0, 0]; }
   cubeAt(place: Place) { return this.painter?.cubeAt(place) ?? null; }
   find(address: string) { return this.painter?.find(address) ?? null; }
+  seek(who: string) { return this.painter?.seek(who) ?? null; }
 
   // What happens on the network.
   private arrived(who: string) { const cube = this.painter?.find(who); if (cube) { this.painter?.wave(cube, seconds(), 3.4); if (cube.empty) { this.painter?.put([], seconds()); this.again(); } } }

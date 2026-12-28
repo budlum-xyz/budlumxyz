@@ -1,5 +1,5 @@
 /** Small parts that many places of the page are made of. */
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import type { Cube } from '../../../shared/types.ts';
 import { DIGITS, PETALS, WORDS, type Drawing } from '../art/drawings.ts';
 import { useNetwork } from '../net/network.ts';
@@ -73,11 +73,16 @@ export function Petals({ full = 0, className = '' }: { /** Which are full: one n
   const [id] = useState(() => `petals${(petals += 1)}`); return <svg className={`petals ${className}`} viewBox="0 0 60 60" aria-hidden="true"><defs><path id={id} d={PETALS} /><mask id={`${id}m`}><use href={`#${id}`} fill="#fff" /></mask>{QUARTER.map(([x, y], i) => <clipPath key={i} id={`${id}${i}`}><rect x={x} y={y} width="30" height="30" /></clipPath>)}</defs>{QUARTER.map((_, i) => <use key={i} href={`#${id}`} clipPath={`url(#${id}${i})`} className={`petal${full & (1 << i) ? ' is-full' : ''}`} />)}<use href={`#${id}`} mask={`url(#${id}m)`} className="petals-line" /></svg>;
 }
 
-/** What is on its way out stays a moment longer, so that nothing is cut off. */
+/**
+ * What is on its way out stays a moment longer, as it is, so that nothing is
+ * cut off: it is the same page that goes, not a new one in its place. Whoever
+ * comes back before it is gone finds it where it was.
+ */
+type Stays<T> = { value: T; key: string; /** Until when it is still there; the one that is open has no end. */ until: number | null };
 export function useStays<T>(value: T, keyOf: (value: T) => string, long = 420): { value: T; key: string; leaves: boolean }[] {
-  const key = keyOf(value); const [old, setOld] = useState<{ value: T; key: string; until: number }[]>([]); const last = useRef({ value, key }); const now = useMemo(() => ({ value, key, leaves: false }), [value, key]);
-  useLayoutEffect(() => { const before = last.current; last.current = { value, key }; if (before.key === key) return; const until = performance.now() + (calm() ? 0 : long); setOld((had) => [...had.filter((one) => one.key !== key && one.key !== before.key), { ...before, until }]); }, [value, key, long]);
-  useEffect(() => { if (!old.length) return; const next = Math.min(...old.map((one) => one.until)); const timer = window.setTimeout(() => setOld((had) => had.filter((one) => one.until > performance.now() + 4)), Math.max(0, next - performance.now()) + 5); return () => window.clearTimeout(timer); }, [old]);
-  return [...old.filter((one) => one.key !== key).map(({ value: was, key: name }) => ({ value: was, key: name, leaves: true })), now];
+  const key = keyOf(value); const [had, setAll] = useState<readonly Stays<T>[]>(() => [{ value, key, until: null }]); const last = had[had.length - 1]; let all = had;
+  if (last.key !== key) { const until = performance.now() + (calm() ? 0 : long); all = [...had.filter((one) => one.key !== key).map((one) => (one.until === null ? { ...one, until } : one)), { value, key, until: null }]; setAll(all); } else if (last.value !== value) { all = [...had.slice(0, -1), { value, key, until: null }]; setAll(all); }
+  useEffect(() => { const ends = all.flatMap(({ until }) => (until === null ? [] : [until])); if (!ends.length) return; const timer = window.setTimeout(() => setAll((now) => now.filter(({ until }) => until === null || until > performance.now() + 4)), Math.max(0, Math.min(...ends) - performance.now()) + 5); return () => window.clearTimeout(timer); }, [all]);
+  return all.map((one) => ({ value: one.value, key: one.key, leaves: one.until !== null }));
 }
 export const Hush = ({ children }: { children: ReactNode }) => <span className="hush">{children}</span>;

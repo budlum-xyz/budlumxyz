@@ -27,6 +27,7 @@ export function App() {
   useEffect(() => { const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) back(); }; const press = (event: PointerEvent) => stage.pressed(event.clientX, event.clientY); document.addEventListener('keydown', key); document.addEventListener('pointerdown', press, true); return () => { document.removeEventListener('keydown', key); document.removeEventListener('pointerdown', press, true); }; }, []);
   // The name of the window says what is open, for the way back and for whoever keeps it.
   const { language } = useWords(); useEffect(() => { const said = saidOf(view) || (view.at === 'own' ? say('own') : view.at === 'land' || view.at === 'known' ? '' : view.at); document.title = said ? `${said.length > 40 ? `${said.slice(0, 8)}…${said.slice(-6)}` : said} · Budlum` : say('title'); }, [view, language]);
+  useEffect(() => { stage.keep(wallets.filter((one) => one.mine).map(({ address, name, x, y, role }) => ({ address, name, x, y, role: role ?? 'person', empty: true, claimed: true }))); }, [wallets]);
   const first = wallets[0]?.address; const kind = useMemo(() => (first ? kindOf(numberOf(first)) : { n: 8 as const, tint: 'white' as const }), [first]); useEffect(() => { stage.flower(kind); }, [kind]);
   return <><div className="sky" /><Land />{frame && <main className={`page is-${view.at}`}><h1 className="hush">Budlum</h1><Behind /><Opened /><Top /><Search /></main>}<Pointers /></>;
 }
