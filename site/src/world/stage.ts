@@ -156,8 +156,8 @@ class Stage {
   private wondered = -99;
   private arrived(who: string) { if (this.painter?.find(who)?.empty) this.again(); }
   /** Something was sent, or a block was made: whatever of it is seen from here. */
-  happen({ transfers, producer }: Live, said: (one: Live['transfers'][number]) => string) {
-    const { painter } = this; if (!painter || this.others.size || this.state.side !== 'front' || document.visibilityState === 'hidden') return; const t = seconds(); if (producer) { painter.turn(producer, t); /** Whoever makes blocks is no longer who they were; the network may need a while to say so. */ if (painter.find(producer)?.role === 'person' && t - this.wondered > 60) { this.wondered = t; this.again(); } } if (this.quiet) return; let at = t + 0.2;
+  happen({ transfers, producer, turned = [] }: Live, said: (one: Live['transfers'][number]) => string) {
+    const { painter } = this; if (!painter || this.others.size || this.state.side !== 'front' || document.visibilityState === 'hidden') return; const t = seconds(); if (producer) { painter.turn(producer, t); /** Whoever makes blocks is no longer who they were; the network may need a while to say so. */ if (painter.find(producer)?.role === 'person' && t - this.wondered > 60) { this.wondered = t; this.again(); } } /** And whoever has another flower now is asked for at once. */ if (turned.some((one) => painter.find(one))) this.again(); if (this.quiet) return; let at = t + 0.2;
     for (const one of transfers.slice(0, 2)) { const a = painter.find(one.from); const b = painter.find(one.to); if (a && b && a !== b) { const from = at; at = painter.send(a, b, at, one.to); if (one.nft === null) this.says(a, b, said(one), one.token, from - t, at - t); at += 0.3; } } this.go();
   }
   /** The same way once more, for whoever looks at a transfer. */

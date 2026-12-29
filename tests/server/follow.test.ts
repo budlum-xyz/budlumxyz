@@ -68,6 +68,18 @@ describe('while the chain goes on', () => {
   test('a node that does not answer is only waited for', async () => { node.away = true; await assert.rejects(follower.turn(), (error: { later?: boolean }) => error.later === true); node.away = false; await reach(follower); });
 });
 
+describe('a cube gets its flower', () => {
+  const node = new FakeNode(3); const store = new Store(':memory:'); const answers = new Answers(store, { supply: '100000000000000' }); let follower: Follower; const heard: Live[] = [];
+  before(async () => { await node.open(); follower = new Follower(store, new Rpc(node.url)); follower.watch((live) => { heard.push(live); }); await reach(follower); node.make([{ from: ALIS, to: BORA }]); await reach(follower); heard.length = 0; }); after(() => node.close());
+  const joins = (address: string) => node.validators.validators.push({ ...structuredClone(said.validators.validators[0]), address: `0x${address}` } as (typeof node.validators.validators)[number]);
+  test('with the block in which it stakes', async () => { assert.equal(answers.find(ALIS)?.role, 'person'); joins(ALIS); node.make([{ from: ALIS, to: ALIS, type: 'Stake' }]); await reach(follower); assert.equal(heard.length, 1); assert.deepEqual(heard[0]?.turned, [ALIS]); assert.equal(answers.find(ALIS)?.role, 'validator'); });
+  test('with the block in which it registers an application', async () => { heard.length = 0; node.apps.push({ id: 7, name: 'Garden', developer: `0x${ALIS}`, category: 'SocialFi', website_url: 'garden.budlum.com', developer_attested: true, verified: false }); node.make([{ from: ALIS, to: ALIS, type: 'BudlumxyzRegisterApp { name: "Garden" }' }]); await reach(follower); assert.deepEqual(heard[0]?.turned, [ALIS]); assert.equal(answers.find(ALIS)?.role, 'developer'); });
+  test('or a little later, when no block says so; and nothing is said when nothing changed', async () => {
+    heard.length = 0; joins(BORA); for (let i = 0; i < 20; i++) await follower.turn(); assert.equal(heard.length, 1); assert.deepEqual(heard[0]?.turned, [BORA]); assert.deepEqual(heard[0]?.transfers, []); assert.equal(heard[0]?.block, node.blocks.length - 1); assert.equal(answers.find(BORA)?.role, 'validator');
+    heard.length = 0; for (let i = 0; i < 40; i++) await follower.turn(); assert.equal(heard.length, 0); node.make([{ from: ALIS, to: BORA }]); await reach(follower); assert.equal(heard[0]?.turned, undefined);
+  });
+});
+
 test('the kinds of transactions', () => { for (const [type, kind] of [['Transfer', 'send'], ['Delegate { validator: 0x1 }', 'stake'], ['ClaimRewards { validator: 0x1 }', 'reward'], ['BnsSetPrimary', 'name'], ['NftBoost { nft_id: 1, amount: 2 }', 'nft'], ['Bridge(Lock(..))', 'bridge'], ['BridgeBurn(..)', 'bridge'], ['ContractCall', 'app'], ['BudlumxyzRegisterApp { name: "Transfer" }', 'app'], ['Vote', 'other'], ['', 'other']] as const) assert.equal(kindOf(type), kind, type); });
 test('grades', () => { assert.equal(gradeOf(null), 'block'); assert.equal(gradeOf({ finality: 'in_block', grade: null }), 'block'); assert.equal(gradeOf({ finality: 'finalized', grade: null }), 'final'); assert.equal(gradeOf({ finality: 'final', grade: 'triple_family' }), 'triple'); });
 test('only pages of the open web are linked to', () => { assert.equal(linkOf('garden.budlum.com'), 'https://garden.budlum.com/'); for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'http://example.org', 'https://user:pass@example.org', 'https://localhost', '', null, 7]) assert.equal(linkOf(bad), null, String(bad)); });

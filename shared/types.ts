@@ -82,7 +82,7 @@ export type Found =
   | { kind: 'transfer'; transfer: Transfer }
   | { kind: 'place'; place: Place; who: Cube | null };
 /** Something new, as it happens. */
-export type Live = { block: number; at: number; producer: Address | null; transfers: Transfer[] };
+export type Live = { block: number; at: number; producer: Address | null; transfers: Transfer[]; /** Whose cube got a flower, a wider one, or lost it. */ turned?: Address[] };
 export type Page<T> = { list: T[]; /** Asked for with `before`, the next ones; `null` when this was all. */ next: string | null; /** How many there are altogether, where that is known. */ total: number | null };
 
 /** Somebody takes a place. The proof is made by the wallet, see wallet/. */
