@@ -60,7 +60,7 @@ function readBlock(raw: RawBlock, seen: number): Read {
 }
 
 export class Follower {
-  private readonly store: Store; private readonly rpc: Rpc; private readonly say: (text: string) => void; private readonly watchers = new Set<(live: Live) => void>(); private timer: NodeJS.Timeout | null = null; private stopped = false; private turns = 0; private waits = 0; /** Blocks nobody was told of yet. */ private news: Live[] = []; private readonly noes = new Set<string>();
+  private readonly store: Store; private readonly rpc: Rpc; private readonly say: (text: string) => void; private readonly watchers = new Set<(live: Live) => void>(); private timer: NodeJS.Timeout | null = null; private stopped = false; private turns = 0; private waits = 0; /** Blocks nobody was told of yet. */ private news: Live[] = []; /** Somebody staked or registered an application, and nobody looked yet what became of them. */ private roles = false; private readonly noes = new Set<string>();
   /** What the node said last. */ status: RawStatus | null = null; /** When it last answered. */ heard = 0;
   private readonly first: readonly string[]; private readonly chain: number | null;
   constructor(store: Store, rpc: Rpc, { first = [], chain = null, say = () => undefined }: { first?: readonly string[]; chain?: number | null; say?: (text: string) => void } = {}) { this.store = store; this.rpc = rpc; this.first = first; this.chain = chain; this.say = say; }
@@ -97,17 +97,23 @@ export class Follower {
       for (const [i, one] of raw.entries()) {
         if (!one) break; const read = readBlock(one, now - (head - last - 1 - i) * SLOT);
         if (before !== null && read.parent !== before) { if (i > 0) break; if (await this.back(head, last)) return true; throw new NodeError(`block ${read.height} does not follow the one before it`, true); } before = read.hash;
-        store.whole(() => { this.write(read); }); if (head - read.height < NEWS) this.news.push({ block: read.height, at: read.at, producer: read.producer, transfers: store.all<WentRow>(`SELECT ${WENT} FROM transfers t WHERE t.block = ? ORDER BY t.id`, read.height).map(wentOf) });
+        store.whole(() => { this.write(read); }); if (read.went.some(({ kind, word }) => kind === 'stake' || /^Budlumxyz/.test(word))) this.roles = true; if (head - read.height < NEWS) this.news.push({ block: read.height, at: read.at, producer: read.producer, transfers: store.all<WentRow>(`SELECT ${WENT} FROM transfers t WHERE t.block = ? ORDER BY t.id`, read.height).map(wentOf) });
       }
     }
     // The node answers for its last block, whichever was read here: whoever is in many blocks is asked for once, when all of them are read.
     const caught = this.height >= head; const owes = () => store.one('SELECT 1 FROM owed') !== undefined; if (caught || this.turns % 8 === 0) {
       await each(store.all<{ who: string; name: number }>('SELECT who, name FROM owed LIMIT ?', WHO), ({ who, name }) => this.weigh(who, name === 1)); await this.show();
-      if (!owes()) for (const live of this.news.splice(0)) if (this.height - live.block < NEWS) for (const tell of this.watchers) tell(live);
-      if (this.turns > 0 && caught && this.turns % SELDOM === 0) { await this.seldom(); this.round(); } await this.confirm(settled);
+      if (!owes()) {
+        // Whoever became a validator or registered an application is seen with the block in which it happened.
+        if (this.roles && caught) { const turned = await this.seldom(); this.roles = false; const newest = this.news.at(-1); if (newest && turned.length) newest.turned = turned; else this.turned(turned); }
+        for (const live of this.news.splice(0)) if (this.height - live.block < NEWS) for (const tell of this.watchers) tell(live);
+      }
+      if (this.turns > 0 && caught && this.turns % SELDOM === 0) { this.turned(await this.seldom()); this.round(); } await this.confirm(settled);
     }
     this.turns += 1; return !caught || owes() || store.one('SELECT 1 FROM doubts') !== undefined;
   }
+  /** Whose cube has another flower now, when no new block says so: told with the last one, and nothing went in it. */
+  private turned(turned: string[]): void { const last = turned.length ? this.store.one<{ height: number; at: number }>('SELECT height, at FROM blocks ORDER BY height DESC LIMIT 1') : null; if (last) for (const tell of this.watchers) tell({ block: last.height, at: last.at, producer: null, transfers: [], turned }); }
   /** A few after the others everybody comes round once more. So a name that ran out is found, a reward no transfer tells of, and what the node said when it was at a block that it took back before anybody read it. */
   private round(): void {
     const { store } = this; store.whole(() => {
@@ -184,11 +190,13 @@ export class Follower {
     const place = (store.one<{ place: number }>('SELECT max(place) AS place FROM steps WHERE nft = ?', id)?.place ?? 0) + 1; store.run('UPDATE transfers SET nft = ? WHERE id = ?', String(id), went.id); store.run('INSERT INTO steps (nft, place, sender, receiver, at, block, hash) VALUES (?, ?, ?, ?, ?, ?, ?)', id, place, had.owner, owner, went.at, went.block, went.hash);
   }
 
-  /** Validators, applications, and the roles that come from both. A list the node does not have stays as it was. */
-  private async seldom(): Promise<void> {
+  /** Everybody whose cube has a flower, and which. */
+  private flowers(): Map<string, string> { return new Map(this.store.all<{ address: string; role: string }>(`SELECT address, role FROM wallets WHERE role <> 'person'`).map(({ address, role }) => [address, role])); }
+  /** Validators, applications, and the roles that come from both. A list the node does not have stays as it was. Whose role is another one now. */
+  private async seldom(): Promise<string[]> {
     const { store, rpc } = this; const [said, apps] = await Promise.all([this.unless(rpc.ask<RawValidators>('bud_validatorList')), this.unless(this.pages())]);
-    store.whole(() => {
-      if (said) store.run(`UPDATE wallets SET role = 'person', stake = 0 WHERE role = 'validator' OR stake <> 0`);
+    return store.whole(() => {
+      const before = this.flowers(); if (said) store.run(`UPDATE wallets SET role = 'person', stake = 0 WHERE role = 'validator' OR stake <> 0`);
       for (const one of said?.validators ?? []) { const who = bare(one.address); if (!who || who === NOBODY) continue; this.meet(who); const stake = numberOf(one.selfStake ?? one.stake); store.run(`UPDATE wallets SET role = ?, stake = ? WHERE address = ?`, one.active || one.registeredValidatorRole ? 'validator' : 'person', stake, who); }
       const ids = new Set<string>(); for (const one of apps ?? []) {
         const developer = bare(one.developer); const id = String(one.id); const name = textOf(one.name, 60); if (!name || !/^\d{1,18}$/.test(id)) continue; ids.add(id); const had = store.one<{ x: number }>('SELECT x FROM apps WHERE id = ?', id); const category = CATEGORIES[one.category] ?? 'other'; if (developer) this.meet(developer);
@@ -197,6 +205,7 @@ export class Follower {
       }
       if (apps) for (const { id } of store.all<{ id: string }>('SELECT id FROM apps')) if (!ids.has(id)) store.run('DELETE FROM apps WHERE id = ?', id);
       const made = `address IN (SELECT developer FROM apps WHERE developer IS NOT NULL)`; store.run(`UPDATE wallets SET role = 'person' WHERE role = 'developer' AND NOT ${made}`); store.run(`UPDATE wallets SET role = 'developer' WHERE ${made}`);
+      const now = this.flowers(); return [...new Set([...before.keys(), ...now.keys()])].filter((one) => before.get(one) !== now.get(one));
     });
   }
   private async pages(): Promise<RawApp[]> { const out: RawApp[] = []; for (let from = 0; from < 2000; from += 100) { const page = await this.rpc.ask<RawApp[] | null>('bud_hubGetApps', from, 100) ?? []; out.push(...page); if (page.length < 100) break; } return out; }
