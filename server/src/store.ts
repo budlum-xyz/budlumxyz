@@ -20,6 +20,8 @@ CREATE INDEX IF NOT EXISTS transfers_block ON transfers (block);
 CREATE INDEX IF NOT EXISTS transfers_sender ON transfers (sender, id);
 CREATE INDEX IF NOT EXISTS transfers_receiver ON transfers (receiver, id);
 CREATE INDEX IF NOT EXISTS transfers_open ON transfers (block) WHERE grade <> 'triple';
+CREATE INDEX IF NOT EXISTS transfers_app ON transfers (app, sender) WHERE app IS NOT NULL;
+CREATE INDEX IF NOT EXISTS transfers_uses ON transfers (sender, app, at) WHERE app IS NOT NULL;
 CREATE TABLE IF NOT EXISTS wallets (address TEXT PRIMARY KEY, x INTEGER NOT NULL, y INTEGER NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, name TEXT, role TEXT NOT NULL DEFAULT 'person', balance INTEGER NOT NULL DEFAULT 0, stake INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS wallets_place ON wallets (x, y);
 CREATE INDEX IF NOT EXISTS wallets_name ON wallets (name) WHERE name IS NOT NULL;
@@ -32,6 +34,8 @@ CREATE INDEX IF NOT EXISTS apps_developer ON apps (developer);
 CREATE TABLE IF NOT EXISTS nfts (id INTEGER PRIMARY KEY, title TEXT NOT NULL, plain TEXT NOT NULL, tags TEXT NOT NULL, owner TEXT NOT NULL, author TEXT NOT NULL, at INTEGER NOT NULL, object TEXT NOT NULL, open INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS nfts_owner ON nfts (owner);
 CREATE TABLE IF NOT EXISTS steps (nft INTEGER NOT NULL, place INTEGER NOT NULL, sender TEXT, receiver TEXT NOT NULL, at INTEGER NOT NULL, block INTEGER NOT NULL, hash TEXT NOT NULL, PRIMARY KEY (nft, place)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS owed (who TEXT PRIMARY KEY, name INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS doubts (nft INTEGER PRIMARY KEY);
 `;
 
 export type Row = Record<string, string | number | bigint | null | Uint8Array>;
@@ -79,7 +83,7 @@ export const cubeOf = (row: CubeRow): Cube => ({ address: row.address, x: row.x,
 /** The amount is read as text: a sum may be larger than a number holds exactly. */
 export const WENT = `t.id, t.hash, t.block, t.at, t.kind, t.sender, t.receiver, t.token, CAST(t.amount AS TEXT) AS amount, CAST(t.fee AS TEXT) AS fee, t.app, t.nft, t.grade`;
 export type WentRow = { id: number; hash: string; block: number; at: number; kind: Kind; sender: string; receiver: string; token: string; amount: string; fee: string; app: string | null; nft: string | null; grade: Grade };
-export const wentOf = (row: WentRow): Transfer => ({ hash: row.hash, block: row.block, at: row.at, kind: row.kind, from: row.sender, to: row.receiver, token: row.token, amount: row.amount, fee: row.fee, app: row.app, nft: row.nft, grade: row.grade });
+export const wentOf = (row: WentRow): Transfer => ({ hash: row.hash, block: row.block, at: row.at, kind: row.kind, from: row.sender, to: row.receiver, token: row.token, amount: row.amount, fee: row.fee, app: row.app, nft: row.nft || null, grade: row.grade });
 
 /** The team's cubes that no wallet stands on yet: they are the team's all the same. */
 export function teamLeft(taken: ReadonlySet<number>): Cube[] { return TEAM.filter(({ x, y }) => !taken.has(keyOf(x, y))).map(({ x, y, role }) => ({ address: '', name: null, x, y, role, empty: false, claimed: true })); }

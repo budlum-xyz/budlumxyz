@@ -12,7 +12,7 @@ const PLACE = new RegExp(`^(?:x\\s*[:=]?\\s*)?(${NUMBER})\\s*[,;/\\s]\\s*(?:y\\s
 const numberOf = (text = '') => Number(text.replace('−', '-'));
 
 export function readAsked(text: string): Asked {
-  const words = text.trim(); const plain = plainOf(words); const hex = plain.replace(/^0x/, ''); const found = PLACE.exec(plain); const x = found && heardOf(numberOf(found[1] ?? found[3])); const y = found && heardOf(numberOf(found[2] ?? found[4])); const place = x === null || y === null ? null : { x, y };
+  const words = text.trim(); const plain = plainOf(words); const hex = plain.replace(/^0x/, ''); const found = PLACE.exec(plain.replace(/\s+/g, ' ')); const x = found && heardOf(numberOf(found[1] ?? found[3])); const y = found && heardOf(numberOf(found[2] ?? found[4])); const place = x === null || y === null ? null : { x, y };
   return {
     words, plain, address: /^[0-9a-f]{64}$/.test(hex) ? hex : null, name: NAME.test(plain) ? plain : null, place: place && onLand(place) ? place : null,
     block: /^#?\d{1,12}$/.test(plain) ? Number(plain.replace('#', '')) : null,

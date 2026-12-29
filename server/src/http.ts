@@ -12,6 +12,8 @@ const LISTEN = 4000; const LISTEN_EACH = 12;
 const BODY = 16_384; const WIDE = 400;
 
 class Bad extends Error { readonly code: number; constructor(code: number, says: string) { super(says); this.code = code; } }
+/** `//` is a path as well, and not the beginning of a name. */
+const urlOf = (said: string): URL => { try { return new URL(said.startsWith('/') ? `http://land${said}` : said, 'http://land'); } catch { throw new Bad(400, 'the path cannot be read'); } };
 /** Drops that fill up again: whoever asks takes one. */
 class Buckets {
   private readonly all = new Map<string, { left: number; at: number }>(); private readonly most: number; private readonly each: number; constructor(most: number, perSecond: number) { this.most = most; this.each = perSecond; }
@@ -45,17 +47,18 @@ export function serve({ answers, places, watch, well, proxies = 0, say = () => u
     if (long === 3 && one) { if (at === 'wallets' && two === 'ties') return found(answers.ties(one)); if (at === 'tokens' && two === 'holders') return found(answers.holders(one), 'public, max-age=5'); if (at === 'nfts' && two === 'way') return found(answers.way(one)); } throw new Bad(404, 'there is no such path');
   }
   const bodyOf = (request: IncomingMessage) => new Promise<unknown>((go, no) => {
-    const all: Buffer[] = []; let long = 0; request.on('data', (part: Buffer) => { long += part.length; if (long > BODY) { no(new Bad(413, 'too much')); request.destroy(); return; } all.push(part); });
+    // Whoever sends too much is told so: the rest is read and forgotten, for a while.
+    const all: Buffer[] = []; let long = 0; request.on('data', (part: Buffer) => { long += part.length; if (long <= BODY) { all.push(part); return; } all.length = 0; no(new Bad(413, 'too much')); if (long > BODY * 64) request.destroy(); });
     request.on('end', () => { try { go(JSON.parse(Buffer.concat(all).toString('utf8'))); } catch { no(new Bad(400, 'not JSON')); } }); request.on('error', () => no(new Bad(400, 'cut off')));
   });
   const listen = (request: IncomingMessage, response: ServerResponse, who: string) => {
     if (listeners.size >= LISTEN || [...listeners.values()].filter((one) => one === who).length >= LISTEN_EACH) throw new Bad(503, 'too many listen already');
-    heads(response, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' }); response.writeHead(200); response.write('retry: 4000\n\n'); listeners.set(response, who); request.on('close', () => listeners.delete(response));
+    heads(response, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' }); response.writeHead(200); if (request.method === 'HEAD') { response.end(); return; } response.write('retry: 4000\n\n'); listeners.set(response, who); response.on('close', () => listeners.delete(response));
   };
 
   const server = createServer({ requestTimeout: 15_000, headersTimeout: 10_000, maxHeaderSize: 16_384 }, (request, response) => {
     void (async () => {
-      const who = whoAsks(request); const { pathname, searchParams } = new URL(request.url ?? '/', 'http://land'); const path = pathname.split('/').filter(Boolean).map((part) => { try { return decodeURIComponent(part); } catch { throw new Bad(400, 'the path cannot be read'); } }); if (pathname.length > 400) throw new Bad(414, 'the path is too long');
+      const who = whoAsks(request); const { pathname, searchParams } = urlOf(request.url ?? '/'); const path = pathname.split('/').filter(Boolean).map((part) => { try { return decodeURIComponent(part); } catch { throw new Bad(400, 'the path cannot be read'); } }); if (pathname.length > 400) throw new Bad(414, 'the path is too long');
       if (request.method === 'OPTIONS') { heads(response, { 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' }); response.writeHead(204).end(); return; }
       if (path[0] === 'health' && path.length === 1) { const now = well(); tell(response, now.ok ? 200 : 503, now); return; } if (path.shift() !== 'v1') throw new Bad(404, 'there is no such path'); if (!asks.take(who)) throw new Bad(429, 'too often');
       if (request.method === 'POST' && path.length === 1 && path[0] === 'places') {
@@ -64,7 +67,7 @@ export function serve({ answers, places, watch, well, proxies = 0, say = () => u
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') throw new Bad(405, 'only read'); if (path[0] === 'live' && path.length === 1) { listen(request, response, who); return; } const { what, keep } = look(path, searchParams); tell(response, 200, what, keep);
     })().catch((error: unknown) => {
-      if (response.headersSent) { response.end(); return; } if (error instanceof Bad) { if (error.code === 429) response.setHeader('retry-after', '2'); tell(response, error.code, { error: error.message }); return; } say(error instanceof Error ? error.stack ?? error.message : String(error)); tell(response, 500, { error: 'something went wrong here' });
+      if (response.headersSent) { response.end(); return; } if (error instanceof Bad) { if (error.code === 429) response.setHeader('retry-after', '2'); if (error.code === 413) response.setHeader('connection', 'close'); tell(response, error.code, { error: error.message }); return; } say(error instanceof Error ? error.stack ?? error.message : String(error)); tell(response, 500, { error: 'something went wrong here' });
     });
   });
   const stop = watch((live) => { const text = `event: block\nid: ${live.block}\ndata: ${JSON.stringify(live)}\n\n`; for (const response of listeners.keys()) if (!response.write(text) && response.writableLength > 1_000_000) response.destroy(); });

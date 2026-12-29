@@ -25,12 +25,14 @@ Node 22.18 or newer.
 npm ci
 npm run dev          # the page, http://127.0.0.1:5174
 npm run server       # the server, asks http://127.0.0.1:8545 unless BUDLUM_RPC says otherwise
-npm test             # the land, the search, the example network, the server
+npm test             # the land, the search, the example network, the server, and a chain in which everything goes wrong
 npm run build        # checks the types, builds the page and lays it at the root
 npm run preview      # what was built, served as GitHub Pages does it
 npm run test:e2e     # walks through the built page, on a desk and on a phone
 npm run wallet       # builds wallet/ again; needs Rust with wasm32-unknown-unknown
 ```
+
+What goes wrong in no order is tried as well: `tests/server/chaos.test.ts` tells stories of a node that does not answer, answers rubbish or takes blocks back while the server ends and begins again. A story is its number. More of them, or one that failed once more: `CHAOS_SEED=415 CHAOS_STORIES=1 npm test`.
 
 ## How it is published
 
