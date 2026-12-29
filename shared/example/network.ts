@@ -160,7 +160,7 @@ export class Example implements Source {
     for (const one of named.slice(0, 8)) out.push({ kind: 'wallet', who: one.cube });
     for (const one of this.people) for (const site of one.sites) if (site.name.includes(bare) || readAsked(site.title).plain.includes(plain)) out.push({ kind: 'site', site, who: one.cube });
     if (plain) for (const nft of (await this.nfts({ words: plain === 'nft' ? undefined : words })).list.slice(0, 12).filter((one) => plain === 'nft' || readAsked(one.title).plain.startsWith(plain) || plain.length > 2)) out.push({ kind: 'nft', nft });
-    if (/^[0-9a-f]{6,63}$/.test(plain.replace(/^0x/, ''))) for (const one of this.people) if (one.cube.address.startsWith(plain.replace(/^0x/, ''))) out.push({ kind: 'wallet', who: one.cube });
+    if (/^[0-9a-f]{6,63}$/.test(plain.replace(/^0x/, ''))) for (const one of this.people) if (!named.slice(0, 8).includes(one) && one.cube.address.startsWith(plain.replace(/^0x/, ''))) out.push({ kind: 'wallet', who: one.cube });
     if (block !== null && block <= this.height()) out.push({ kind: 'block', block, at: START + block * SLOT }); return out;
   }
   async take({ address, x, y }: Claim): Promise<Taken> {
@@ -173,7 +173,8 @@ export class Example implements Source {
     this.watchers.add(tell); this.timer ??= setInterval(() => this.tick(), 500);
     return () => { this.watchers.delete(tell); if (!this.watchers.size && this.timer) { clearInterval(this.timer); this.timer = null; } };
   }
-  private tick() { const height = this.height(); if (height <= this.told) return; this.told = height; const live = this.make(height); for (const tell of this.watchers) tell(live); }
+  /** A page that slept makes the blocks it missed as well, so that everybody goes on having the same books; only the last one is told. After more than an hour nobody asks for them any more. */
+  private tick() { const height = this.height(); this.told = Math.max(this.told, height - HOUR / SLOT); while (this.told < height) { this.told += 1; const live = this.make(this.told); if (this.told === height) for (const tell of this.watchers) tell(live); } }
   /** What a block has in it comes from its number alone. */
   private make(height: number): Live {
     const next = chance(height * 7919 + 3); const at = START + height * SLOT; const transfers: Transfer[] = [];

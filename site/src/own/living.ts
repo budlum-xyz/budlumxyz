@@ -168,9 +168,9 @@ export class Flowers {
     this.minds = this.minds.filter((mind) => mind.born !== Infinity); this.turns += 1;
   }
   /** Everybody as they are, those at the back first. */
-  poses(t: number, calm = false): { id: string; pose: Pose; x: number; y: number; s: number }[] {
+  poses(t: number, calm = false, /** How deep they breathe, from 0 to 1. */ deep = 1): { id: string; pose: Pose; x: number; y: number; s: number }[] {
     return this.minds.map((mind) => {
-      const { rig, phase, see, who } = mind; const part = calm ? 0 : mind.sees.now(t); const breath = calm ? 0 : who.here ? 1 : 0.4; const w = t * 1.85 + phase; const x = rig.x.now(t); const hop = rig.busy(t) && t < rig.until ? 0.25 : 1; const side = clamp(see[1].v * 0.012, -9, 9) * part;
+      const { rig, phase, see, who } = mind; const part = calm ? 0 : mind.sees.now(t); const breath = calm ? 0 : deep * (who.here ? 1 : 0.4); const w = t * 1.85 + phase; const x = rig.x.now(t); const hop = rig.busy(t) && t < rig.until ? 0.25 : 1; const side = clamp(see[1].v * 0.012, -9, 9) * part;
       const pose = rig.pose(t, { rx: (see[0].x - rig.rx.at(t)) * part * hop, ry: (see[1].x - rig.ry.at(t)) * part * hop, lean: 1.3 * breath * Math.sin(w) + (see[1].x / 48) * 4.5 * part * hop, leaf: 2 * breath * Math.sin(w - 0.5) + side, voice: calm ? 0 : mind.voice });
       return { id: who.id, pose, x, y: rig.y.now(t), s: rig.s.now(t) };
     }).sort((a, b) => a.y - b.y);

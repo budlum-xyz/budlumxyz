@@ -2,14 +2,16 @@
  * Goes after the chain, block by block, and writes down what happened. When
  * the node takes blocks back, they are taken back here as well. What a block
  * does not say (what is in a wallet, its name, who owns an NFT) is asked for
- * those it touched.
+ * those it touched. Whom that is, is written down with the block and crossed
+ * out with the answer: a node that does not answer, or a server that ends in
+ * between, leaves nobody with what they had before.
  */
 import { createHash } from 'node:crypto';
 import { plainOf } from '../../shared/asked.ts';
 import { BUD } from '../../shared/amounts.ts';
 import { canTake, placeFor } from '../../shared/land.ts';
 import { GRADES, type Category, type Grade, type Kind, type Live, type Place } from '../../shared/types.ts';
-import { bare, NOBODY, NodeError, numberOf, type RawApp, type RawBlock, type RawName, type RawNft, type RawReceipt, type RawSite, type RawStatus, type RawTransaction, type RawValidators, type Rpc } from './rpc.ts';
+import { bare, BESIDE, NOBODY, NodeError, numberOf, type RawApp, type RawBlock, type RawName, type RawNft, type RawReceipt, type RawSite, type RawStatus, type RawTransaction, type RawValidators, type Rpc } from './rpc.ts';
 import { type Store, WENT, wentOf, type WentRow } from './store.ts';
 
 /** Milliseconds from block to block. */
@@ -18,10 +20,12 @@ export const SLOT = 3000;
 const AT_ONCE = 24;
 /** Blocks that were told to nobody because they are long past. */
 const NEWS = 12;
-/** How far back a transfer is still asked whether more consensuses confirmed it, and how many are asked in one turn. */
-const OPEN = 1200; const OPEN_AT_ONCE = 40;
-/** What changes without a block saying so is read again after so many turns. */
-const SELDOM = 20;
+/** How far back a transfer is still asked whether more consensuses confirmed it, and how many are asked in one turn. The older it is, the less often: after an eighth of its age. */
+const OPEN = 1200; const OPEN_AT_ONCE = 40; const LESS = SLOT / 8;
+/** So many wallets, and so many NFTs, are asked for in one turn. */
+const WHO = 600; const THINGS = 240; /** Stands among them for those that nobody here has seen yet. */ const NEW = -1;
+/** What changes without a block saying so is read again after so many turns, and so many wallets and NFTs with it, one after the other. */
+const SELDOM = 20; const ROUND = 6;
 
 /** The first word of a transaction's type, and what it is for whoever reads. */
 const KINDS: readonly [RegExp, Kind][] = [
@@ -35,6 +39,12 @@ const higher = (a: Grade, b: Grade) => GRADES.indexOf(a) > GRADES.indexOf(b);
 /** Only pages of the open web are linked to, and nothing that could run in the page. */
 export function linkOf(said: unknown): string | null { if (typeof said !== 'string' || said.length > 400) return null; try { const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(said) ? said : `https://${said}`); return url.protocol === 'https:' && url.hostname.includes('.') && !url.username ? url.href : null; } catch { return null; } }
 const textOf = (said: unknown, most: number) => (typeof said === 'string' ? said.replace(/[\p{C}\u2028\u2029]/gu, '').trim().slice(0, most) : '');
+
+/** A few beside each other. When one fails nothing more is begun, and what is on its way comes to its end first: nothing is written behind somebody's back. */
+async function each<T>(all: readonly T[], work: (one: T) => Promise<void>): Promise<void> {
+  let next = 0; const wrong: unknown[] = []; const go = async () => { while (!wrong.length && next < all.length) { const one = all[next] as T; next += 1; await work(one).catch((error: unknown) => { wrong.push(error); }); } };
+  await Promise.all(Array.from({ length: BESIDE }, go)); if (wrong.length) throw wrong[0];
+}
 
 type Went = { hash: string; from: string; to: string; amount: bigint; fee: bigint; at: number; kind: Kind; word: string };
 type Read = { height: number; hash: string; parent: string; producer: string | null; at: number; went: Went[] };
@@ -50,7 +60,7 @@ function readBlock(raw: RawBlock, seen: number): Read {
 }
 
 export class Follower {
-  private readonly store: Store; private readonly rpc: Rpc; private readonly say: (text: string) => void; private readonly watchers = new Set<(live: Live) => void>(); private timer: NodeJS.Timeout | null = null; private stopped = false; private turns = 0; private waits = 0;
+  private readonly store: Store; private readonly rpc: Rpc; private readonly say: (text: string) => void; private readonly watchers = new Set<(live: Live) => void>(); private timer: NodeJS.Timeout | null = null; private stopped = false; private turns = 0; private waits = 0; /** Blocks nobody was told of yet. */ private news: Live[] = []; private readonly noes = new Set<string>();
   /** What the node said last. */ status: RawStatus | null = null; /** When it last answered. */ heard = 0;
   private readonly first: readonly string[]; private readonly chain: number | null;
   constructor(store: Store, rpc: Rpc, { first = [], chain = null, say = () => undefined }: { first?: readonly string[]; chain?: number | null; say?: (text: string) => void } = {}) { this.store = store; this.rpc = rpc; this.first = first; this.chain = chain; this.say = say; }
@@ -76,86 +86,118 @@ export class Follower {
   async turn(): Promise<boolean> {
     const { store, rpc } = this; const status = await rpc.ask<RawStatus>('bud_getStatus'); const chain = Number(numberOf(status.chainId)); const head = Number(numberOf(status.blockNumber)); const settled = Number(numberOf(status.finalizedHeight ?? 0));
     if (this.chain !== null && chain !== this.chain) throw new WrongChain(`the node is on chain ${chain}, not on ${this.chain}`); const had = store.note('chain'); if (had !== null && had !== String(chain)) throw new WrongChain(`what is kept here is of chain ${had}, the node is on ${chain}`); if (had === null) store.write('chain', String(chain));
-    this.status = { blockNumber: head, finalizedHeight: settled, chainId: chain }; this.heard = Date.now(); const last = this.height; if (last < 0) this.begin();
+    this.status = { blockNumber: head, finalizedHeight: settled, chainId: chain }; this.heard = Date.now(); const last = this.height;
+    // The applications come first: what goes to one counts as a use of it.
+    if (this.turns === 0) { this.begin(last < 0); await this.seldom(); }
     // The node has fewer blocks than there are here, or it has rested a while: it may have changed its mind.
     if (last > head || (last === head && this.turns % SELDOM === SELDOM - 1)) await this.back(head, last);
     const to = Math.min(head, last + AT_ONCE); if (to > last) {
       const now = Date.now(); const raw = await Promise.all(Array.from({ length: to - last }, (_, i) => rpc.ask<RawBlock | null>('bud_getBlockByNumber', last + 1 + i))); let before = last >= 0 ? store.one<{ hash: string }>('SELECT hash FROM blocks WHERE height = ?', last)?.hash ?? null : null;
-      const touched = new Set<string>(); const named = new Set<string>(); let things = false; const news: Live[] = [];
+      if (!raw[0]) throw new NodeError(`block ${last + 1} is not there`, true);
       for (const [i, one] of raw.entries()) {
         if (!one) break; const read = readBlock(one, now - (head - last - 1 - i) * SLOT);
-        if (before !== null && read.parent !== before) { if (i === 0) { await this.back(head, last); return true; } break; } before = read.hash;
-        for (const who of store.whole(() => this.write(read))) named.add(who); for (const who of [read.producer, ...read.went.flatMap(({ from, to: other }) => [from, other])]) if (who && who !== NOBODY) touched.add(who);
-        for (const went of read.went) { if (went.kind === 'name') named.add(went.from).add(went.to); if (went.kind === 'nft') things = true; }
-        if (head - read.height < NEWS) news.push({ block: read.height, at: read.at, producer: read.producer, transfers: store.all<WentRow>(`SELECT ${WENT} FROM transfers t WHERE t.block = ? ORDER BY t.id`, read.height).map(wentOf) });
+        if (before !== null && read.parent !== before) { if (i > 0) break; if (await this.back(head, last)) return true; throw new NodeError(`block ${read.height} does not follow the one before it`, true); } before = read.hash;
+        store.whole(() => { this.write(read); }); if (head - read.height < NEWS) this.news.push({ block: read.height, at: read.at, producer: read.producer, transfers: store.all<WentRow>(`SELECT ${WENT} FROM transfers t WHERE t.block = ? ORDER BY t.id`, read.height).map(wentOf) });
       }
-      await this.weigh([...touched]); await this.call([...named]); if (things) await this.show(); for (const live of news) for (const tell of this.watchers) tell(live);
     }
-    const caught = this.height >= head; if (this.turns === 0 || (caught && this.turns % SELDOM === 0)) await this.seldom(); if (caught || this.turns % 8 === 0) await this.confirm(settled); this.turns += 1; return !caught;
+    // The node answers for its last block, whichever was read here: whoever is in many blocks is asked for once, when all of them are read.
+    const caught = this.height >= head; const owes = () => store.one('SELECT 1 FROM owed') !== undefined; if (caught || this.turns % 8 === 0) {
+      await each(store.all<{ who: string; name: number }>('SELECT who, name FROM owed LIMIT ?', WHO), ({ who, name }) => this.weigh(who, name === 1)); await this.show();
+      if (!owes()) for (const live of this.news.splice(0)) if (this.height - live.block < NEWS) for (const tell of this.watchers) tell(live);
+      if (this.turns > 0 && caught && this.turns % SELDOM === 0) { await this.seldom(); this.round(); } await this.confirm(settled);
+    }
+    this.turns += 1; return !caught || owes() || store.one('SELECT 1 FROM doubts') !== undefined;
   }
-
-  /** Back to the last block that the node has as well: what came after it never happened. */
-  private async back(head: number, last: number): Promise<void> {
-    const { store, rpc } = this; let at = Math.min(last, head); const own = (height: number) => store.one<{ hash: string }>('SELECT hash FROM blocks WHERE height = ?', height)?.hash;
-    for (; at >= 0; at -= 1) { const one = await rpc.ask<RawBlock | null>('bud_getBlockByNumber', at); if (one && bare(one.hash) === own(at)) break; if (last - at > 5000) throw new WrongChain('the node has another history than what is kept here'); }
-    if (at < 0) throw new WrongChain('the node has another first block than what is kept here'); if (at === last) return; this.say(`${last - at} blocks were taken back, from ${at + 1} on`);
-    const hit = store.all<{ who: string }>('SELECT sender AS who FROM transfers WHERE block > ? UNION SELECT receiver FROM transfers WHERE block > ? UNION SELECT producer FROM blocks WHERE height > ? AND producer IS NOT NULL', at, at, at).map((one) => one.who);
-    store.whole(() => { store.run('DELETE FROM steps WHERE block > ? AND place > 0', at); store.run('DELETE FROM transfers WHERE block > ?', at); store.run('DELETE FROM blocks WHERE height > ?', at); }); await this.weigh(hit); await this.call(hit); await this.show(true);
-  }
-  /** Those the first block gave something to are there from the beginning. */
-  private begin(): void { this.store.whole(() => { for (const one of this.first) if (one !== NOBODY) this.store.meet(one); }); }
-
-  /** A block and what is in it. Gives back who was seen for the first time. */
-  private write({ height, hash, parent, producer, at, went }: Read): string[] {
-    const { store } = this; const fresh: string[] = []; const meet = (who: string | null) => { if (who && who !== NOBODY && store.meet(who)) fresh.push(who); }; store.run('INSERT INTO blocks (height, hash, parent, at, producer) VALUES (?, ?, ?, ?, ?)', height, hash, parent, at, producer); meet(producer);
-    for (const one of went) {
-      meet(one.from); meet(one.to); const app = one.kind === 'app' || one.kind === 'send' ? store.one<{ id: string }>('SELECT id FROM apps WHERE developer = ? ORDER BY id LIMIT 1', one.to)?.id ?? null : null; const kind: Kind = app ? 'app' : one.kind;
-      store.run('INSERT OR IGNORE INTO transfers (hash, block, at, kind, sender, receiver, token, amount, fee, app) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', one.hash, height, one.at, kind, one.from, one.to, BUD, one.amount, one.fee, app);
-    } return fresh;
-  }
-  /** What is in these wallets now. */
-  private async weigh(who: readonly string[]): Promise<void> { const { store, rpc } = this; const has = await Promise.all(who.map(async (one) => [one, numberOf(await rpc.ask<string>('bud_getBalance', one))] as const)); store.whole(() => { for (const [one, amount] of has) store.run('UPDATE wallets SET balance = ? WHERE address = ?', amount, one); }); }
-  /** Their names, and whether a site stands under one. */
-  private async call(who: readonly string[]): Promise<void> {
-    const { store, rpc } = this; const now = Date.now();
-    const said = await Promise.all(who.map(async (address) => { const [first, all] = await Promise.all([rpc.ask<string | null>('bud_bnsReverseResolve', address), rpc.ask<RawName[] | { names?: RawName[] } | null>('bud_bnsListNamesByOwner', address)]); const list = (Array.isArray(all) ? all : all?.names ?? []).filter((one) => !one.is_expired).map((one) => plainOf(one.name)).filter((one) => /^[a-z0-9.-]{1,80}\.bud$/.test(one)); const sites = new Set<string>(); for (const name of list.slice(0, 20)) { const full = await rpc.ask<RawSite>('bud_bnsResolveFull', name); if (full?.content && !full.is_expired) sites.add(name); } return { address, name: first ? plainOf(first) : list[0] ?? null, list, sites }; }));
-    store.whole(() => { for (const { address, name, list, sites } of said) { store.run('UPDATE wallets SET name = ? WHERE address = ?', name, address); store.run('DELETE FROM names WHERE address = ?', address); for (const one of list) store.run('INSERT INTO names (name, address, site, at) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET address = excluded.address, site = excluded.site', one, address, sites.has(one) ? 1 : 0, now); } });
-  }
-
-  /** NFTs: the new ones, and for those that changed hands, from whom to whom. The chain says who sent one and not which, so the owner before and after tell it. */
-  private async show(all = false): Promise<void> {
-    const { store, rpc } = this; const feed = await rpc.ask<RawNft[] | null>('bud_socialGetFeed', 100) ?? []; const found = new Map(feed.map((one) => [Number(one.id), one])); const last = store.one<{ id: number | null }>('SELECT max(id) AS id FROM nfts')?.id ?? 0; const least = Math.min(...found.keys(), Infinity);
-    const missing = Number.isFinite(least) ? Array.from({ length: Math.max(0, Math.min(least - 1 - last, 2000)) }, (_, i) => last + 1 + i) : []; const from = Number(store.note('things') ?? '-1');
-    const moved = store.all<{ id: number }>(all ? 'SELECT id FROM nfts WHERE gone = 0' : `SELECT DISTINCT n.id FROM nfts n JOIN transfers t ON t.sender = n.owner WHERE t.kind = 'nft' AND t.block > ${Number.isInteger(from) ? from : -1} AND n.gone = 0`).map((one) => one.id).filter((id) => !found.has(id)); const gone: number[] = [];
-    await Promise.all([...missing, ...moved].map(async (id) => { const one = await rpc.ask<RawNft | null>('bud_socialGetPost', id); if (one) found.set(id, one); else gone.push(id); }));
-    store.whole(() => {
-      for (const [id, one] of [...found].sort(([a], [b]) => a - b)) {
-        const owner = bare(one.owner); const object = bare(one.object); if (!owner || !object || !Number.isSafeInteger(id)) continue; store.meet(owner); const had = store.one<{ owner: string }>('SELECT owner FROM nfts WHERE id = ?', id);
-        if (!had) {
-          const born = store.one<{ hash: string; block: number; at: number; id: number }>(`SELECT id, hash, block, at FROM transfers WHERE kind = 'nft' AND sender = ? AND nft IS NULL ORDER BY id LIMIT 1`, owner); const title = textOf(one.bud?.name, 80) || `NFT ${id}`; const tags = (Array.isArray(one.bud?.tags) ? one.bud.tags : []).map((tag) => textOf(tag, 24)).filter(Boolean).slice(0, 6); const at = born?.at ?? Date.now();
-          store.run('INSERT INTO nfts (id, title, plain, tags, owner, author, at, object, open) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, title, plainOf(`${title} ${tags.join(' ')}`), JSON.stringify(tags), owner, owner, at, object, /public|open/i.test(one.visibility) ? 1 : 0); store.run('INSERT INTO steps (nft, place, sender, receiver, at, block, hash) VALUES (?, 0, NULL, ?, ?, ?, ?)', id, owner, at, born?.block ?? this.height, born?.hash ?? object); if (born) store.run('UPDATE transfers SET nft = ? WHERE id = ?', String(id), born.id); continue;
-        }
-        if (had.owner === owner) continue; const went = store.one<{ hash: string; block: number; at: number; id: number }>(`SELECT id, hash, block, at FROM transfers WHERE kind = 'nft' AND sender = ? AND receiver = ? AND nft IS NULL ORDER BY id DESC LIMIT 1`, had.owner, owner); const place = (store.one<{ place: number }>('SELECT max(place) AS place FROM steps WHERE nft = ?', id)?.place ?? 0) + 1;
-        store.run('UPDATE nfts SET owner = ?, gone = 0 WHERE id = ?', owner, id); if (went) { store.run('UPDATE transfers SET nft = ? WHERE id = ?', String(id), went.id); store.run('INSERT INTO steps (nft, place, sender, receiver, at, block, hash) VALUES (?, ?, ?, ?, ?, ?, ?)', id, place, had.owner, owner, went.at, went.block, went.hash); }
-      }
-      for (const id of gone) store.run('UPDATE nfts SET gone = 1 WHERE id = ?', id); store.write('things', String(this.height));
+  /** A few after the others everybody comes round once more. So a name that ran out is found, a reward no transfer tells of, and what the node said when it was at a block that it took back before anybody read it. */
+  private round(): void {
+    const { store } = this; store.whole(() => {
+      const who = store.all<{ address: string }>('SELECT address FROM wallets WHERE address > ? ORDER BY address LIMIT ?', store.note('round') ?? '', ROUND); for (const { address } of who) this.owe(address, true); store.write('round', who.length < ROUND ? '' : who.at(-1)?.address ?? '');
+      const nfts = store.all<{ id: number }>('SELECT id FROM nfts WHERE id > ? ORDER BY id LIMIT ?', Number(store.note('round of nfts') ?? -1), ROUND); for (const { id } of nfts) store.run('INSERT OR IGNORE INTO doubts (nft) VALUES (?)', id); store.write('round of nfts', String(nfts.length < ROUND ? -1 : nfts.at(-1)?.id ?? -1));
     });
   }
+  /** What the node will never answer is left out, and the rest goes on without it. For everything else one waits and asks again. */
+  private async unless<T>(asked: Promise<T>): Promise<T | undefined> { return asked.catch((error: unknown) => { if (!(error instanceof NodeError) || error.later) throw error; if (this.noes.size < 50 && !this.noes.has(error.message)) { this.noes.add(error.message); this.say(error.message); } return undefined; }); }
 
-  /** Validators, applications, and the roles that come from both. */
-  private async seldom(): Promise<void> {
-    const { store, rpc } = this; const [{ validators }, apps] = await Promise.all([rpc.ask<RawValidators>('bud_validatorList'), this.pages()]);
+  /** Back to the last block that the node has as well: what came after it never happened. Whether there was any. A node that has fewer blocks, and all of them the same, is only behind. */
+  private async back(head: number, last: number): Promise<boolean> {
+    const { store, rpc } = this; const top = Math.min(last, head); let at = top; const own = (height: number) => store.one<{ hash: string }>('SELECT hash FROM blocks WHERE height = ?', height)?.hash;
+    for (; at >= 0; at -= 1) { const one = await rpc.ask<RawBlock | null>('bud_getBlockByNumber', at); if (one && bare(one.hash) === own(at)) break; if (last - at > 5000) throw new WrongChain('the node has another history than what is kept here'); }
+    if (at < 0) throw new WrongChain('the node has another first block than what is kept here'); if (at === top) return false; this.say(`${last - at} blocks were taken back, from ${at + 1} on`); this.news = this.news.filter((live) => live.block <= at);
     store.whole(() => {
-      store.run(`UPDATE wallets SET role = 'person', stake = 0 WHERE role <> 'person' OR stake <> 0`);
-      for (const one of validators ?? []) { const who = bare(one.address); if (!who || who === NOBODY) continue; store.meet(who); const stake = numberOf(one.selfStake ?? one.stake); store.run(`UPDATE wallets SET role = ?, stake = ? WHERE address = ?`, one.active || one.registeredValidatorRole ? 'validator' : 'person', stake, who); }
-      const ids = new Set<string>(); for (const one of apps) {
-        const developer = bare(one.developer); const id = String(one.id); const name = textOf(one.name, 60); if (!name || !/^\d{1,18}$/.test(id)) continue; ids.add(id); const had = store.one<{ x: number }>('SELECT x FROM apps WHERE id = ?', id); const category = CATEGORIES[one.category] ?? 'other'; if (developer && developer !== NOBODY) { store.meet(developer); store.run(`UPDATE wallets SET role = 'developer' WHERE address = ?`, developer); }
+      store.run('INSERT INTO owed (who, name) SELECT sender, 1 FROM transfers WHERE block > ?1 UNION SELECT receiver, 1 FROM transfers WHERE block > ?1 UNION SELECT producer, 1 FROM blocks WHERE height > ?1 AND producer IS NOT NULL ON CONFLICT (who) DO UPDATE SET name = 1', at); store.run('INSERT OR IGNORE INTO doubts (nft) SELECT ? UNION SELECT id FROM nfts WHERE owner IN (SELECT who FROM owed)', NEW);
+      // An NFT goes back to whoever had it then, so that the same sale is seen when it happens again; and one that was made since was never made: its number may be another one's.
+      store.run('UPDATE nfts SET owner = (SELECT s.sender FROM steps s WHERE s.nft = nfts.id AND s.place > 0 AND s.block > ?1 ORDER BY s.place LIMIT 1) WHERE id IN (SELECT nft FROM steps WHERE place > 0 AND block > ?1)', at);
+      const first = store.one<{ id: number | null }>('SELECT min(nft) AS id FROM steps WHERE place = 0 AND block > ?', at)?.id ?? null; if (first !== null) { store.write('seen', String(Math.min(this.seen, first - 1))); store.run('DELETE FROM nfts WHERE id IN (SELECT nft FROM steps WHERE place = 0 AND block > ?)', at); store.run('DELETE FROM steps WHERE nft NOT IN (SELECT id FROM nfts)'); }
+      store.run('DELETE FROM steps WHERE block > ? AND place > 0', at); store.run('DELETE FROM transfers WHERE block > ?', at); store.run('DELETE FROM blocks WHERE height > ?', at);
+    }); return true;
+  }
+  /** Those the first block gave something to are there from the beginning; and what is new among the NFTs is looked for once. */
+  private begin(fresh: boolean): void { const { store } = this; store.whole(() => { if (fresh) for (const one of this.first) this.meet(one); store.run('INSERT OR IGNORE INTO doubts (nft) VALUES (?)', NEW); }); }
+
+  /** Somebody of whom one has to know what is in the wallet, and the names where they may be others than before. */
+  private owe(who: string, named: boolean): void { this.store.run('INSERT INTO owed (who, name) VALUES (?, ?) ON CONFLICT (who) DO UPDATE SET name = max(name, excluded.name)', who, named ? 1 : 0); }
+  /** Whoever is seen for the first time is asked for everything. */
+  private meet(who: string): void { if (who !== NOBODY && this.store.meet(who)) this.owe(who, true); }
+  /** A block and what is in it. */
+  private write({ height, hash, parent, producer, at, went }: Read): void {
+    const { store } = this; const touch = (who: string | null, named = false) => { if (who && who !== NOBODY) { const fresh = store.meet(who); this.owe(who, fresh || named); } }; store.run('INSERT INTO blocks (height, hash, parent, at, producer) VALUES (?, ?, ?, ?, ?)', height, hash, parent, at, producer); touch(producer);
+    for (const one of went) {
+      touch(one.from, one.kind === 'name'); touch(one.to, one.kind === 'name'); if (one.kind === 'nft') store.run('INSERT OR IGNORE INTO doubts (nft) SELECT ? UNION SELECT id FROM nfts WHERE owner = ? AND gone = 0', NEW, one.from);
+      const app = one.kind === 'app' || one.kind === 'send' ? store.one<{ id: string }>('SELECT id FROM apps WHERE developer = ? ORDER BY id LIMIT 1', one.to)?.id ?? null : null; const kind: Kind = app ? 'app' : one.kind; /** Only one that is made or sent is one hand of its way; for the others it stays empty which NFT it was. */ const nft = one.kind === 'nft' && !/^Nft(Mint|Transfer)$/.test(one.word) ? '' : null;
+      store.run('INSERT OR IGNORE INTO transfers (hash, block, at, kind, sender, receiver, token, amount, fee, app, nft) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', one.hash, height, one.at, kind, one.from, one.to, BUD, one.amount, one.fee, app, nft);
+    }
+  }
+  /** What is in this wallet now, and what it is called where that may have changed. */
+  private async weigh(who: string, named: boolean): Promise<void> {
+    const { store, rpc } = this; const [has, said] = await Promise.all([this.unless(rpc.ask<string>('bud_getBalance', who).then(numberOf)), named ? this.unless(this.call(who)) : undefined]);
+    store.whole(() => {
+      if (has !== undefined) store.run('UPDATE wallets SET balance = ? WHERE address = ?', has, who);
+      if (said) { const now = Date.now(); store.run('UPDATE wallets SET name = ? WHERE address = ?', said.name, who); store.run('DELETE FROM names WHERE address = ? AND name NOT IN (SELECT value FROM json_each(?))', who, JSON.stringify(said.list)); for (const one of said.list) store.run('INSERT INTO names (name, address, site, at) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET address = excluded.address, site = excluded.site, at = iif(address = excluded.address, at, excluded.at)', one, who, said.sites.has(one) ? 1 : 0, now); }
+      store.run('DELETE FROM owed WHERE who = ?', who);
+    });
+  }
+  /** Its names, and whether a site stands under one. */
+  private async call(who: string): Promise<{ name: string | null; list: string[]; sites: Set<string> }> {
+    const { rpc } = this; const [first, all] = await Promise.all([rpc.ask<string | null>('bud_bnsReverseResolve', who), rpc.ask<RawName[] | { names?: RawName[] } | null>('bud_bnsListNamesByOwner', who)]); const list = (Array.isArray(all) ? all : all?.names ?? []).filter((one) => !one.is_expired).map((one) => plainOf(one.name)).filter((one) => /^[a-z0-9.-]{1,80}\.bud$/.test(one));
+    const sites = new Set<string>(); for (const name of list.slice(0, 20)) { const full = await rpc.ask<RawSite>('bud_bnsResolveFull', name); if (full?.content && !full.is_expired) sites.add(name); } return { name: first ? plainOf(first) : list[0] ?? null, list, sites };
+  }
+
+  /** The highest number of an NFT that was looked for; the first one has the number 0. */
+  private get seen(): number { return Number(this.store.note('seen') ?? -1); }
+  /** NFTs: those that may have changed hands, and then the new ones, the oldest first: however many there are, none is left out. What is not there yet after this turn comes in the next. */
+  private async show(): Promise<void> {
+    const { store, rpc } = this; const post = (id: number) => this.unless(rpc.ask<RawNft | null>('bud_socialGetPost', id));
+    await each(store.all<{ id: number }>('SELECT nft AS id FROM doubts WHERE nft >= 0 ORDER BY nft LIMIT ?', THINGS), async ({ id }) => { const one = await post(id); store.whole(() => { if (one) this.hang(id, one); else if (one === null) store.run('UPDATE nfts SET gone = 1 WHERE id = ?', id); store.run('DELETE FROM doubts WHERE nft = ?', id); }); });
+    if (!store.one('SELECT 1 FROM doubts WHERE nft = ?', NEW)) return; const feed = (await this.unless(rpc.ask<RawNft[] | null>('bud_socialGetFeed', 100)) ?? []).filter(({ id }) => Number.isSafeInteger(id) && id >= 0).sort((a, b) => a.id - b.id); let { seen } = this; const least = feed[0]?.id ?? 0;
+    for (const end = Math.min(least - 1, seen + THINGS); seen < end;) { const ids = Array.from({ length: Math.min(AT_ONCE, end - seen) }, (_, i) => seen + 1 + i); const some = await Promise.all(ids.map(post)); seen += ids.length; store.whole(() => { some.forEach((one, i) => { if (one) this.hang(ids[i] ?? -1, one); }); store.write('seen', String(seen)); }); }
+    if (seen >= least - 1) store.whole(() => { for (const one of feed) this.hang(one.id, one); store.write('seen', String(Math.max(seen, feed.at(-1)?.id ?? -1))); store.run('DELETE FROM doubts WHERE nft = ?', NEW); });
+  }
+  /** What the node says of one NFT. The chain says who sent one and not which, so the owner before and after tell it. */
+  private hang(id: number, one: RawNft): void {
+    const { store } = this; const owner = bare(one.owner); const object = bare(one.object); if (!owner || !object) return; this.meet(owner); const had = store.one<{ owner: string }>('SELECT owner FROM nfts WHERE id = ?', id);
+    const title = textOf(one.bud?.name, 80) || `NFT ${id}`; const tags = (Array.isArray(one.bud?.tags) ? one.bud.tags : []).map((tag) => textOf(tag, 24)).filter(Boolean).slice(0, 6); const looks = [title, plainOf(`${title} ${tags.join(' ')}`), JSON.stringify(tags), object, /public|open/i.test(one.visibility) ? 1 : 0, owner] as const; type Went = { hash: string; block: number; at: number; id: number };
+    if (!had) {
+      const born = store.one<Went>(`SELECT id, hash, block, at FROM transfers WHERE kind = 'nft' AND sender = ?1 AND receiver = ?1 AND nft IS NULL ORDER BY id LIMIT 1`, owner); const at = born?.at ?? Date.now(); store.run('INSERT INTO nfts (title, plain, tags, object, open, owner, id, author, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', ...looks, id, owner, at);
+      store.run('INSERT INTO steps (nft, place, sender, receiver, at, block, hash) VALUES (?, 0, NULL, ?, ?, ?, ?)', id, owner, at, born?.block ?? this.height, born?.hash ?? object); if (born) store.run('UPDATE transfers SET nft = ? WHERE id = ?', String(id), born.id); return;
+    }
+    store.run('UPDATE nfts SET title = ?, plain = ?, tags = ?, object = ?, open = ?, owner = ?, gone = 0 WHERE id = ?', ...looks, id); if (had.owner === owner) return; const went = store.one<Went>(`SELECT id, hash, block, at FROM transfers WHERE kind = 'nft' AND sender = ? AND receiver = ? AND nft IS NULL ORDER BY id DESC LIMIT 1`, had.owner, owner); if (!went) return;
+    const place = (store.one<{ place: number }>('SELECT max(place) AS place FROM steps WHERE nft = ?', id)?.place ?? 0) + 1; store.run('UPDATE transfers SET nft = ? WHERE id = ?', String(id), went.id); store.run('INSERT INTO steps (nft, place, sender, receiver, at, block, hash) VALUES (?, ?, ?, ?, ?, ?, ?)', id, place, had.owner, owner, went.at, went.block, went.hash);
+  }
+
+  /** Validators, applications, and the roles that come from both. A list the node does not have stays as it was. */
+  private async seldom(): Promise<void> {
+    const { store, rpc } = this; const [said, apps] = await Promise.all([this.unless(rpc.ask<RawValidators>('bud_validatorList')), this.unless(this.pages())]);
+    store.whole(() => {
+      if (said) store.run(`UPDATE wallets SET role = 'person', stake = 0 WHERE role = 'validator' OR stake <> 0`);
+      for (const one of said?.validators ?? []) { const who = bare(one.address); if (!who || who === NOBODY) continue; this.meet(who); const stake = numberOf(one.selfStake ?? one.stake); store.run(`UPDATE wallets SET role = ?, stake = ? WHERE address = ?`, one.active || one.registeredValidatorRole ? 'validator' : 'person', stake, who); }
+      const ids = new Set<string>(); for (const one of apps ?? []) {
+        const developer = bare(one.developer); const id = String(one.id); const name = textOf(one.name, 60); if (!name || !/^\d{1,18}$/.test(id)) continue; ids.add(id); const had = store.one<{ x: number }>('SELECT x FROM apps WHERE id = ?', id); const category = CATEGORIES[one.category] ?? 'other'; if (developer) this.meet(developer);
         if (had) store.run('UPDATE apps SET name = ?, category = ?, developer = ?, url = ?, verified = ?, attested = ? WHERE id = ?', name, category, developer, linkOf(one.website_url), one.verified ? 1 : 0, one.developer_attested ? 1 : 0, id);
         else { const { x, y } = this.stall(id); store.run('INSERT INTO apps (id, name, category, developer, url, verified, attested, x, y) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, name, category, developer, linkOf(one.website_url), one.verified ? 1 : 0, one.developer_attested ? 1 : 0, x, y); }
       }
-      for (const { id } of store.all<{ id: string }>('SELECT id FROM apps')) if (!ids.has(id)) store.run('DELETE FROM apps WHERE id = ?', id);
+      if (apps) for (const { id } of store.all<{ id: string }>('SELECT id FROM apps')) if (!ids.has(id)) store.run('DELETE FROM apps WHERE id = ?', id);
+      const made = `address IN (SELECT developer FROM apps WHERE developer IS NOT NULL)`; store.run(`UPDATE wallets SET role = 'person' WHERE role = 'developer' AND NOT ${made}`); store.run(`UPDATE wallets SET role = 'developer' WHERE ${made}`);
     });
-    if (this.turns === 0) await this.show();
   }
   private async pages(): Promise<RawApp[]> { const out: RawApp[] = []; for (let from = 0; from < 2000; from += 100) { const page = await this.rpc.ask<RawApp[] | null>('bud_hubGetApps', from, 100) ?? []; out.push(...page); if (page.length < 100) break; } return out; }
   /** An application stands on four cubes beside each other; its number says where. */
@@ -164,9 +206,11 @@ export class Follower {
   /** How many consensuses confirmed what is not yet confirmed by all. */
   private async confirm(settled: number): Promise<void> {
     const { store, rpc } = this; const { height } = this; const now = Date.now(); store.run(`UPDATE transfers SET grade = 'final' WHERE grade = 'block' AND block <= ?`, settled); store.run(`UPDATE blocks SET grade = 'final' WHERE grade = 'block' AND height <= ?`, settled);
-    const open = store.all<{ hash: string; block: number; grade: Grade }>(`SELECT hash, block, grade FROM transfers WHERE grade <> 'triple' AND block > ? AND asked < ? ORDER BY asked, block DESC LIMIT ?`, height - OPEN, now - SLOT * 2, OPEN_AT_ONCE); if (!open.length) return;
-    const said = await Promise.all(open.map(async (one) => ({ ...one, now: gradeOf(await rpc.ask<RawReceipt>('bud_getTransactionReceipt', `0x${one.hash}`)) })));
-    store.whole(() => { for (const one of said) { const grade = higher(one.now, one.grade) ? one.now : one.grade; store.run('UPDATE transfers SET grade = ?, asked = ? WHERE hash = ?', grade, now, one.hash); const block = store.one<{ grade: Grade }>('SELECT grade FROM blocks WHERE height = ?', one.block); if (block && higher(grade, block.grade)) store.run('UPDATE blocks SET grade = ? WHERE height = ?', grade, one.block); } });
+    const open = store.all<{ hash: string; block: number; grade: Grade }>(`SELECT hash, block, grade FROM transfers WHERE grade <> 'triple' AND block > ? AND asked < ? - (? - block) * ? ORDER BY asked, block DESC LIMIT ?`, height - OPEN, now - SLOT * 2, height, LESS, OPEN_AT_ONCE);
+    await each(open, async (one) => {
+      const said = gradeOf(await this.unless(rpc.ask<RawReceipt>('bud_getTransactionReceipt', `0x${one.hash}`)) ?? null); const grade = higher(said, one.grade) ? said : one.grade;
+      store.whole(() => { store.run('UPDATE transfers SET grade = ?, asked = ? WHERE hash = ?', grade, now, one.hash); const block = store.one<{ grade: Grade }>('SELECT grade FROM blocks WHERE height = ?', one.block); if (block && higher(grade, block.grade)) store.run('UPDATE blocks SET grade = ? WHERE height = ?', grade, one.block); });
+    });
   }
 }
 /** Nothing can be done about it from here: it is another chain. */

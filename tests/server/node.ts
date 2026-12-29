@@ -8,12 +8,17 @@ import type { RawApp, RawBlock, RawNft, RawReceipt, RawStatus, RawTransaction, R
 type Said = { status: RawStatus; blocks: RawBlock[]; receipts: Record<string, RawReceipt>; balances: Record<string, string>; validators: RawValidators };
 export const said = JSON.parse(gunzipSync(readFileSync(new URL('../fixtures/node.json.gz', import.meta.url))).toString('utf8')) as Said;
 export const word = (n: number) => n.toString(16).padStart(64, '0');
+/** `no` is meant; everything else may be answered in a moment. */
+export type Trouble = 'often' | 'down' | 'cut' | 'rubbish' | 'busy' | 'no';
 
 export class FakeNode {
   chain = 45262; settled = 0; blocks: RawBlock[]; receipts: Record<string, RawReceipt>; balances: Record<string, string>; validators: RawValidators = structuredClone(said.validators); apps: RawApp[] = []; nfts: RawNft[] = []; names: Record<string, string[]> = {}; sites = new Set<string>(); /** Says no to everything. */ away = false; asked = 0; url = '';
+  /** What goes wrong with a question, or nothing: too many of them, no answer, a line that is cut, something that is no answer, or a no in words. */ trouble: ((method: string, params: unknown[]) => Trouble | null) | null = null;
   private readonly server = createServer((request, response) => {
     let text = ''; request.on('data', (part: Buffer) => { text += part.toString('utf8'); }); request.on('end', () => {
-      this.asked += 1; if (this.away) { response.writeHead(503).end(); return; } const { id, method, params } = JSON.parse(text) as { id: number; method: string; params: unknown[] }; const result = this.answer(method, params);
+      this.asked += 1; if (this.away) { response.writeHead(503).end(); return; } const { id, method, params } = JSON.parse(text) as { id: number; method: string; params: unknown[] };
+      const trouble = this.trouble?.(method, params) ?? null; if (trouble === 'cut') { request.socket.destroy(); return; } if (trouble === 'often') { response.writeHead(429).end(); return; } if (trouble === 'down') { response.writeHead(502).end('<html>bad gateway</html>'); return; } if (trouble === 'rubbish') { response.end('<html>'); return; } if (trouble === 'busy') { response.end(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32005, message: 'Too many requests' } })); return; } if (trouble === 'no') { response.end(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message: `${method} is not known` } })); return; }
+      const result = this.answer(method, params);
       response.setHeader('content-type', 'application/json'); response.end(JSON.stringify(result === undefined ? { jsonrpc: '2.0', id, error: { code: -32601, message: `${method} is not known` } } : { jsonrpc: '2.0', id, result }));
     });
   });

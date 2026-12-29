@@ -3,6 +3,11 @@ import type { Place } from '../../../shared/types.ts';
 
 type Free = (place: Place) => boolean;
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
+/** The way something is sent: along, up or down in the middle where they are far enough from each other, and along again. How many cubes it has, and each of them by its number: so nobody has to make a far one cube by cube. */
+export function wayOf(from: Place, to: Place): { long: number; at: (i: number) => Place } {
+  const corner = Math.abs(to.x - from.x) > 3 ? Math.round((from.x + to.x) / 2) : from.x; const first = Math.abs(corner - from.x); const up = first + Math.abs(to.y - from.y); const [dx, dy, last] = [Math.sign(corner - from.x), Math.sign(to.y - from.y), Math.sign(to.x - corner)];
+  return { long: up + Math.abs(to.x - corner) + 1, at: (i) => (i <= first ? { x: from.x + dx * i, y: from.y } : i <= up ? { x: corner, y: from.y + dy * (i - first) } : { x: corner + last * (i - up), y: to.y }) };
+}
 /** The cubes on the straight line between two, without the first. */
 export function between(a: Place, b: Place): Place[] { const many = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)); return Array.from({ length: many }, (_, i) => ({ x: a.x + Math.round(((b.x - a.x) * (i + 1)) / many), y: a.y + Math.round(((b.y - a.y) * (i + 1)) / many) })); }
 /** The shortest way, cube by cube; `null` where there is none within `far`. */

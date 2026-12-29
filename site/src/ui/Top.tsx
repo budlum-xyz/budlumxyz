@@ -5,9 +5,10 @@
  * it the four words. As long as the network is an example, it says so.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import type { MENU } from '../art/menu.ts';
 import { CubesOf, Ring } from '../look/Choose.tsx';
 import { putOn, useLook } from '../look/look.ts';
-import { useNetwork } from '../net/network.ts';
+import { useSource } from '../net/network.ts';
 import { go, useView, type View } from '../store.ts';
 import { useWords } from '../words.ts';
 import { stage } from '../world/stage.ts';
@@ -30,11 +31,12 @@ const PHONE: Menu = {
 const UNDER = { wide: { sparkle: [[61, 1, 2, 2]], key: [[30, 32, 4, 3]] }, phone: { sparkle: [[13, 2, 2, 2]], key: [[5, 28, 6, 3]] } } as const;
 
 export function Top() {
-  const { source } = useNetwork(); const frame = useFrame(); const view = useView(); const { t } = useWords(); const phone = frame?.phone ?? false; const own = view.at === 'own'; const gives = useStage((shown) => shown.gives); useHoles('top', gives || !phone ? null : [['bl', [[1, 27, 14, 1]]]]);
-  useEffect(() => { if (!frame) return; const { sparkle, key } = UNDER[phone ? 'phone' : 'wide']; const under = holesOf(frame, 'tr', sparkle); stage.keepOff('marks', under); stage.keepOff('stands', [...holesOf(frame, 'bc', key), ...(phone ? holesOf(frame, 'bl', [[1, 27, 14, 1]]) : [])]); return () => { stage.keepOff('marks', null); stage.keepOff('stands', null); }; }, [frame, phone]); if (!frame) return null;
+  const source = useSource(); const frame = useFrame(); const view = useView(); const { t } = useWords(); const phone = frame?.phone ?? false; const own = view.at === 'own'; const gives = useStage((shown) => shown.gives); useHoles('top', gives || !phone ? null : [['bl', [[1, 27, 14, 1]]]]);
+  /** That it is an example can be read as well: no petals are open behind it, and nobody stands before it. */ const example = source?.example ? t('example') : '';
+  useEffect(() => { if (!frame) return; const { sparkle, key } = UNDER[phone ? 'phone' : 'wide']; const long = Math.ceil((example.length * letters(frame, phone ? 32 : 26) * 0.52) / frame.cell + 0.2); const said = example ? holesOf(frame, phone ? 'bl' : 'br', phone ? [[1, 29, long, 2]] : [[63 - long, 33, long, 2]]) : []; stage.keepOff('marks', [...holesOf(frame, 'tr', sparkle), ...said]); stage.keepOff('stands', [...holesOf(frame, 'bc', key), ...(phone ? holesOf(frame, 'bl', [[1, 27, 14, 1]]) : []), ...said]); return () => { stage.keepOff('marks', null); stage.keepOff('stands', null); }; }, [frame, phone, example]); if (!frame) return null;
   return <><div className="stands is-up is-name"><Press hold="tc" {...(phone ? { x: 342, y: 156, w: 396, h: 48 } : { x: 1710, y: 66, w: 420, h: 51 })} className="name" aria-label={t('home')} onClick={() => { go({ at: 'land' }); stage.home(); }}><i className="logo" /></Press></div>
     <div className="stands is-up"><Sparkle /></div><div className="stands is-down">
-    {source?.example && <Say hold={phone ? 'bl' : 'br'} x={phone ? 48 : 3780} y={phone ? 2160 : 2039} size={phone ? 32 : 26} tone={3} className={`tells${phone ? '' : ' is-right'}`}>{t('example')}</Say>}
+    {source?.example && <Say hold={phone ? 'bl' : 'br'} x={phone ? 48 : 3780} y={phone ? 2160 : 2039} size={phone ? 32 : 26} tone={3} className={`tells${phone ? '' : ' is-right'}`}>{example}</Say>}
     <Press hold="bc" {...(phone ? { x: 456, y: 2119, w: 168, h: 81 } : { x: 1856, y: 2008, w: 128, h: 62 })} className={`lock${own ? ' is-open' : ''}`} aria-label={t('own')} aria-pressed={own} onClick={() => go(own ? { at: 'land' } : { at: 'own' })}><Mark name="key" />{!own && <span className="says is-right" style={{ fontSize: letters(frame, 30) }}>{t('own')}</span>}</Press></div>
   </>;
 }
@@ -42,6 +44,7 @@ export function Top() {
 /** The sparkle turns, and the menu is there: whatever is open under it steps back meanwhile. */
 function Sparkle() {
   const frame = useFrame(); const [open, setOpen] = useState(false); const place = useRef<HTMLDivElement>(null); const look = useLook(); const { t } = useWords(); const view = useView(); const phone = frame?.phone ?? false; const menu = phone ? PHONE : WIDE; const here = PLACES.find(([, one]) => one.at === view.at)?.[0];
+  /** The four words come when the page stands there, or as soon as somebody wants to see them. */ const [words, setWords] = useState<typeof MENU | null>(null); useEffect(() => { if (words) return; const timer = window.setTimeout(() => void import('../art/menu.ts').then((all) => setWords(all.MENU), () => undefined), open ? 0 : 1500); return () => window.clearTimeout(timer); }, [open, words]);
   useHoles('menu', open ? [['tr', menu.holes]] : null, (c, r, f) => (phone ? 0.02 : 0.012) * (f.columns - c) + 0.03 * r); useEffect(() => { setOpen(false); }, [view]); useEffect(() => { document.documentElement.toggleAttribute('data-menu', open); return () => document.documentElement.removeAttribute('data-menu'); }, [open]);
   useEffect(() => { if (!open) return; const press = (event: Event) => { if (event.target instanceof Node && !place.current?.contains(event.target)) setOpen(false); }; const key = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); place.current?.querySelector<HTMLElement>('.turns')?.focus(); } }; document.addEventListener('pointerdown', press); document.addEventListener('keydown', key, true); return () => { document.removeEventListener('pointerdown', press); document.removeEventListener('keydown', key, true); }; }, [open]);
   if (!frame) return null; const at = ([x, y, w, h]: Box) => ({ x, y, w, h });
@@ -49,5 +52,5 @@ function Sparkle() {
     <Press hold="tr" {...at(menu.sparkle)} className={`turns is-sparkles${open ? ' is-on' : ''}`} aria-label={t('menu')} aria-expanded={open} onClick={() => setOpen((had) => !had)}><Mark name="sparkle" /><Mark name="sparkle-open" /></Press>
     {open && <><Put hold="tr" {...at(menu.cubes)} className="menu-cubes" role="group" aria-label={t('ground')}><CubesOf look={look} onLook={putOn} names={{ ground: t('groundColour'), ink: t('inkColour'), ring: t('ring') }} onRing={() => place.current?.querySelector<HTMLElement>('.ring')?.focus()} /></Put>
       <Put hold="tr" {...at(menu.ring)}><Ring hue={look.hue} label={t('ring')} onHue={(hue) => putOn({ hue })} /></Put>
-      <nav className={`places${here ? ' has-one' : ''}`} aria-label={t('places')}>{PLACES.map(([name, to], i) => <Press key={name} hold="tr" {...at(menu.words[name])} className={here === name ? 'is-here' : ''} style={{ '--i': i } as CSSProperties} aria-label={name} aria-current={here === name ? 'page' : undefined} onClick={() => go(here === name ? { at: 'land' } : to)}><Written word={name} /></Press>)}</nav></>}</div>;
+      <nav className={`places${here ? ' has-one' : ''}`} aria-label={t('places')}>{PLACES.map(([name, to], i) => <Press key={name} hold="tr" {...at(menu.words[name])} className={here === name ? 'is-here' : ''} style={{ '--i': i } as CSSProperties} aria-label={name} aria-current={here === name ? 'page' : undefined} onClick={() => go(here === name ? { at: 'land' } : to)}>{words && <Written one={words[name]} />}</Press>)}</nav></>}</div>;
 }

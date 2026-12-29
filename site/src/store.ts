@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { readAsked } from '../../shared/asked.ts';
-import { heardOf, saidOf } from '../../shared/land.ts';
+import { FAR, heardOf, onLand, saidOf } from '../../shared/land.ts';
 import type { Cube } from '../../shared/types.ts';
 
 export type Part = 'all' | 'tokens' | 'nfts' | 'transfers'; const PARTS: readonly string[] = ['tokens', 'nfts', 'transfers'];
@@ -19,7 +19,7 @@ export type View =
   | { at: 'place'; x: number; y: number } | { at: 'open'; x: number; y: number } | { at: 'known'; x: number | null; y: number | null }
   | { at: 'go'; /** Whose way is shown. */ id: string | null } | { at: 'market'; price: boolean } | { at: 'ecosystem' } | { at: 'participation' } | { at: 'own' };
 
-const safe = encodeURIComponent; const whole = (word: string | undefined) => (word !== undefined && /^-?\d{1,7}$/.test(word) ? heardOf(Number(word)) : null); const spot = (x: number, y: number) => `${saidOf(x)},${saidOf(y)}`;
+const safe = encodeURIComponent; /** Behind the end of the land there is no place. */ const whole = (word: string | undefined) => { const n = word !== undefined && /^-?\d{1,7}$/.test(word) ? heardOf(Number(word)) : null; return n !== null && Math.abs(n) <= FAR ? n : null; }; const spot = (x: number, y: number) => `${saidOf(x)},${saidOf(y)}`;
 /** The way in an address: one after the other, `2:` before whoever did not come from the last one but from the second, and `@1` when it is not the last one that is open. */
 export const wayOf = ({ near, way }: Went): readonly Hand[] => (near === null ? [] : way ?? [{ who: near, from: -1 }]);
 function saidWay(view: Went): string { const all = wayOf(view); const open = all.findIndex(({ who }) => who === view.near); return all.map(({ who, from }, i) => `/${from === i - 1 ? '' : `${from + 1}:`}${safe(who)}`).join('') + (open < all.length - 1 ? `/@${open + 1}` : ''); }
@@ -37,7 +37,8 @@ export function addressOf(view: View): string {
     case 'place': return `at/${spot(view.x, view.y)}`; case 'open': return `open/${spot(view.x, view.y)}`; case 'known': return view.x === null || view.y === null ? 'known' : `known/${spot(view.x, view.y)}`; case 'market': return view.price ? 'market/price' : 'market'; default: return view.at;
   }
 }
-const heard = (part: string) => { try { return decodeURIComponent(part); } catch { return ''; } };
+/** Nothing that has a name is longer than this, and the server is asked for nothing longer. */ const LONG = 120;
+const heard = (part: string) => { try { const said = decodeURIComponent(part); return said.length > LONG ? '' : said; } catch { return ''; } };
 export function readAddress(hash: string): View {
   const said = hash.replace(/^#?\/?/, '').split('/'); const [at, ...rest] = said.map(heard); const [one, two] = rest; const [x, y] = (one ?? '').split(',').map(whole); const land: View = { at: 'land' };
   switch (at) {
@@ -45,13 +46,13 @@ export function readAddress(hash: string): View {
     // What was written on the way in earlier versions of the page still leads somewhere.
     case 'transfers': return one ? { at: 'wallet', who: one, part: 'transfers' } : land; case 'nfts': return one ? { at: 'wallet', who: one, part: 'nfts' } : { at: 'go', id: null }; case 'nft': return { at: 'go', id: one || null };
     case 'search': return one ? { at: 'found', words: one } : land;
-    case 'at': return x !== null && y !== null && x !== undefined && y !== undefined ? { at: 'place', x, y } : land; case 'open': return x !== null && y !== null && x !== undefined && y !== undefined ? { at, x, y } : land; case 'known': return { at, x: x ?? null, y: y ?? null };
+    case 'at': return x !== null && y !== null && x !== undefined && y !== undefined ? { at: 'place', x, y } : land; case 'open': return x !== null && y !== null && x !== undefined && y !== undefined ? { at, x, y } : land; case 'known': return x !== null && y !== null && x !== undefined && y !== undefined ? { at, x, y } : { at, x: null, y: null };
     case 'go': return { at, id: one || null }; case 'participation': case 'own': case 'ecosystem': return { at }; case 'market': return { at, price: one === 'price' }; default: return land;
   }
 }
-/** Where the cross leads when nothing was open before: one step back towards the land. */
 /** Back to whoever led to the open one; the way stays. From the first of them to what all of it hangs on. */
 function stepOut({ near, way }: Went): Went { const all = wayOf({ near, way }); const from = all[all.findIndex(({ who }) => who === near)]?.from ?? -1; return from < 0 ? { near: null, way: undefined } : { near: all[from].who, way }; }
+/** Where the cross leads when nothing was open before: one step back towards the land. */
 export function outOf(view: View): View {
   switch (view.at) {
     case 'wallet': return view.part === 'all' ? { at: 'land' } : { ...view, part: 'all' }; case 'transfer': return view.who ? { at: 'wallet', who: view.who, part: 'transfers' } : { at: 'land' }; case 'map': return view.near ? { ...view, ...stepOut(view) } : { at: 'wallet', who: view.who, part: 'all' }; case 'token': return view.near ? { ...view, ...stepOut(view) } : { at: 'land' };
@@ -59,19 +60,22 @@ export function outOf(view: View): View {
   }
 }
 /** `budlum.xyz/papatya.bud` is a wallet as well: whatever stands there is looked for. */
-const start = (): View => { if (typeof window === 'undefined') return { at: 'land' }; const { hash, pathname } = window.location; if (hash.length > 1) return readAddress(hash); let word = ''; try { word = decodeURIComponent(pathname.replace(/^\/|\/$/g, '')); } catch { /* Nothing that can be read. */ } if (!word || /^(index|404)\.html$/.test(word)) return { at: 'land' }; const { name } = readAsked(word); return name ? { at: 'wallet', who: name, part: 'all' } : { at: 'found', words: word }; };
+const start = (): View => { if (typeof window === 'undefined') return { at: 'land' }; const { hash, pathname } = window.location; if (hash.length > 1) return readAddress(hash); let word = ''; try { word = decodeURIComponent(pathname.replace(/^\/|\/$/g, '')); } catch { /* Nothing that can be read. */ } if (!word || /^(index|404)\.html$/.test(word)) return { at: 'land' }; const { name } = readAsked(word); return name ? { at: 'wallet', who: name, part: 'all' } : { at: 'found', words: word.slice(0, LONG) }; };
 let view = start(); const watchers = new Set<() => void>(); const leavers = new Set<() => void>(); /** Told before anything else is shown: whatever goes on to the next page is still where it was. */ export const onLeave = (one: () => void) => { leavers.add(one); return () => { leavers.delete(one); }; }; const tell = () => { leavers.forEach((one) => one()); watchers.forEach((one) => one()); }; /** What was open before this. */ let before: View = view; export const was = () => before;
 /** How many steps one has made in this page: as long as there is one, the cross goes back over it. */
 type Step = { deep?: number; /** What was open before. */ from?: string };
 const step = (): Step => (typeof window === 'undefined' ? {} : (window.history.state as Step | null) ?? {}); const deep = () => Number(step().deep ?? 0);
-if (typeof window !== 'undefined') window.addEventListener('popstate', () => { before = view; view = start(); tell(); });
+/** The browser makes a step back a moment later. What is wanted until then waits for it: so two steps at once are two and never lead out of the page, and whoever goes on meanwhile gets there. */
+let steps = 0; let then: (() => void) | null = null; const made = () => { const one = then; window.clearTimeout(steps); steps = 0; then = null; return one; };
+const stepBack = () => { steps = window.setTimeout(() => made()?.(), 600); window.history.back(); };
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => { const one = made(); before = view; view = start(); tell(); one?.(); });
 export function go(next: View, { instead = false }: { /** The last one is not kept for the way back. */ instead?: boolean } = {}) {
-  const said = addressOf(next); const here = addressOf(view); if (said === here && next.at === view.at) return; const url = `/${window.location.search}${said ? `#${said}` : ''}`;
+  if (steps) { then = () => go(next, { instead }); return; } const said = addressOf(next); const here = addressOf(view); if (said === here && next.at === view.at) return; const url = `/${window.location.search}${said ? `#${said}` : ''}`;
   // Where one was a moment ago is a step back, not a step on: the way back never goes round in circles.
-  if (!instead && deep() > 0 && step().from === said) { window.history.back(); return; } before = view; view = next; if (instead) window.history.replaceState(step(), '', url); else window.history.pushState({ deep: deep() + 1, from: here } satisfies Step, '', url); tell();
+  if (!instead && deep() > 0 && step().from === said) { stepBack(); return; } before = view; view = next; try { if (instead) window.history.replaceState(step(), '', url); else window.history.pushState({ deep: deep() + 1, from: here } satisfies Step, '', url); } catch { /* A browser lets the address change only so often. What is open is open all the same. */ } tell();
 }
 /** One step back, always. */
-export function back() { if (view.at === 'land') return; if (deep() > 0) window.history.back(); else go(outOf(view), { instead: true }); }
+export function back() { if (steps) { then = back; return; } if (view.at === 'land') return; if (deep() > 0) stepBack(); else go(outOf(view), { instead: true }); }
 export const now = () => view;
 export const useView = () => useSyncExternalStore((one) => { watchers.add(one); return () => { watchers.delete(one); }; }, () => view, () => view);
 
@@ -79,8 +83,10 @@ export const useView = () => useSyncExternalStore((one) => { watchers.add(one); 
 export type Kept = Pick<Cube, 'address' | 'name' | 'x' | 'y' | 'role'> & { /** It is one's own; everybody else is only kept. */ mine: boolean; /** It lives in Garden: what is in it is known once the network knows it. */ garden?: boolean; /** What Garden said is in it, in the units of BUD, and when. */ told?: { amount: string; at: number } };
 type Keeps = { wallets: Kept[]; /** Which of one's own is shown first. */ first: string | null; /** What one has on one's own ground, and what of it lies beside the key. */ apps: string[]; dock: string[] };
 const NAME = 'budlum.kept'; const NONE: Keeps = { wallets: [], first: null, apps: [], dock: [] };
-const names = (all: unknown): string[] => (Array.isArray(all) ? all.filter((one): one is string => typeof one === 'string') : []);
-const readKept = (): Keeps => { try { const had = JSON.parse(window.localStorage.getItem(NAME) ?? '{}') as Partial<Keeps>; return { wallets: (had.wallets ?? []).filter((one) => /^[0-9a-f]{64}$/.test(one.address) && Number.isInteger(one.x) && Number.isInteger(one.y)).map(({ told, ...one }) => (told && /^\d{1,20}$/.test(told.amount) && Number.isFinite(told.at) ? { ...one, told } : one)), first: typeof had.first === 'string' ? had.first : null, apps: names(had.apps), dock: names(had.dock) }; } catch { return NONE; } };
+const listed = (all: unknown): unknown[] => (Array.isArray(all) ? all : []); const names = (all: unknown) => listed(all).filter((one): one is string => typeof one === 'string');
+/** One wallet as it was kept, or none where that cannot be read: nobody else goes with it. */
+const readWallet = (said: unknown): Kept[] => { const { told, address, name, x, y, role, mine, garden } = (said ?? {}) as Partial<Kept>; return typeof address === 'string' && /^[0-9a-f]{64}$/.test(address) && x !== undefined && y !== undefined && onLand({ x, y }) ? [{ address, name: typeof name === 'string' ? name : null, x, y, role: role === 'validator' || role === 'developer' ? role : 'person', mine: mine === true, ...(garden === true ? { garden } : {}), ...(told && /^\d{1,20}$/.test(told.amount) && Number.isFinite(told.at) ? { told } : {}) }] : []; };
+const readKept = (): Keeps => { try { const had = JSON.parse(window.localStorage.getItem(NAME) ?? '{}') as Partial<Keeps>; return { wallets: listed(had.wallets).flatMap(readWallet).filter((one, i, all) => all.findIndex(({ address }) => address === one.address) === i), first: typeof had.first === 'string' ? had.first : null, apps: names(had.apps), dock: names(had.dock) }; } catch { return NONE; } };
 let keeps: Keeps = typeof window === 'undefined' ? NONE : readKept(); const keepers = new Set<() => void>();
 function write(next: Keeps) { keeps = next; try { window.localStorage.setItem(NAME, JSON.stringify(next)); } catch { /* It is kept as long as the page is open. */ } keepers.forEach((one) => one()); }
 if (typeof window !== 'undefined') window.addEventListener('storage', (event) => { if (event.key === NAME) { keeps = readKept(); keepers.forEach((one) => one()); } });

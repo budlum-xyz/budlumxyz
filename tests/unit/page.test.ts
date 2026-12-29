@@ -43,6 +43,8 @@ test('whoever turns back on the way through a stone does not arrive behind it', 
   depth.show(one); depth.go_('a'); depth.through('a', two); assert.ok(inside.next); depth.show({ ...two }); assert.ok(inside.next, 'the same stones once more change nothing'); depth.show(one); assert.equal(inside.next, null); assert.equal(inside.turn, null);
   // One of its own stones was pressed: one goes through this one, and on to that one.
   const on = new Depth(paper() as unknown as HTMLCanvasElement); on.quiet = true; on.size(frameOf(1440, 900, 1)); on.show(one); on.go_('a', [{ id: 'c', name: 'c', shape: 2 }]); on.through('a', two, 'c'); assert.equal(on.near, 'c');
+  // On the way through one a second one is asked for that is not there: one is behind it at once, and not nowhere.
+  const lost = new Depth(paper() as unknown as HTMLCanvasElement); lost.size(frameOf(1440, 900, 1)); lost.show(one); lost.go_('a'); lost.through('a', two); lost.through('zz', { ...two }); assert.equal((lost as unknown as typeof inside).turn, null); assert.equal((lost as unknown as { shown: { scene: { key: string } }[] }).shown[0]?.scene.key, 'two');
   // Before a stone the page may change its size: one stands before it as near as this page allows.
   const other = new Depth(paper() as unknown as HTMLCanvasElement); other.quiet = true; other.size(frameOf(1440, 900, 1)); other.show(one); other.go_('a'); const wide = (other as unknown as typeof inside).view.k; other.size(frameOf(390, 844, 1)); assert.notEqual((other as unknown as typeof inside).view.k, wide);
 });

@@ -63,6 +63,7 @@ describe('while the chain goes on', () => {
   test('pages follow each other without a gap', async () => {
     const own = new Follower(store, new Rpc(node.url)); for (let i = 0; i < 41; i++) node.make([{ from: ALIS, to: BORA }, { from: BORA, to: BORA }]); await reach(own); const all: string[] = []; let from: string | undefined; do { const page = answers.transfers({ who: BORA, before: from }); all.push(...page.list.map((one) => one.hash)); from = page.next ?? undefined; } while (from); assert.equal(all.length, answers.transfers({ who: BORA }).total); assert.equal(new Set(all).size, all.length);
   });
+  test('whoever is found by name and by address is found once', async () => { node.names[CEM] = [`${CEM.slice(0, 8)}.bud`]; node.make([{ from: CEM, to: CEM, type: 'BnsSetPrimary' }]); await reach(follower); assert.equal(answers.find(CEM)?.name, `${CEM.slice(0, 8)}.bud`); assert.deepEqual(answers.search(CEM.slice(0, 8)).map((one) => (one.kind === 'wallet' ? one.who.address : one.kind)), [CEM]); });
   test('another chain is refused', async () => { node.chain = 45261; await assert.rejects(new Follower(store, new Rpc(node.url)).turn(), WrongChain); node.chain = 45262; await assert.rejects(new Follower(store, new Rpc(node.url), { chain: 45261 }).turn(), WrongChain); });
   test('a node that does not answer is only waited for', async () => { node.away = true; await assert.rejects(follower.turn(), (error: { later?: boolean }) => error.later === true); node.away = false; await reach(follower); });
 });

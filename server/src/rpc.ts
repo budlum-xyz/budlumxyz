@@ -4,7 +4,7 @@
  */
 const LONG = 10_000;
 /** How many questions are on their way at once. */
-const BESIDE = 6;
+export const BESIDE = 6;
 
 /** The node said no. `later` where the same question may be answered in a moment. */
 export class NodeError extends Error { readonly later: boolean; constructor(says: string, later: boolean) { super(says); this.name = 'NodeError'; this.later = later; } }

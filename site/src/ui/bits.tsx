@@ -1,9 +1,9 @@
 /** Small parts that many places of the page are made of. */
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import type { Cube } from '../../../shared/types.ts';
-import { DIGITS, PETALS, WORDS, type Drawing } from '../art/drawings.ts';
+import { DIGITS, PETALS, type Drawing } from '../art/drawings.ts';
 import { RIBBON, SIGNS } from '../art/signs.ts';
-import { useNetwork } from '../net/network.ts';
+import { useSource } from '../net/network.ts';
 import { calm } from '../own/paint.ts';
 import { personOf, tokenSign } from '../pictures.ts';
 import { stage, type Shown } from '../world/stage.ts';
@@ -24,7 +24,7 @@ export const useLeaving = () => useContext(Leaving);
 
 /** How much of the page the keyboard of a phone takes away. */
 function useKeyboard(on: boolean): number {
-  const [taken, setTaken] = useState(0); useEffect(() => { const seen = window.visualViewport; if (!on || !seen) { setTaken(0); return; } const look = () => setTaken(Math.max(0, window.innerHeight - seen.height - seen.offsetTop)); look(); seen.addEventListener('resize', look); seen.addEventListener('scroll', look); return () => { seen.removeEventListener('resize', look); seen.removeEventListener('scroll', look); }; }, [on]); return taken;
+  const [taken, setTaken] = useState(0); useEffect(() => { const seen = window.visualViewport; if (!on || !seen) { setTaken(0); return; } /** A page that was brought closer shows less of itself without any keyboard. */ const look = () => setTaken(Math.max(0, window.innerHeight - seen.height * seen.scale - (seen.scale > 1.02 ? 0 : seen.offsetTop))); look(); seen.addEventListener('resize', look); seen.addEventListener('scroll', look); return () => { seen.removeEventListener('resize', look); seen.removeEventListener('scroll', look); }; }, [on]); return taken;
 }
 /** How many rows something at the end of a phone's page goes up, so that it stands over the keyboard. */
 export function useRaised(on: boolean): number { const frame = useFrame(); const keyboard = useKeyboard(on && Boolean(frame?.phone)); if (!frame) return 0; const under = frame.height - (frame.y0 + (frame.rows - 4) * frame.cell); return keyboard > under ? Math.ceil((keyboard - under) / frame.cell) : 0; }
@@ -33,9 +33,9 @@ type At = { /** The edges it keeps to. */ hold?: Hold; x: number; y: number; w?:
 /** Something at its place in the drawing. */
 export function Put({ hold = 'tl', x, y, w, h, style, className = '', children, ...rest }: At & HTMLAttributes<HTMLDivElement>) { const frame = useFrame(); if (!frame) return null; return <div className={`put ${className}`} style={{ ...place(frame, hold, x, y, w, h), ...style }} {...rest}>{children}</div>; }
 export function Press({ hold = 'tl', x, y, w, h, style, className = '', children, ...rest }: Partial<At> & ButtonHTMLAttributes<HTMLButtonElement>) { const frame = useFrame(); if (!frame) return null; return <button type="button" className={`press ${className}`} style={{ ...(x === undefined || y === undefined ? {} : place(frame, hold, x, y, w, h)), ...style }} {...rest}>{children}</button>; }
-/** Writing: `size` is the size of its letters in the drawing. */
-export function Say({ hold = 'tl', x, y, size, bold = false, tone = 1, middle = false, className = '', style, children, ...rest }: At & { size: number; bold?: boolean; /** 1 is the first ink, 2 and 3 are quieter, 0 is the accent. */ tone?: 0 | 1 | 2 | 3; /** `x` is its middle. */ middle?: boolean } & HTMLAttributes<HTMLElement>) {
-  const frame = useFrame(); if (!frame) return null; return <span className={`put say tone-${tone}${bold ? ' is-bold' : ''}${middle ? ' is-middle' : ''} ${className}`} style={{ ...place(frame, hold, x, y), fontSize: letters(frame, size), ...style }} {...rest}>{children}</span>;
+/** Writing: `size` is the size of its letters in the drawing. A name may have 32 of them: what is longer than `most` ends in three points. */
+export function Say({ hold = 'tl', x, y, size, most, bold = false, tone = 1, middle = false, className = '', style, children, ...rest }: At & { size: number; most?: number; bold?: boolean; /** 1 is the first ink, 2 and 3 are quieter, 0 is the accent. */ tone?: 0 | 1 | 2 | 3; /** `x` is its middle. */ middle?: boolean } & HTMLAttributes<HTMLElement>) {
+  const frame = useFrame(); if (!frame) return null; return <span className={`put say tone-${tone}${bold ? ' is-bold' : ''}${middle ? ' is-middle' : ''}${most ? ' cuts' : ''} ${className}`} style={{ ...place(frame, hold, x, y), fontSize: letters(frame, size), ...(most ? { maxWidth: most * frame.unit } : {}), ...style }} {...rest}>{children}</span>;
 }
 
 /** Two sheets of one kind can be there at once, one on its way out: each asks for itself. */
@@ -58,7 +58,7 @@ export function useLight(what: string, light: { hold: Hold; x: number; y: number
 }
 
 const Drawn = ({ one, style, className = '' }: { one: Drawing; style?: CSSProperties; className?: string }) => <svg viewBox={one.box.join(' ')} fill="none" className={className} style={{ aspectRatio: `${one.box[2]} / ${one.box[3]}`, ...style }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: one.svg }} />;
-export const Written = ({ word }: { word: keyof typeof WORDS }) => <Drawn one={WORDS[word]} className="written" />;
+export const Written = ({ one }: { one: Drawing }) => <Drawn one={one} className="written" />;
 /** A number in his own numbers. `high` is their height in the drawing. */
 export function Digits({ value, high, className = '' }: { value: string; high: number; className?: string }) {
   const k = high / 80; let i = 0; return <span className={`digits ${className}`} role="img" aria-label={value} style={{ height: `calc(var(--u) * ${high})`, gap: `calc(var(--u) * ${16 * k})` }}>{[...value].map((one, n) => { const drawn = DIGITS[one]; i += 1; if (!drawn) return one.trim() ? <b key={n} style={{ fontSize: `calc(var(--u) * ${high})`, lineHeight: 1 }}>{one}</b> : <i key={n} style={{ width: `calc(var(--u) * ${20 * k})` }} />; return <Drawn key={`${n}${one}`} one={drawn} style={{ height: `calc(var(--u) * ${drawn.box[3] * k})`, '--i': i } as CSSProperties} />; })}</span>;
@@ -73,7 +73,7 @@ export const Ribbon = ({ full }: { full: boolean }) => <svg className={`ribbon${
 export const Way = ({ out }: { out: boolean }) => <i className={`way ${out ? 'is-out' : 'is-in'}`} aria-hidden="true" />;
 export function TokenSign({ token, className = '' }: { token: string; className?: string }) { const sign = tokenSign(token); return <i className={`token ${className}`} style={sign ? { backgroundImage: `url(${sign})` } : undefined} data-token={token} aria-hidden="true">{sign || token === 'BUD' ? null : <b>{token.slice(0, 1)}</b>}</i>; }
 /** Somebody: their picture, or their cube. */
-export function Who({ cube, className = '' }: { cube: Pick<Cube, 'name'> & Partial<Pick<Cube, 'role' | 'empty'>> | null; className?: string }) { const { source } = useNetwork(); const picture = personOf(cube, source?.example ?? false); return <i className={`who ${picture ? 'is-picture' : cube?.empty ? 'is-empty' : cube?.role && cube.role !== 'person' ? 'is-flower' : 'is-cube'} ${className}`} style={picture ? { backgroundImage: `url(${picture})` } : undefined} aria-hidden="true" />; }
+export function Who({ cube, className = '' }: { cube: Pick<Cube, 'name'> & Partial<Pick<Cube, 'role' | 'empty'>> | null; className?: string }) { const source = useSource(); const picture = personOf(cube, source?.example ?? false); return <i className={`who ${picture ? 'is-picture' : cube?.empty ? 'is-empty' : cube?.role && cube.role !== 'person' ? 'is-flower' : 'is-cube'} ${className}`} style={picture ? { backgroundImage: `url(${picture})` } : undefined} aria-hidden="true" />; }
 
 const QUARTER = [[0, 0], [30, 0], [0, 30], [30, 30]] as const;
 let petals = 0;
