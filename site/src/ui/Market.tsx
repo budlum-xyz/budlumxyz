@@ -4,7 +4,7 @@
  * moves. Whoever comes nearer reads its price under it.
  */
 import { useLayoutEffect, useRef, type CSSProperties } from 'react';
-import { useNetwork } from '../net/network.ts';
+import { useSource } from '../net/network.ts';
 import { go } from '../store.ts';
 import { useWords } from '../words.ts';
 import { stage } from '../world/stage.ts';
@@ -17,7 +17,7 @@ const PRICE = '120';
 /** Where the walls end, and where the flower stands on the floor. */
 function roomOf({ phone, cell: c, y0, mid, rows, cy }: Frame) { const foot = phone ? y0 + mid * c + c * 3.8 : Math.min(cy + c * 5, y0 + (rows - 13) * c); return { foot, stand: foot + c * (phone ? 0.35 : 2.4) }; }
 export function MarketSheet({ price }: { price: boolean }) {
-  const { source } = useNetwork(); const sold = source?.example ?? false; const frame = useFrame(); const leaving = useLeaving(); const { t } = useWords(); const unfolds = useRef(0); useLayoutEffect(() => { if (leaving) return; window.clearTimeout(unfolds.current); stage.goTo('room'); return () => { unfolds.current = window.setTimeout(() => { if (stage.now().side === 'room') stage.goTo('front'); }, 240); }; }, [leaving]); useEmpty('ground', 'gather', 'mc', frame ? [frame.phone ? [540, ((roomOf(frame).stand - frame.cy) / frame.cell + 14) * 72] : [1920, ((roomOf(frame).stand - frame.cy) / frame.cell + 18) * 60]] : []); if (!frame) return null;
+  const source = useSource(); const sold = source?.example ?? false; const frame = useFrame(); const leaving = useLeaving(); const { t } = useWords(); const unfolds = useRef(0); useLayoutEffect(() => { if (leaving) return; window.clearTimeout(unfolds.current); stage.goTo('room'); return () => { unfolds.current = window.setTimeout(() => { if (stage.now().side === 'room') stage.goTo('front'); }, 240); }; }, [leaving]); useEmpty('ground', 'gather', 'mc', frame ? [frame.phone ? [540, ((roomOf(frame).stand - frame.cy) / frame.cell + 14) * 72] : [1920, ((roomOf(frame).stand - frame.cy) / frame.cell + 18) * 60]] : []); if (!frame) return null;
   const { phone, unit: u, cell: c, cx, cy, width } = frame; const eye = phone ? frame.y0 + frame.mid * c - c * 1.5 : cy; const { foot, stand } = roomOf(frame); const up = Math.ceil((foot + c * 8) / c) * c; const reach = Math.ceil(Math.max(cx, width - cx) / c) * c + (phone ? c * 4 : 0); const size = phone ? 0.0225 * c : 0.0265 * c; const paper = { width: size * 420, height: size * 420, x: size * 210, y: size * 372 }; const high = phone ? 120 : 92; const wall = { width: reach, height: up, top: foot - up } as const;
   return <div className={`room${leaving ? ' is-folding' : ''}${price ? ' is-near' : ''}`}>
     <div className="floor" style={{ left: cx - 1625 * u * (phone ? 0.75 : 1), top: foot - 614 * u * (phone ? 0.6 : 1), width: 3250 * u * (phone ? 0.75 : 1), height: 1456 * u * (phone ? 0.7 : 1) }} />

@@ -116,7 +116,7 @@ export class Answers {
     const named = store.all<CubeRow & { said: string; site: number; since: number }>(`SELECT ${CUBE}, n.name AS said, n.site, n.at AS since FROM names n JOIN wallets w ON w.address = n.address WHERE n.name LIKE ? ESCAPE '\\' ORDER BY n.name <> ?, length(n.name), n.name LIMIT 8`, form, `${bare}.bud`);
     for (const row of named) out.push({ kind: 'wallet', who: { ...cubeOf(row), name: row.said } }); for (const row of named) if (row.site === 1) out.push({ kind: 'site', site: this.site(row.said, row.address, row.since), who: cubeOf(row) });
     if (plain === 'nft' || plain.length > 2) for (const nft of this.nfts({ words: plain === 'nft' ? undefined : words }).list.slice(0, 12)) out.push({ kind: 'nft', nft });
-    const hex = plain.replace(/^0x/, ''); if (/^[0-9a-f]{6,63}$/.test(hex)) for (const row of store.all<CubeRow>(`SELECT ${CUBE} FROM wallets w WHERE w.address >= ? AND w.address < ? LIMIT 8`, hex, `${hex}g`)) out.push({ kind: 'wallet', who: cubeOf(row) });
+    const hex = plain.replace(/^0x/, ''); if (/^[0-9a-f]{6,63}$/.test(hex)) for (const row of store.all<CubeRow>(`SELECT ${CUBE} FROM wallets w WHERE w.address >= ? AND w.address < ? LIMIT 8`, hex, `${hex}g`)) if (!named.some(({ address }) => address === row.address)) out.push({ kind: 'wallet', who: cubeOf(row) });
     if (block !== null) { const row = store.one<{ at: number }>('SELECT at FROM blocks WHERE height = ?', block); if (row) out.push({ kind: 'block', block, at: row.at }); } return out;
   }
 }

@@ -58,7 +58,7 @@ if (typeof window !== 'undefined') { let kept: string | null = null; try { kept 
 export function putOn(next: Partial<Look>) {
   const before = look; look = { ...look, ...next }; try { window.localStorage.setItem('budlum.look', writeLook(look)); } catch { /* It is only not remembered. */ }
   // What the address asked for counts only until somebody chooses.
-  const address = new URL(window.location.href); if (address.searchParams.has('look')) { address.searchParams.set('look', writeLook(look)); window.history.replaceState(window.history.state, '', address); }
+  const address = new URL(window.location.href); if (address.searchParams.has('look')) { address.searchParams.set('look', writeLook(look)); try { window.history.replaceState(window.history.state, '', address); } catch { /* A browser lets the address change only so often, and the ring turns fast. */ } }
   const same = before.ground === look.ground && before.ink === look.ink; if (same || !navigator.userActivation?.isActive || !('startViewTransition' in document) || calm()) { void wear(look); return; }
   blinks(); const goes = document.startViewTransition(() => wear(look)); for (const end of [goes.ready, goes.updateCallbackDone, goes.finished]) end.catch(() => undefined);
 }

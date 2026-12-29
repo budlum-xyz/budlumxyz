@@ -19,9 +19,9 @@ function useAlong(place: Place) { const box = useRef<HTMLDivElement>(null); useL
 export function Pointed() { const over = useStage((shown) => shown.over); return over?.cube?.address ? <Name key={over.cube.address} place={over.place} cube={over.cube} /> : null; }
 function Name({ place, cube }: { place: Place; cube: Cube }) {
   const frame = useFrame(); const where_ = useRef<ReturnType<typeof stage.beside> | null>(null); useEffect(() => () => stage.alone_(), []); if (!frame || frame.phone) return null; const u = frame.unit; const z = stage.now().z; const side = frame.cell * z; const name = nameOf(cube, 5); const at = placeText(cube.x, cube.y);
-  const big = letters(frame, 44); const small = letters(frame, 30); const wide = Math.max(name.length * big * 0.56, at.length * small * 0.5) + 24 * u; const where = (where_.current ??= stage.beside(place, Math.ceil(wide / side))); const [px, py] = stage.cornerOf(place); const high = big * 1.2 + small * 1.2 + 3 * u;
+  const big = letters(frame, 44); const small = letters(frame, 30); const most = Math.min(name.length * big * 0.56, 720 * u); const wide = Math.max(most, at.length * small * 0.5) + 24 * u; const where = (where_.current ??= stage.beside(place, Math.ceil(wide / side))); const [px, py] = stage.cornerOf(place); const high = big * 1.2 + small * 1.2 + 3 * u;
   const spot: CSSProperties = where === 'right' ? { left: px + side + 20 * u, top: py + side / 2 - high / 2 } : where === 'left' ? { right: frame.width - px + 20 * u, top: py + side / 2 - high / 2, textAlign: 'right' } : { left: px + side / 2, top: where === 'under' ? py + side + 14 * u : py - 14 * u - high, translate: '-50% 0', textAlign: 'center' };
-  return <div className={`put pointed is-${where}`} style={spot} aria-hidden="true"><span className="say is-bold" style={{ fontSize: big }}>{name}</span><span className="say tone-0" style={{ fontSize: small }}>{at}</span></div>;
+  return <div className={`put pointed is-${where}`} style={spot} aria-hidden="true"><span className="say is-bold cuts" style={{ fontSize: big, maxWidth: 760 * u }}>{name}</span><span className="say tone-0" style={{ fontSize: small }}>{at}</span></div>;
 }
 
 /** So much went, or came. On a phone it is only said to whoever gets it. */

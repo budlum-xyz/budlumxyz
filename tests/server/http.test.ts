@@ -47,7 +47,12 @@ describe('the answers over HTTP', () => {
     for (const bad of [null, [], {}, { ...right, proof: 'x' }, { ...right, x: 1.5 }, { ...right, address: 'A'.repeat(64) }, { ...right, at: '5' }]) assert.equal((await post(bad)).code, 400); assert.equal((await fetch(`${base}/v1/places`, { method: 'POST', headers: { 'content-type': 'text/plain', 'x-forwarded-for': '10.8.0.2' }, body: '{}' })).status, 415);
     const huge = await fetch(`${base}/v1/places`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.8.0.3' }, body: JSON.stringify({ proof: 'x'.repeat(40_000) }) }).then((one) => one.status, () => 413); assert.equal(huge, 413); assert.ok((await post(right)).said.ok);
   });
-  test('whoever asks too often waits, and nobody else does', async () => { const all = await Promise.all(Array.from({ length: 220 }, () => get('/v1/tokens', '203.0.113.9').then((one) => one.status))); assert.ok(all.includes(429)); assert.equal((await get('/v1/tokens', '203.0.113.10')).status, 200); assert.equal((await get('/v1/tokens', '6.6.6.6, 203.0.113.9')).status, 429, 'a name written in front changes nothing'); });
+  test('whoever asks too often waits, and nobody else does', async () => {
+    /** The clock stands still: on a busy machine the last answer comes so late that one more question is free again. */ const real = Date.now; const now = real(); Date.now = () => now; try {
+      const all = await Promise.all(Array.from({ length: 220 }, () => get('/v1/tokens', '203.0.113.9').then((one) => one.status))); assert.ok(all.includes(200)); assert.ok(all.includes(429)); assert.equal((await get('/v1/tokens', '203.0.113.10')).status, 200); assert.equal((await get('/v1/tokens', '6.6.6.6, 203.0.113.9')).status, 429, 'a name written in front changes nothing');
+      Date.now = () => now + 1000; assert.equal((await get('/v1/tokens', '203.0.113.9')).status, 200, 'after a second one may ask again');
+    } finally { Date.now = real; }
+  });
   test('a new block is heard as it happens', async () => {
     const stop = new AbortController(); const answer = await fetch(`${base}/v1/live`, { signal: stop.signal, headers: { 'x-forwarded-for': '10.8.1.1' } }); assert.match(answer.headers.get('content-type') ?? '', /event-stream/); const reader = answer.body?.getReader(); assert.ok(reader); node.make([{ from: MAKER, to: 'd'.repeat(64) }]); await follower.turn(); let text = ''; while (!text.includes('data:') || !text.endsWith('\n\n')) { const { value, done } = await reader.read(); if (done) break; text += new TextDecoder().decode(value); }
     const live = JSON.parse(/^data: (.*)$/m.exec(text)?.[1] ?? '{}') as Live; assert.equal(live.block, node.blocks.length - 1); assert.equal(live.transfers[0]?.to, 'd'.repeat(64)); stop.abort();
