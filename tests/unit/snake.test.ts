@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { keyOf, TEAM } from '../../shared/land.ts';
 import type { Cube, Place } from '../../shared/types.ts';
-import { FALL, FASTER, FOOD, GONE, SHAPES, Snake, SPEED, START, type Reach, type Way, type World } from '../../site/src/world/snake.ts';
+import { FALL, FASTER, FOOD, GONE, LINE, SHAPES, Snake, SPEED, START, type Reach, type Way, type World } from '../../site/src/world/snake.ts';
 
 const WAYS: readonly Way[] = [[1, 0], [-1, 0], [0, 1], [0, -1]]; const reach = (side: number, up: number, down: number): Reach => ({ left: side, right: side, up, down });
 const worldOf = (phone: boolean, wallet: World['wallet'] = () => null): World => (phone ? { wallet, near: reach(5, 7, 11), sees: reach(6, 14, 18) } : { wallet, near: reach(FOOD, 13, 13), sees: reach(31, 18, 18) });
@@ -22,7 +22,7 @@ test('whoever sees where they go gets to everybody: there is always somebody to 
   for (const phone of [false, true]) for (let seed = 1; seed <= 6; seed++) {
     const world = worldOf(phone); const snake = new Snake(seed); const clock = { t: 1 }; snake.step(1, 0, world); snake.steer([1, 0]);
     for (let i = 0; i < 700; i++) {
-      on(snake, clock, world); const head = snake.body[0]; const said = `${phone ? 'phone' : 'desk'} ${seed}, step ${i}`; assert.equal(snake.now, 'goes', said); assert.equal(snake.body.length, 4);
+      on(snake, clock, world); const head = snake.body[0]; const said = `${phone ? 'phone' : 'desk'} ${seed}, step ${i}`; assert.equal(snake.now, 'goes', said); assert.equal(snake.body.length, 4 + snake.eaten);
       const { left, right, up, down } = world.near; assert.ok([...snake.foods.values()].some(({ x, y }) => x >= head.x - left && x <= head.x + right && y >= head.y - down && y <= head.y + up), `nobody to eat: ${said}`); for (const key of snake.foods.keys()) assert.ok(!snake.pits.has(key), said); assert.ok(Math.abs(snake.speed - SPEED * FASTER ** snake.eaten) < 1e-9);
       const way = wayTo(snake); assert.ok(way, `no way: ${said}`); snake.steer(way);
     } assert.ok(snake.eaten > 25, `${snake.eaten}`); assert.ok(snake.pits.size > 20);
@@ -31,8 +31,8 @@ test('whoever sees where they go gets to everybody: there is always somebody to 
 test('nothing goes from the ground right before the head, and between two gaps something stays', () => {
   for (const cells of SHAPES) assert.equal(new Set(cells.map(String)).size, cells.length); const world = worldOf(false); const snake = new Snake(5); const clock = { t: 1 }; snake.step(1, 0, world); snake.steer([0, 1]); let had = new Set<number>(); const since = new Map<number, number>();
   for (let i = 0; i < 250; i++) { on(snake, clock, world); const head = snake.body[0]; for (const [key, { x, y }] of snake.pits) if (!had.has(key)) assert.ok(Math.max(Math.abs(x - head.x), Math.abs(y - head.y)) >= 6); for (const [key, { from }] of snake.pits) { /** What is gone stays gone. */ if (had.has(key)) assert.equal(from, since.get(key)); since.set(key, from); } had = new Set(snake.pits.keys()); const way = wayTo(snake); if (way) snake.steer(way); }
-  // A gap is one shape: none is larger than the largest of them.
-  const left = new Set(snake.pits.keys()); const most = Math.max(...SHAPES.map((one) => one.length)); for (const one of snake.pits.values()) { if (!left.delete(keyOf(one.x, one.y))) continue; let many = 1; const edge: Place[] = [one]; for (let at = edge.pop(); at; at = edge.pop()) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (left.delete(keyOf(at.x + dx, at.y + dy))) { many += 1; edge.push({ x: at.x + dx, y: at.y + dy }); } assert.ok(many <= most, `${many}`); }
+  // A gap is one shape, or one line: none is larger than the largest of them.
+  const left = new Set(snake.pits.keys()); const most = Math.max(LINE.most, ...SHAPES.map((one) => one.length)); for (const one of snake.pits.values()) { if (!left.delete(keyOf(one.x, one.y))) continue; let many = 1; const edge: Place[] = [one]; for (let at = edge.pop(); at; at = edge.pop()) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (left.delete(keyOf(at.x + dx, at.y + dy))) { many += 1; edge.push({ x: at.x + dx, y: at.y + dy }); } assert.ok(many <= most, `${many}`); }
 });
 test('wallets of the land are eaten once and are gone, and are back after a fall', () => {
   const row = [8, 9, 10].map((x): Cube => ({ address: `a${x}`, name: null, x, y: 0, role: 'person', empty: x === 9, claimed: true })); const world = worldOf(false, ({ x, y }) => row.find((one) => one.x === x && one.y === y) ?? null); const snake = new Snake(3); const clock = { t: 1 }; snake.step(1, 0, world); snake.steer([1, 0]); while (snake.body[0].x < 10) on(snake, clock, world); assert.equal(snake.eaten, 3); assert.ok(row.every((one) => snake.hides(one)));
@@ -47,8 +47,52 @@ test('the face of the land is not in the game: nobody sees it, and nobody eats i
   const face = TEAM.map(({ x, y, role }): Cube => ({ address: '', name: null, x, y, role, empty: false, claimed: true })); const world = worldOf(false, ({ x, y }) => face.find((one) => one.x === x && one.y === y) ?? null); const snake = new Snake(4); const clock = { t: 1 }; snake.step(1, 0, world); assert.ok(face.every((one) => snake.hides(one))); snake.steer([1, 0]); while (snake.body[0].x < 7) on(snake, clock, world); assert.equal(snake.eaten, 0);
 });
 test('few gaps where the snake is new, more where it stays, and few again once it goes on', () => {
-  const world = worldOf(false); const snake = new Snake(7); const clock = { t: 1 }; snake.step(1, 0, world); snake.steer([1, 0]); const share = () => snake.pits.size / ((31 * 2 + 7) * (18 * 2 + 7));
+  const world = worldOf(false); const snake = new Snake(7); const clock = { t: 1 }; snake.step(1, 0, world); snake.steer([1, 0]); const share = () => [...snake.pits.values()].filter(({ line }) => !line).length / ((31 * 2 + 7) * (18 * 2 + 7));
   /** Round and round in one place, past whatever goes there. */ const round = (long: number) => { const until = clock.t + long; for (let i = 0; clock.t < until && snake.now === 'goes'; i++) { const { x, y } = snake.body[0]; const free = WAYS.filter(([dx, dy]) => !(dx === -snake.way[0] && dy === -snake.way[1]) && !snake.pits.has(keyOf(x + dx, y + dy))); free.sort((a, b) => Math.hypot(x + a[0] * 3, y + a[1] * 3) - Math.hypot(x + b[0] * 3, y + b[1] * 3)); snake.steer(free[0]); on(snake, clock, world); } };
   round(6); const first = share(); assert.ok(Math.abs(snake.gaps - GONE.first) < 1e-3 && first < GONE.first + 0.005, `${first}`); round(30); assert.equal(snake.now, 'goes'); const later = share(); assert.ok(later > first * 1.5, `${first} ${later}`); assert.ok(snake.gaps < GONE.most);
   for (let i = 0; i < 140; i++) { const { x, y } = snake.body[0]; const way = ([[1, 0], [0, 1], [0, -1]] as const).find(([dx, dy]) => !(dy && dy === -snake.way[1]) && !snake.pits.has(keyOf(x + dx, y + dy))); if (way) snake.steer(way); on(snake, clock, world); } assert.equal(snake.now, 'goes'); assert.equal(snake.gaps, GONE.first); assert.ok(share() < later, `${share()} ${later}`);
+});
+/** A land with nothing on it but what is put there. */
+function bare(way: Way, gaps: readonly (readonly [number, number])[], foods: readonly (readonly [number, number])[] = []) {
+  const none: Reach = { left: 0, right: 0, up: 0, down: 0 }; const world: World = { wallet: () => null, near: none, sees: none }; const snake = new Snake(1); Object.assign(snake, { feeds: () => undefined, opens: () => undefined, forgets: () => undefined }); const clock = { t: 1 }; snake.step(1, 0, world); snake.steer(way);
+  for (const [x, y] of gaps) snake.pits.set(keyOf(x, y), { x, y, from: 0 }); for (const [x, y] of foods) snake.foods.set(keyOf(x, y), { x, y, role: 'person', from: 0 }); const to = (x: number, y = 0) => { while (snake.now === 'goes' && (snake.body[0].x !== x || snake.body[0].y !== y)) on(snake, clock, world); }; return { snake, clock, world, to };
+}
+const line = (x: number, wide = 1) => Array.from({ length: 11 * wide }, (_, i) => [x + (i % wide), Math.floor(i / wide) - 5] as const);
+test('it jumps over a line: one cube after the other is up there once, and comes down beyond it', () => {
+  const { snake, clock, world, to } = bare([1, 0], line(12)); to(11); snake.jump(); const up = new Map<number, number>();
+  for (let i = 0; i < 200 && snake.body.at(-1)?.x !== 14; i++) { clock.t += 0.01; snake.step(clock.t, 0.01, world); assert.equal(snake.now, 'goes'); for (const { x, y, size = 1, name } of snake.seen()) if (y > 0.05) { const at = Math.round(x); up.set(at, Math.max(up.get(at) ?? 0, size)); assert.ok(size > 1 && name !== 'cross' && x > 11 && x < 13, `${x}`); } }
+  assert.equal(snake.body.at(-1)?.x, 14); assert.ok((up.get(12) ?? 0) > 1.25); assert.ok(snake.seen().every(({ y }) => Math.abs(y) < 0.01));
+});
+test('without a jump it falls into the line, and a gap that is two cubes wide is too wide for one', () => {
+  for (const [wide, jumps, now, x] of [[1, false, 'falls', 12], [1, true, 'goes', 20], [2, true, 'falls', 13]] as const) { const { snake, to } = bare([1, 0], line(12, wide)); to(11); if (jumps) { snake.jump(); /** Again and again is no more than once. */ snake.jump(); } to(20); assert.equal(snake.now, now); assert.equal(snake.body[0].x, x); }
+});
+test('whoever is on the way into the line already is still in time, but not when they are half in it', () => {
+  for (const [late, now] of [[0.3, 'goes'], [0.7, 'falls']] as const) { const { snake, clock, world, to } = bare([1, 0], line(12)); to(12); let had = 0; clock.t += late / snake.speed; snake.step(clock.t, late / snake.speed, world); const high = () => snake.seen().at(-1)?.y ?? 0; snake.jump(); assert.ok(high() < 0.05); while (snake.now === 'goes' && snake.body[0].x === 12) { clock.t += 0.01; snake.step(clock.t, 0.01, world); if (now === 'goes' && snake.body[0].x === 12) { assert.ok(high() >= had); had = high(); } } to(16); assert.equal(snake.now, now); }
+});
+test('a jump goes straight on, and who turns meanwhile turns when they are down again', () => {
+  const { snake, to } = bare([1, 0], line(12)); to(11); snake.jump(); snake.steer([0, 1]); to(13, 1); assert.equal(snake.now, 'goes'); assert.deepEqual(snake.body.slice(0, 4).map(({ x, y, over = false }) => [x, y, over]), [[13, 1, false], [13, 0, false], [12, 0, true], [11, 0, false]]);
+  // The other way round it turns first and jumps then.
+  const other = bare([1, 0], Array.from({ length: 9 }, (_, i) => [6 + i, 1] as const)); other.to(10); other.snake.steer([0, 1]); other.snake.jump(); other.to(10, 5); assert.equal(other.snake.now, 'goes'); assert.equal(other.snake.body.length, 4);
+});
+test('with each wallet it is one cube longer, at its end; whoever it jumps over stays', () => {
+  const { snake, to } = bare([1, 0], [], [[8, 0], [9, 0], [14, 0]]); to(8); assert.equal(snake.body.length, 5); assert.deepEqual([snake.body[4].x, snake.body[3].x], [4, 5]); to(9); assert.equal(snake.body.length, 6); to(13); snake.jump(); to(16); assert.equal(snake.eaten, 2); assert.equal(snake.body.length, 6); assert.equal(snake.foods.size, 1); snake.body.slice(1).forEach((one, i) => assert.equal(snake.body[i].x - one.x, 1));
+});
+test('the mouth is the side where it goes: black lies lowest, whoever is eaten on it, and the head over them', () => {
+  for (const [way, turn] of [[[1, 0], 0], [[0, 1], -Math.PI / 2], [[-1, 0], -Math.PI], [[0, -1], Math.PI / 2]] as const) {
+    const { snake, clock, world, to } = bare(way, [], [[way[0] * 9, way[1] * 9]]); while (!snake.eaten) on(snake, clock, world); clock.t += 0.03; snake.step(clock.t, 0.03, world); const last = snake.seen().slice(-3); assert.deepEqual(last.map(({ name }) => name), ['mouth', 'cube', 'head']); assert.ok(Math.abs((last[2].turn ?? 0) - turn) < 1e-9 && last[0].turn === last[2].turn); assert.ok((last[1].size ?? 1) < 1); to(way[0] * 14, way[1] * 14); assert.equal(snake.seen().length, 5 + 1);
+  }
+  const waits = new Snake(1); waits.step(2, 0, worldOf(false)); assert.deepEqual(waits.seen().filter(({ stands }) => !stands).map(({ name }) => name), Array(4).fill('cube'));
+});
+test('however long it is, all of it is gone before it begins anew', () => {
+  const { snake, clock, world, to } = bare([1, 0], line(60), Array.from({ length: 40 }, (_, i) => [10 + i, 0] as const)); to(60); on(snake, clock, world); assert.equal(snake.eaten, 40); assert.equal(snake.now, 'falls'); const fell = clock.t; while (clock.t < fell + FALL.long - 0.1) { clock.t += 0.01; snake.step(clock.t, 0.01, world); } assert.equal(snake.now, 'falls'); assert.ok(snake.seen().every(({ under, size = 1 }) => under && size < 0.3));
+});
+test('long lines lie across the way it goes, and beyond each of them one can come down', () => {
+  for (const phone of [false, true]) for (const way of WAYS) {
+    const world = worldOf(phone); const snake = new Snake(11); const clock = { t: 1 }; snake.step(1, 0, world); snake.steer(way); let over = 0; const long = new Set<number>();
+    for (let i = 0; i < 400; i++) {
+      const { x, y } = snake.body[0]; const next = { x: x + snake.way[0], y: y + snake.way[1] }; if (gone(snake, next) && !snake.body[0].over) { const pit = snake.pits.get(keyOf(next.x, next.y)); const beyond = { x: next.x + snake.way[0], y: next.y + snake.way[1] }; if (pit?.line && !gone(snake, beyond)) { snake.jump(); over += 1; } else { const free = WAYS.find(([dx, dy]) => (dx === 0) !== (snake.way[0] === 0) && !gone(snake, { x: x + dx, y: y + dy })); assert.ok(free); snake.steer(free); } } else if (snake.way !== way && !snake.body[0].over && !gone(snake, { x: x + way[0], y: y + way[1] })) snake.steer(way);
+      on(snake, clock, world); assert.equal(snake.now, 'goes', `${phone} ${way} ${i}`);
+      const lines = new Set([...snake.pits.values()].filter(({ line: one }) => one).map((one) => keyOf(one.x, one.y))); for (const one of snake.pits.values()) if (one.line) { const flat = lines.has(keyOf(one.x + 1, one.y)) || lines.has(keyOf(one.x - 1, one.y)); const [a, b] = flat ? [{ x: one.x, y: one.y + 1 }, { x: one.x, y: one.y - 1 }] : [{ x: one.x + 1, y: one.y }, { x: one.x - 1, y: one.y }]; assert.ok(!gone(snake, a) && !gone(snake, b)); if (flat && !lines.has(keyOf(one.x - 1, one.y))) { let many = 1; while (lines.has(keyOf(one.x + many, one.y))) many += 1; long.add(many); } }
+    } assert.ok(over >= 6, `${over} lines on ${phone ? 'phone' : 'desk'}, ${way}`); assert.ok(Math.max(...long) <= LINE.most && Math.max(...long) >= (phone ? 7 : 14), `${[...long]}`);
+  }
 });

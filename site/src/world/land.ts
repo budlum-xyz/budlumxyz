@@ -277,7 +277,7 @@ export class LandPainter {
   }
   private sprite(brush: CanvasRenderingContext2D, name: Name, x: number, y: number, u: number, size = 1, part = 1, turn = 0) {
     if (part < 0.004 || size < 0.02 || !this.sprites) return; const { image, room, side } = this.sprites.get(name, u, this.camera.moving || this.camera.z !== 1); const k = (u / side) * size; brush.globalAlpha = Math.min(1, part);
-    if (k === 1 && !turn) brush.drawImage(image, Math.round(x) - room, Math.round(y) - room); else { const [mx, my] = [x + u / 2, y + u / 2]; if (turn) { brush.save(); brush.translate(mx, my); brush.rotate(turn); brush.drawImage(image, -(room + side / 2) * k, -(room + side / 2) * k, image.width * k, image.height * k); brush.restore(); } else brush.drawImage(image, mx - (room + side / 2) * k, my - (room + side / 2) * k, image.width * k, image.height * k); } brush.globalAlpha = 1;
+    if (k === 1 && !turn) brush.drawImage(image, Math.round(x) - room, Math.round(y) - room); else { /** Whoever is as large as the others lies on the same points as they do, turned or not. */ const [mx, my] = k === 1 ? [Math.round(x) + side / 2, Math.round(y) + side / 2] : [x + u / 2, y + u / 2]; if (turn) { brush.save(); brush.translate(mx, my); brush.rotate(turn); brush.drawImage(image, -(room + side / 2) * k, -(room + side / 2) * k, image.width * k, image.height * k); brush.restore(); } else brush.drawImage(image, mx - (room + side / 2) * k, my - (room + side / 2) * k, image.width * k, image.height * k); } brush.globalAlpha = 1;
   }
   /** Petals that opened under the pointer, round a press, and where the flower stands. */
   private opened(brush: CanvasRenderingContext2D, t: number, ox: number, oy: number, u: number) {
