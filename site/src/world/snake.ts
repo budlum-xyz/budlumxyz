@@ -1,11 +1,12 @@
 /**
  * The game on the land. The four cubes round 0, 0 are a snake: it goes where
  * the hand goes, eats the wallets it meets and is one cube longer and a little
- * faster after each of them. Cubes of the ground go, the more the longer it
- * stays in one place, and long lines of them go right across its way. It can
- * jump over one cube and no more, which is as wide as a line is; whoever gets
- * into a gap falls through it: away from whoever looks, for the land is seen
- * from above. The face belongs to the land and not to the game. Here is only
+ * faster after each of them. Cubes of the ground go in long gaps, the more the
+ * longer it stays in one place, and many of them right across its way. It can
+ * jump over one cube and no more, which is as wide as a gap is; whoever gets
+ * into one falls through it: away from whoever looks, for the land is seen
+ * from above. Whoever gets into their own tail bites it off: it falls, there
+ * are gaps where it lay, and it no longer counts. The face belongs to the land and not to the game. Here is only
  * what happens; the land paints it with the cubes it has, and the stage says
  * when time goes by.
  */
@@ -13,6 +14,7 @@ import { chance } from '../../../shared/chance.ts';
 import { keyOf, TEAM } from '../../../shared/land.ts';
 import type { Cube, Place, Role } from '../../../shared/types.ts';
 import { curve } from '../own/time.ts';
+import { GAPS, gapOf } from './gaps.ts';
 import type { Guest, Seen } from './land.ts';
 
 /** One cube further: to the right and up. */
@@ -22,12 +24,14 @@ export type Now = 'waits' | 'goes' | 'falls';
 export type Reach = { left: number; right: number; up: number; down: number };
 /** What the game has to know of the land: who stands there, how far one sees something to eat, and how far one sees at all. */
 export type World = { wallet: (place: Place) => Cube | null; near: Reach; sees: Reach };
-type Pit = Place & { from: number; /** It is part of a line. */ line?: true };
+type Pit = Place & { from: number; /** It is where a tail lay that was bitten off. */ tail?: true };
 /** Where a cube of the snake is, on the ground or in the air over it. */
 export type Cell = Place & { over?: true };
 type Food = Place & { role: Role; from: number };
 /** Somebody in the mouth: the head goes over them, and with its next cube they go down. */
 type Bite = Place & { name: Seen['name']; down: boolean };
+/** A cube of a tail that was bitten off, and when it goes. */
+type Drop = Place & { from: number };
 
 /** The four cubes that meet in 0, 0. */
 export const START: readonly Cell[] = [{ x: -1, y: 0 }, { x: 0, y: 0 }, { x: 0, y: -1 }, { x: -1, y: -1 }];
@@ -35,18 +39,11 @@ export const START: readonly Cell[] = [{ x: -1, y: 0 }, { x: 0, y: 0 }, { x: 0, 
 export const SPEED = 6; export const FASTER = 1.02;
 /** As far as this there is always somebody to eat, where the page shows so much. */
 export const FOOD = 20;
-/** What goes from the ground at once. None of them has a hole in it or a bay in which one could get caught. */
-export const SHAPES: readonly (readonly (readonly [number, number])[])[] = [
-  [[0, 0], [1, 0]], [[0, 0], [1, 0], [2, 0]], [[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 0], [2, 0], [3, 0]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [1, 1], [2, 1]], [[0, 0], [1, 0], [2, 0], [1, 1]], [[0, 0], [0, 1], [0, 2], [1, 0]],
-  [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]], [[0, 0], [0, 1], [0, 2], [1, 0], [2, 0]], [[0, 0], [1, 0], [1, 1], [2, 1], [2, 2]], [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]], [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]], [[0, 0], [1, 0], [2, 0], [3, 0], [1, 1], [2, 1]], [[0, 0], [1, 0], [0, 1], [1, 1], [2, 1], [1, 2], [2, 2]],
-];
 const RING = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const; const SIDES = RING.slice(0, 4);
-/** A cube of the ground goes like every other one that goes, and the next of its shape a little after it. */
-export const GOES = 0.26; const AFTER = 0.045;
-/** How much of the ground is gone: where the snake is new, how much more with every second it stays once it has been there for a while, and at most. */
-export const GONE = { first: 0.035, after: 6, more: 0.0012, most: 0.11 };
-/** The lines: how many cubes long at most and at least, how much of what one sees they are long, how much of the ground they are, how many of them lie across the way it goes, and how fast they open from their middle on. */
-export const LINE = { most: 20, least: 6, of: 0.7, share: 0.025, ahead: 0.65, after: 0.03 };
+/** A cube of the ground goes like every other one that goes. */
+export const GOES = 0.26;
+/** A tail that was bitten off: how much later the next cube of it falls, how fast it gets smaller and how long it is seen; and so many cubes right before the head stay, so that nobody falls because they bit. */
+export const TAIL = { after: 0.03, deep: 2, long: 1.1, stays: 3 };
 /** Jumping: how much larger a cube is up there and how far up it is seen, and until when somebody who is on the way into a gap already may still jump. */
 const JUMP = { larger: 0.3, up: 0.34, late: 0.5 };
 /** It stays as long as it is no further than this from where it was, and each cube it goes beyond that takes so many seconds back. */
@@ -65,7 +62,7 @@ const rise = (a: Cell | undefined, b: Cell, part: number, since = 0) => (!a ? (b
 export class Snake implements Guest {
   now: Now = 'waits'; eaten = 0; /** From the head on: where each cube goes, and where it comes from. */ body: readonly Cell[] = START; private was: readonly Cell[] = START; /** How far it is from there. */ private part = 0; /** How far it was when it jumped too late, and still did. */ private late = 0;
   /** Where it goes, and what the hand said since. */ way: Way = [0, 0]; private wishes: (Way | 'jump')[] = []; /** Where it stays, and for how many seconds. */ private here: Place = { x: 0, y: 0 }; private stays = 0;
-  readonly pits = new Map<number, Pit>(); readonly foods = new Map<number, Food>(); /** Wallets of the land that were eaten: they are back when the game begins anew. */ private readonly gone = new Set<number>(); private bites: Bite[] = []; private meals: number[] = []; private t = 0; private fell = 0; private began = -9;
+  readonly pits = new Map<number, Pit>(); readonly foods = new Map<number, Food>(); /** Wallets of the land that were eaten: they are back when the game begins anew. */ private readonly gone = new Set<number>(); private bites: Bite[] = []; private drops: Drop[] = []; private meals: number[] = []; private t = 0; private fell = 0; private began = -9;
   /** Told when it begins, eats, falls or begins anew. */ told: () => void = () => undefined; private readonly next: () => number;
   constructor(seed: number) { this.next = chance(seed); }
   /** Cubes in a second. */
@@ -86,19 +83,26 @@ export class Snake implements Guest {
 
   // Time goes by.
   step(t: number, dt: number, world: World) {
-    this.t = t; this.meals = this.meals.filter((at) => t < at + 1 + this.body.length * SWELL.apart); if (this.now === 'falls') { if (t - this.fell >= FALL.long) this.anew(); return; } if (this.now !== 'goes') return;
+    this.t = t; this.drops = this.drops.filter(({ from }) => t < from + TAIL.long); this.meals = this.meals.filter((at) => t < at + 1 + this.body.length * SWELL.apart); if (this.now === 'falls') { if (t - this.fell >= FALL.long) this.anew(); return; } if (this.now !== 'goes') return;
     this.stays += dt; this.part += dt * this.speed; while (this.part >= 1) { this.part -= 1; /** It has arrived there, and there is nothing under it. */ const [head] = this.body; if (!head.over && this.pits.has(keyOf(head.x, head.y))) { this.was = this.body; this.part = this.late = 0; this.bites = []; this.fell = t; this.now = 'falls'; this.told(); return; } this.goes(world); }
   }
+  /** Whoever jumped now would come down in the gap they want to get over: they jump one cube later. */
+  private early() { const [{ x, y }] = this.body; const [dx, dy] = this.way; return !this.pits.has(keyOf(x + dx, y + dy)) && this.pits.has(keyOf(x + 2 * dx, y + 2 * dy)); }
   /** One cube on. */
   private goes(world: World | null) {
-    let over = false; /** Whoever is in the air comes down first. */ if (!this.body[0].over) { const wish = this.wishes.shift(); if (wish && wish !== 'jump') this.way = wish; if (wish === 'jump') over = true; else if (this.wishes[0] === 'jump') { this.wishes.shift(); over = true; } }
+    let over = false; /** Whoever is in the air comes down first. */ if (!this.body[0].over) { const [wish] = this.wishes; if (wish && wish !== 'jump') { this.way = wish; this.wishes.shift(); } if (this.wishes[0] === 'jump' && !this.early()) { this.wishes.shift(); over = true; } }
     this.late = 0; this.was = this.body; this.bites = this.bites.filter(({ down }) => !down).map((one) => ({ ...one, down: true })); const head: Cell = { x: this.body[0].x + this.way[0], y: this.body[0].y + this.way[1], ...(over ? { over } : {}) }; this.body = [head, ...this.body.slice(0, -1)]; if (!world) return;
-    this.goesOn(head); /** Whoever is under it while it jumps stays there. */ if (!over) this.eats(head, world); this.forgets(head, world.sees); this.feeds(head, world); this.opens(head, world);
+    this.goesOn(head); /** Whoever is under it while it jumps stays there, also when that is itself. */ if (!over) { this.cuts(head); this.eats(head, world); } this.forgets(head, world.sees); this.feeds(head, world); this.opens(head, world);
   }
   /** Whoever goes on to new ground takes the place where they stay along, and what the old one did to them is forgotten. */
   private goesOn({ x, y }: Place) { const pull = (from: number, to: number) => Math.max(to - STAYS.near, Math.min(to + STAYS.near, from)); const here = { x: pull(this.here.x, x), y: pull(this.here.y, y) }; if (here.x === this.here.x && here.y === this.here.y) return; this.here = here; this.stays = Math.max(0, this.stays - 1 / this.speed - STAYS.forgets); }
   /** How much of the ground is gone here by now. */
-  get gaps() { return Math.min(GONE.most, GONE.first + Math.max(0, this.stays - GONE.after) * GONE.more); }
+  get gaps() { const { first, after, more, most } = GAPS.share; return Math.min(most, first + Math.max(0, this.stays - after) * more); }
+  /** It got into itself: whatever is behind that place is no longer it, and the ground goes under it. The place itself stays, for the head is there. */
+  private cuts(head: Place) {
+    const at = this.body.findIndex(({ x, y }, i) => i > 0 && x === head.x && y === head.y); if (at < 0) return; const tail = this.was.slice(at); this.body = this.body.slice(0, at); this.was = this.was.slice(0, at); this.eaten = Math.max(0, this.eaten - tail.length); const [dx, dy] = this.way;
+    tail.forEach(({ x, y }, n) => { const from = this.t + n * TAIL.after; this.drops.push({ x, y, from }); const far = (x - head.x) * dx + (y - head.y) * dy; const before = far >= 0 && far <= TAIL.stays && (x - head.x) * dy === (y - head.y) * dx; const key = keyOf(x, y); if (before || this.pits.has(key) || this.body.some((one) => !one.over && one.x === x && one.y === y)) return; this.foods.delete(key); this.pits.set(key, { x, y, from, tail: true }); }); this.told();
+  }
   private eats(head: Place, world: World) {
     const key = keyOf(head.x, head.y); const food = this.foods.get(key); const wallet = food ? null : this.walletAt(head, world); if (!food && !wallet) return; const name = food ? (food.role === 'person' ? 'cube' : 'flower') : wallet?.empty ? 'cross' : wallet?.role === 'person' ? 'cube' : 'flower';
     this.foods.delete(key); if (wallet) this.gone.add(key); this.bites.push({ x: head.x, y: head.y, name, down: false }); this.meals.push(this.t); /** It is longer: where its end was there is one more. */ this.body = [...this.body, this.was[this.was.length - 1]]; this.eaten += 1; this.told();
@@ -120,30 +124,26 @@ export class Snake implements Guest {
     }
   }
   /**
-   * Shapes of the ground go all round it, never so near that one could not see
-   * them in time, and never more than one with each cube it goes. Between two
-   * of them there is always a cube that stays: so every place can be got to,
-   * and a way leads on from everywhere. That is so for the lines too: beyond
-   * each of them one can come down.
+   * Gaps go all round it, never so near that one could not see them in time,
+   * and never more than one with each cube it goes. Between two of them there
+   * is always a cube that stays: so every place can be got to, a way leads on
+   * from everywhere, and beyond a gap one can come down.
    */
   private opens(head: Place, world: World) {
-    const { left, right, up, down } = world.sees; const [wide, high] = [left + right + 7, up + down + 7]; const aim = wide * high * this.gaps; const far = Math.max(6, Math.ceil(this.speed)); const nearX = Math.min(far, left + 1, right + 1); const nearY = Math.min(far, up + 1, down + 1);
-    const own = new Set<number>(); const free = (cells: readonly Place[]) => { own.clear(); for (const { x, y } of cells) own.add(keyOf(x, y)); return cells.every(({ x, y }) => (Math.abs(x - head.x) >= nearX || Math.abs(y - head.y) >= nearY) && !this.pits.has(keyOf(x, y)) && !this.stands({ x, y }, world) && RING.every(([dx, dy]) => own.has(keyOf(x + dx, y + dy)) || !this.pits.has(keyOf(x + dx, y + dy))) && SIDES.every(([dx, dy]) => !this.stands({ x: x + dx, y: y + dy }, world) || this.open(x + dx, y + dy, own) < 2)); };
-    let lines = 0; for (const { line } of this.pits.values()) if (line) lines += 1; const [goesX, goesY] = this.way; /** One alone never takes all of it. */ const room = wide * high * LINE.share;
-    for (let i = 0; i < 6; i++) {
-      const ahead = this.next() < LINE.ahead; const flat = ahead ? goesY !== 0 : this.next() < 0.5; const most = Math.min(LINE.most, Math.round(Math.min(room * 0.6, (flat ? left + right : up + down) * LINE.of))); const long = Math.max(LINE.least, Math.round(most * (0.6 + 0.4 * this.next()))); if (lines + long > room) continue;
-      /** Across its way, and not so that one of the ends would be right before it. */ const beside = Math.floor(long * (0.3 + 0.4 * this.next())); const [near, sight] = flat ? [nearY, goesY > 0 ? up : down] : [nearX, goesX > 0 ? right : left]; const off = near + Math.floor(this.next() * Math.max(1, sight + 4 - near)); const x0 = !ahead ? head.x - left - 3 + Math.floor(this.next() * wide) : flat ? head.x - beside : head.x + goesX * off; const y0 = !ahead ? head.y - down - 3 + Math.floor(this.next() * high) : flat ? head.y + goesY * off : head.y - beside;
-      const cells = Array.from({ length: long }, (_, n): Place => (flat ? { x: x0 + n, y: y0 } : { x: x0, y: y0 + n })); if (free(cells)) { cells.forEach(({ x, y }, n) => this.pits.set(keyOf(x, y), { x, y, from: this.t + Math.abs(n - (long - 1) / 2) * LINE.after, line: true })); return; }
-    }
-    for (let i = 0; i < 10 && this.pits.size - lines < aim; i++) {
-      const shape = SHAPES[Math.floor(this.next() * SHAPES.length)]; const [turned, a, b] = [this.next() < 0.5, this.next() < 0.5 ? 1 : -1, this.next() < 0.5 ? 1 : -1]; const x0 = head.x - left - 3 + Math.floor(this.next() * wide); const y0 = head.y - down - 3 + Math.floor(this.next() * high); const cells = shape.map(([x, y]): Place => (turned ? { x: x0 + y * a, y: y0 + x * b } : { x: x0 + x * a, y: y0 + y * b }));
-      if (free(cells)) { cells.forEach(({ x, y }, n) => this.pits.set(keyOf(x, y), { x, y, from: this.t + n * AFTER })); return; }
+    const { left, right, up, down } = world.sees; const [wide, high] = [left + right + 7, up + down + 7]; const far = Math.max(6, Math.ceil(this.speed)); const nearX = Math.min(far, left + 1, right + 1); const nearY = Math.min(far, up + 1, down + 1); const [goesX, goesY] = this.way; const { next } = this;
+    /** The tails that were bitten off come on top of it. */ let room = wide * high * this.gaps; for (const { tail } of this.pits.values()) if (!tail) room -= 1; const side = () => (next() < 0.5 ? 1 : -1);
+    for (let i = 0; i < 10; i++) {
+      const ahead = next() < GAPS.ahead; const flat = ahead ? goesY !== 0 : next() < 0.5; const { long, parts } = flat ? gapOf(next, left + right, up + down) : gapOf(next, up + down, left + right); if (parts.length > room) continue;
+      /** Across its way, and not so that one of the ends would be right before it. */ const [a, b] = [side(), side()]; const beside = a * Math.floor(long * (0.3 + 0.4 * next())); const [near, sight] = flat ? [nearY, goesY > 0 ? up : down] : [nearX, goesX > 0 ? right : left]; const off = near + Math.floor(next() * Math.max(1, sight + 4 - near));
+      const x0 = !ahead ? head.x - left - 3 + Math.floor(next() * wide) : flat ? head.x - beside : head.x + goesX * off; const y0 = !ahead ? head.y - down - 3 + Math.floor(next() * high) : flat ? head.y + goesY * off : head.y - beside; const cells = parts.map(([n, m]): Place => (flat ? { x: x0 + n * a, y: y0 + m * b } : { x: x0 + m * b, y: y0 + n * a })); const own = new Set(cells.map(({ x, y }) => keyOf(x, y)));
+      const free = cells.every(({ x, y }) => (Math.abs(x - head.x) >= nearX || Math.abs(y - head.y) >= nearY) && !this.pits.has(keyOf(x, y)) && !this.stands({ x, y }, world) && RING.every(([dx, dy]) => own.has(keyOf(x + dx, y + dy)) || !this.pits.has(keyOf(x + dx, y + dy))) && SIDES.every(([dx, dy]) => !this.stands({ x: x + dx, y: y + dy }, world) || this.open(x + dx, y + dy, own) < 2));
+      if (free) { parts.forEach(([n, m], i_) => { const { x, y } = cells[i_]; this.pits.set(keyOf(x, y), { x, y, from: this.t + (Math.abs(n - (long - 1) / 2) + m) * GAPS.after }); }); return; }
     }
   }
   private stands(place: Place, world: World) { const key = keyOf(place.x, place.y); return this.foods.has(key) || this.walletAt(place, world) !== null || this.lies(place); }
   private lies(place: Place) { return this.body.some(({ x, y }) => x === place.x && y === place.y); }
   /** Back to where it all begins. */
-  private anew() { this.now = 'waits'; this.eaten = 0; this.body = this.was = START; this.part = this.late = 0; this.way = [0, 0]; this.wishes = []; this.here = { x: 0, y: 0 }; this.stays = 0; this.pits.clear(); this.foods.clear(); this.gone.clear(); this.bites = []; this.meals = []; this.began = this.t; this.told(); }
+  private anew() { this.now = 'waits'; this.eaten = 0; this.body = this.was = START; this.part = this.late = 0; this.way = [0, 0]; this.wishes = []; this.here = { x: 0, y: 0 }; this.stays = 0; this.pits.clear(); this.foods.clear(); this.gone.clear(); this.bites = []; this.drops = []; this.meals = []; this.began = this.t; this.told(); }
 
   // Where everything is.
   /** The corner of one of its cubes, in cubes. */
@@ -163,6 +163,7 @@ export class Snake implements Guest {
   *holes(): Iterable<Place & { part: number }> { for (const { x, y, from } of this.pits.values()) { const part = curve('o', (this.t - from) / GOES); if (part > 0) yield { x, y, part }; } }
   seen(): Seen[] {
     const { t } = this; const all: Seen[] = []; for (const { x, y, role, from } of this.foods.values()) { const u = (t - from) / 0.42; if (u > 0) all.push({ x, y, name: role === 'person' ? 'cube' : 'flower', size: 0.4 + 0.6 * curve('b', u), part: curve('o', u), stands: true }); }
+    for (const { x, y, from } of this.drops) { const since = Math.max(0, t - from); all.push({ x, y, name: 'cube', size: 1 / (1 + (since * TAIL.deep) ** 2), part: 1 - curve('i', since / TAIL.long), turn: since * FALL.turns, under: since > 0 }); }
     const comes = this.now === 'waits' ? (t - this.began) / 0.36 : 1; const cubes: { high: number; seen: Seen[] }[] = [];
     // The head lies over those that follow it, and whoever jumps over all of them.
     for (let i = this.body.length - 1; i >= 0; i--) {
