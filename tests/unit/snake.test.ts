@@ -4,7 +4,7 @@ import { keyOf, TEAM } from '../../shared/land.ts';
 import type { Cube, Place } from '../../shared/types.ts';
 import { FALL, FASTER, FOOD, Snake, SPEED, START, TAIL, type Reach, type Way, type World } from '../../site/src/world/snake.ts';
 import { chance } from '../../shared/chance.ts';
-import { GAPS, gapOf, type Gap, type Kind } from '../../site/src/world/gaps.ts';
+import { GAPS, gapOf, LETTERS, NAME, type Gap, type Kind, type Letter } from '../../site/src/world/gaps.ts';
 
 const WAYS: readonly Way[] = [[1, 0], [-1, 0], [0, 1], [0, -1]]; const reach = (side: number, up: number, down: number): Reach => ({ left: side, right: side, up, down });
 const worldOf = (phone: boolean, wallet: World['wallet'] = () => null): World => (phone ? { wallet, near: reach(5, 7, 11), sees: reach(6, 14, 18) } : { wallet, near: reach(FOOD, 13, 13), sees: reach(31, 18, 18) });
@@ -27,7 +27,7 @@ test('whoever sees where they go gets to everybody: there is always somebody to 
     for (let i = 0; i < 700; i++) {
       on(snake, clock, world); const head = snake.body[0]; const said = `${phone ? 'phone' : 'desk'} ${seed}, step ${i}`; assert.equal(snake.now, 'goes', said); assert.equal(snake.body.length, 4 + snake.eaten);
       const { left, right, up, down } = world.near; assert.ok([...snake.foods.values()].some(({ x, y }) => x >= head.x - left && x <= head.x + right && y >= head.y - down && y <= head.y + up), `nobody to eat: ${said}`); for (const key of snake.foods.keys()) assert.ok(!snake.pits.has(key), said); assert.ok(Math.abs(snake.speed - SPEED * FASTER ** snake.eaten) < 1e-9);
-      const way = wayTo(snake); assert.ok(way, `no way: ${said}`); snake.steer(way);
+      /** This is about what the ground does: a tail that was bitten off can lie all round, and is jumped over. */ for (const [key, { tail }] of snake.pits) if (tail) snake.pits.delete(key); const way = wayTo(snake); assert.ok(way, `no way: ${said}`); snake.steer(way);
     } assert.ok(ate > 25, `${ate}`); assert.ok(snake.pits.size > 20);
   }
 });
@@ -36,12 +36,27 @@ test('nothing goes from the ground right before the head, and between two gaps s
   for (let i = 0; i < 250; i++) { on(snake, clock, world); const head = snake.body[0]; for (const [key, { x, y }] of snake.pits) if (!had.has(key)) assert.ok(Math.max(Math.abs(x - head.x), Math.abs(y - head.y)) >= 6); for (const [key, { from }] of snake.pits) { /** What is gone stays gone. */ if (had.has(key)) assert.equal(from, since.get(key)); since.set(key, from); } had = new Set(snake.pits.keys()); const way = wayTo(snake); if (way) snake.steer(way); }
 });
 /** One of each kind, and many of them, for a page and for a phone. */
-const gapsOf = (sees: number, besides: number): Gap[] => { const next = chance(3); return Array.from({ length: 400 }, () => gapOf(next, sees, besides)); };
-test('every gap is one cube wide, long, and of a kind of which there are four', () => {
+const gapsOf = (sees: number, besides: number): Gap[] => { const next = chance(3); return Array.from({ length: 400 }, (_, i) => gapOf(next, sees, besides, NAME[i % NAME.length])); };
+test('every gap is one cube wide, long, and of a kind of which there are three', () => {
   for (const [sees, besides] of [[62, 36], [36, 62], [12, 32], [32, 12]] as const) { const kinds = new Map<Kind, number>();
     for (const { kind, parts, long } of gapsOf(sees, besides)) { kinds.set(kind, (kinds.get(kind) ?? 0) + 1); const all = new Set(parts.map(String)); assert.equal(all.size, parts.length, kind); assert.ok(parts.length >= 5 && long <= Math.max(sees, 7), `${kind} ${parts.length}`); /** Nowhere two beside two: whoever comes straight at it can jump. */ for (const [a, b] of parts) assert.ok(!(all.has(`${a + 1},${b}`) && all.has(`${a},${b + 1}`) && all.has(`${a + 1},${b + 1}`)), kind); if (kind === 'round') assert.ok(!all.has('0,0') && !all.has(`${long - 1},${long - 1}`)); }
-    const many = (kind: Kind) => kinds.get(kind) ?? 0; assert.equal(kinds.size, 4); assert.ok(many('line') > many('comb') && many('comb') > many('round'));
+    const many = (kind: Kind) => kinds.get(kind) ?? 0; assert.equal(kinds.size, 3); assert.ok(many('letter') > many('line') && many('line') > many('round'));
   } const longest = Math.max(...gapsOf(62, 36).filter(({ kind }) => kind === 'line').map(({ long }) => long)); assert.equal(longest, GAPS.line.long[1]);
+});
+test('the letters are those of BUDLUM, six cubes high and six wide, and only the M is longer', () => {
+  assert.equal(Object.keys(LETTERS).join(''), 'BUDLM'); const met = new Set<Letter>(); for (const { letter, parts, long, inside = [] } of gapsOf(62, 36)) { if (!letter) { assert.equal(inside.length, 0); continue; } met.add(letter); assert.equal(long, letter === 'M' ? 11 : 6, letter); assert.equal(Math.max(...parts.map(([, up]) => up)), 5); assert.ok(parts.some(([, up]) => up === 0)); assert.equal(inside.length > 0, letter === 'B' || letter === 'D'); } assert.equal(met.size, 5);
+  const said = (letter: Letter) => { const { parts } = gapsOf(62, 36).find((one) => one.letter === letter) as Gap; return new Set(parts.map(String)); }; /** Up is up: the L stands on its long side, and the U is open above. */ assert.ok(said('L').has('5,0') && !said('L').has('5,5') && said('L').has('0,5')); assert.ok(said('U').has('3,0') && !said('U').has('3,5') && said('U').has('0,5') && said('U').has('5,5'));
+});
+test('a letter stands upright on the ground whichever way the snake goes, and nobody to eat is shut in by one', () => {
+  for (const phone of [false, true]) for (const way of WAYS) for (let seed = 1; seed <= 4; seed++) {
+    const world = worldOf(phone); const snake = new Snake(seed); const clock = { t: 1 }; snake.step(1, 0, world); snake.steer(way); let had = new Set<number>(); let letters = ''; /** As long as the letter is there. */ let shut: { corner: number; inside: number[] }[] = [];
+    for (let i = 0; i < 300; i++) {
+      on(snake, clock, world); const came = [...snake.pits].filter(([key, { tail }]) => !tail && !had.has(key)).map(([, one]) => one); had = new Set(snake.pits.keys()); if (came.length) {
+        const [x0, y0] = [Math.min(...came.map(({ x }) => x)), Math.min(...came.map(({ y }) => y))]; const [w, h] = [Math.max(...came.map(({ x }) => x)) - x0, Math.max(...came.map(({ y }) => y)) - y0]; const lies = new Set(came.map(({ x, y }) => `${x - x0},${y0 + 5 - y}`)); const letter = (Object.keys(LETTERS) as Letter[]).find((one) => LETTERS[one].join('').replace(/[^#]/g, '').length === came.length && LETTERS[one].every((row, down) => [...row].every((sign, n) => (sign === '#') === lies.has(`${n},${down}`))));
+        if (letter) { letters += letter; shut.push({ corner: keyOf(x0, y0), inside: LETTERS[letter].flatMap((row, down) => [...row].flatMap((sign, n) => (sign === '.' ? [keyOf(x0 + n, y0 + 5 - down)] : []))) }); } else assert.ok(w === 0 || h === 0 || w === h, `${w} ${h}`);
+      } shut = shut.filter(({ corner }) => snake.pits.has(corner)); for (const { inside } of shut) assert.ok(inside.every((key) => !snake.foods.has(key))); const next = wayTo(snake); if (next) snake.steer(next);
+    } /** They come in turn, as the name has them. */ assert.ok(letters.length >= 6 && 'BUDLUM'.repeat(20).startsWith(letters), `${letters} ${phone} ${way} ${seed}`);
+  }
 });
 test('wallets of the land are eaten once and are gone, and are back after a fall', () => {
   const row = [8, 9, 10].map((x): Cube => ({ address: `a${x}`, name: null, x, y: 0, role: 'person', empty: x === 9, claimed: true })); const world = worldOf(false, ({ x, y }) => row.find((one) => one.x === x && one.y === y) ?? null); const snake = new Snake(3); const clock = { t: 1 }; snake.step(1, 0, world); snake.steer([1, 0]); while (snake.body[0].x < 10) on(snake, clock, world); assert.equal(snake.eaten, 3); assert.ok(row.every((one) => snake.hides(one)));
