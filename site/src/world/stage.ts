@@ -12,6 +12,7 @@ import { inksOf, spritesFor } from '../art/sprites.ts';
 import { Camera } from './camera.ts';
 import { Follower } from './follower.ts';
 import { cellsOf, frameOf, sayFrame, spotKey, type Frame, type Hole } from './frame.ts';
+import type { Reach, Snake, World } from './snake.ts';
 import { LandPainter, type Leaves, type Light, type Mood } from './land.ts';
 
 export type Hit = { place: Place; cube: Cube | null };
@@ -71,7 +72,7 @@ class Stage {
   keepOff(name: string, holes: readonly Hole[] | null) { this.painter?.keepOff(name, holes && new Set(cellsOf(holes).map(([c, r]) => spotKey(c, r)))); this.follower?.looks(seconds()); this.go(); }
   light(name: string, light: Light | null, long?: number, wait = 0) { this.painter?.light(name, light, seconds() + wait, long); this.go(); }
   /** The light of the face, while it is there. */
-  private faceLight(wait = 0) { const { frame } = this.state; if (!frame || this.asleep) return; const k = frame.phone ? 0.7 : 1; this.light('face', !this.others.size ? { on: 'land', x: 0, y: -0.5, rx: 15 * k, ry: 11.7 * k, lines: this.shy ? 0.2 : 1, glow: this.shy ? 0.02 : 0.1 } : null, 0.7, wait); }
+  private faceLight(wait = 0) { const { frame } = this.state; if (!frame || this.asleep) return; const k = frame.phone ? 0.7 : 1; this.light('face', !this.others.size && !this.game ? { on: 'land', x: 0, y: -0.5, rx: 15 * k, ry: 11.7 * k, lines: this.shy ? 0.2 : 1, glow: this.shy ? 0.02 : 0.1 } : null, 0.7, wait); }
   private shy = false; /** Nobody has seen the land yet: it wakes when it is there. */ private asleep = false;
   /** The page begins with the land. Whoever does something meanwhile finds everything where it belongs. */
   private sleeps() { this.asleep = true; this.alone('wakes', true); this.say({ wakes: true }); window.clearTimeout(this.waking); this.waking = window.setTimeout(() => this.wake(), 4000); }
@@ -152,12 +153,30 @@ class Stage {
   find(address: string) { return this.painter?.find(address) ?? null; }
   seek(who: string) { return this.painter?.seek(who) ?? null; }
 
+  // The game.
+  private game: Snake | null = null; private held_: () => boolean = () => false; private played = 0;
+  /** The land is the ground of the game: the flower and whoever moves the land make room for it. `holds` says when it has to wait. */
+  play(game: Snake, holds: () => boolean) {
+    const { painter } = this; if (!painter) return; this.game = game; this.held_ = holds; this.held.clear(); this.host?.classList.remove('is-held', 'is-stroking'); this.pointer = null; this.led = false; this.hush(); painter.leave(seconds()); painter.receives(game, seconds()); this.say({ over: null }); this.alone('game', true); this.faceLight();
+    const { frame } = this.state; if (frame) { const k = frame.phone ? 0.7 : 1; this.light('game', { on: 'page', x: frame.columns / 2, y: frame.mid, rx: 27 * k, ry: 21 * k, lines: 1, glow: 0.1 }); } this.played = seconds(); painter.camera.set(0, 0, 1); this.ask(); this.go();
+  }
+  /** It is over, and everybody is back; whoever goes on to the land begins where it begins. */
+  ends(home: boolean) { const { painter } = this; if (!this.game) return; this.game = null; painter?.receives(null, seconds()); this.light('game', null); this.alone('game', false); this.faceLight(); if (painter) { const { x, v } = painter.camera; painter.camera.set(...painter.camera.rest(x, v), 1); } if (home) { this.home(); this.led = false; } this.touched = seconds(); this.go(); }
+  /** The land goes with the head, which stays in the middle of the page. */
+  private plays(t: number) {
+    const { game, painter } = this; const { frame } = this.state; if (!game || !painter || !frame) return; const dt = Math.min(0.05, Math.max(0, t - this.played)); this.played = t; if (this.held_()) return; const { columns, rows, mid, phone } = frame; const side = columns / 2 - 1; const sees: Reach = { left: side, right: side, up: mid, down: rows - mid };
+    /** What is eaten is where one sees it: not under the name, nor under the search or the key. */ const least = (v: number) => Math.max(4, Math.min(20, v)); const world: World = { wallet: (place) => painter.cubeAt(place), sees, near: { left: least(side - 1), right: least(side - 1), up: least(mid - (phone ? 7 : 5)), down: least(rows - mid - (phone ? 7 : 5)) } }; game.step(t, dt, world);
+    const { camera } = painter; if (game.now === 'waits') { this.eye.x = this.eye.v = 0; camera.set(0, 0, 1); return; } if (game.now === 'falls') return; const { x, y } = game.head; const pull = 7; const [dx, dy] = game.way; const lead = game.speed / pull; const k = 1 - Math.exp(-dt * pull); const point = frame.cell * frame.ratio; const whole = (v: number) => Math.round(v * point) / point;
+    this.eye.x += (x + 0.5 + dx * lead - this.eye.x) * k; this.eye.v += (-y - 0.5 - dy * lead - this.eye.v) * k; camera.set(whole(this.eye.x), whole(this.eye.v), 1);
+  }
+  /** Where the land is on its way to, finer than the points of the screen. */ private readonly eye = { x: 0, v: 0 };
+
   // What happens on the network.
   private wondered = -99;
   private arrived(who: string) { if (this.painter?.find(who)?.empty) this.again(); }
   /** Something was sent, or a block was made: whatever of it is seen from here. */
   happen({ transfers, producer, turned = [] }: Live, said: (one: Live['transfers'][number]) => string) {
-    const { painter } = this; if (!painter || this.others.size || this.state.side !== 'front' || document.visibilityState === 'hidden') return; const t = seconds(); if (producer) { painter.turn(producer, t); /** Whoever makes blocks is no longer who they were; the network may need a while to say so. */ if (painter.find(producer)?.role === 'person' && t - this.wondered > 60) { this.wondered = t; this.again(); } } /** And whoever has another flower now is asked for at once. */ if (turned.some((one) => painter.find(one))) this.again(); if (this.quiet) return; let at = t + 0.2;
+    const { painter } = this; if (!painter || this.game || this.others.size || this.state.side !== 'front' || document.visibilityState === 'hidden') return; const t = seconds(); if (producer) { painter.turn(producer, t); /** Whoever makes blocks is no longer who they were; the network may need a while to say so. */ if (painter.find(producer)?.role === 'person' && t - this.wondered > 60) { this.wondered = t; this.again(); } } /** And whoever has another flower now is asked for at once. */ if (turned.some((one) => painter.find(one))) this.again(); if (this.quiet) return; let at = t + 0.2;
     for (const one of transfers.slice(0, 2)) { const a = painter.find(one.from); const b = painter.find(one.to); if (a && b && a !== b) { const from = at; at = painter.send(a, b, at, one.to); if (one.nft === null) this.says(a, b, said(one), one.token, from - t, at - t); at += 0.3; } } this.go();
   }
   /** The same way once more, for whoever looks at a transfer. */
@@ -189,9 +208,9 @@ class Stage {
   private naps = 0;
   private go() { if (!this.frame && !this.gone) this.frame = requestAnimationFrame(this.draw); }
   private readonly draw = () => {
-    this.frame = 0; const { painter, follower } = this; if (!painter || document.visibilityState === 'hidden') return; const t = seconds(); if (painter.camera.end.z < 1 && !painter.camera.moving && !this.held.size && !follower?.held && t - this.roamed > LOOKS && this.state.side === 'front') this.returns(t);
+    this.frame = 0; const { painter, follower } = this; if (!painter || document.visibilityState === 'hidden') return; const t = seconds(); this.plays(t); if (painter.camera.end.z < 1 && !painter.camera.moving && !this.held.size && !follower?.held && t - this.roamed > LOOKS && this.state.side === 'front') this.returns(t);
     if (follower) follower.calms = t - this.touched > REST - 4; const walks = follower?.step(t) ?? false; const fresh = follower?.paint(t, walks) ?? false; const more = painter.draw(t, this.pointer, fresh); this.tell(t); this.rests(t); for (const tell of this.goers) tell(); if (this.host && follower) { const { seen } = follower; const said = seen ? `${Math.round(seen.x)} ${Math.round(seen.y)}` : ''; if (this.host.dataset.flower !== said) this.host.dataset.flower = said; }
-    if (more || walks || this.held.size || painter.camera.end.z < 1) this.go(); else if (!this.quiet && t - this.touched < REST) this.frame = requestAnimationFrame(this.draw); else if (!this.quiet) { /** It rests until the face blinks or looks round. */ window.clearTimeout(this.naps); this.naps = window.setTimeout(() => this.go(), Math.max(50, (painter.wakesAt(this.pointer !== null) - t) * 1000)); }
+    if (more || walks || this.game || this.held.size || painter.camera.end.z < 1) this.go(); else if (!this.quiet && t - this.touched < REST) this.frame = requestAnimationFrame(this.draw); else if (!this.quiet) { /** It rests until the face blinks or looks round. */ window.clearTimeout(this.naps); this.naps = window.setTimeout(() => this.go(), Math.max(50, (painter.wakesAt(this.pointer !== null) - t) * 1000)); }
   };
   private readonly said = { x: NaN, y: NaN, z: NaN };
   /** The place in the middle, and how close one is, when either changes. */
@@ -211,7 +230,7 @@ class Stage {
     let from: { x: number; y: number; far: boolean; kind: string } | null = null; let trail: { x: number; y: number; t: number }[] = []; let pinch: { far: number; z: number } | null = null; let pinched = false; /** The finger that lies on the flower. */ let strokes: { id: number; far: number; x: number; y: number } | null = null; const land = () => this.painter; const inside = (target: EventTarget | null) => target instanceof Node && host.contains(target);
     const spread = () => { const [a, b] = [...this.held.values()]; return { far: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
     const down = (event: PointerEvent) => {
-      const painter = land(); if (!painter || (event.pointerType === 'mouse' && event.button !== 0)) return; host.setPointerCapture(event.pointerId); this.touched = seconds(); this.say({ over: null });
+      const painter = land(); if (!painter || this.game || (event.pointerType === 'mouse' && event.button !== 0)) return; host.setPointerCapture(event.pointerId); this.touched = seconds(); this.say({ over: null });
       /** The first finger is alone, whoever let go somewhere else before. */ if (event.isPrimary) { this.held.clear(); pinch = null; pinched = false; }
       // Whoever lays a hand on the flower strokes it: the land stays where it is.
       if (!this.held.size && !strokes && this.follower?.over(event.clientX, event.clientY, seconds(), event.pointerType === 'touch')) { strokes = { id: event.pointerId, far: 0, x: event.clientX, y: event.clientY }; this.follower.stroke(event.clientX, event.clientY, seconds()); host.classList.add('is-stroking'); this.go(); return; }
@@ -220,7 +239,7 @@ class Stage {
     };
     const move = (event: PointerEvent) => {
       /** It let go where nobody saw it. */ if (!event.buttons && (this.held.has(event.pointerId) || strokes?.id === event.pointerId)) up(event);
-      const painter = land(); const { frame } = this.state; if (!painter || !frame) return; this.touched = seconds(); if (strokes?.id === event.pointerId) { strokes.far += Math.hypot(event.clientX - strokes.x, event.clientY - strokes.y); strokes.x = event.clientX; strokes.y = event.clientY; this.follower?.stroke(event.clientX, event.clientY, seconds()); if (event.pointerType !== 'touch') this.pointer = { x: event.clientX, y: event.clientY }; this.go(); return; } const had = this.held.get(event.pointerId);
+      const painter = land(); const { frame } = this.state; if (!painter || !frame || this.game) return; this.touched = seconds(); if (strokes?.id === event.pointerId) { strokes.far += Math.hypot(event.clientX - strokes.x, event.clientY - strokes.y); strokes.x = event.clientX; strokes.y = event.clientY; this.follower?.stroke(event.clientX, event.clientY, seconds()); if (event.pointerType !== 'touch') this.pointer = { x: event.clientX, y: event.clientY }; this.go(); return; } const had = this.held.get(event.pointerId);
       if (!had) { if (event.pointerType === 'touch') return; this.pointer = { x: event.clientX, y: event.clientY }; this.follower?.move(event.clientX, event.clientY, seconds()); if (!this.quiet) painter.touch(event.clientX, event.clientY, seconds()); this.go(); return; }
       const [dx, dy] = [event.clientX - had.x, event.clientY - had.y]; had.x = event.clientX; had.y = event.clientY; this.roamed = seconds(); const u = frame.cell * painter.camera.z;
       if (pinch && this.held.size >= 2) { const now = spread(); painter.camera.zoom((pinch.z * now.far) / Math.max(1, pinch.far), (now.x - frame.cx) / frame.cell, (now.y - frame.cy) / frame.cell); painter.camera.set(painter.camera.x - dx / u / 2, painter.camera.v - dy / u / 2); this.go(); return; }
@@ -233,13 +252,13 @@ class Stage {
       if (from && event.type === 'pointerup') { from = null; if (event.pointerType === 'touch') this.follower?.move(event.clientX, event.clientY, t); const place = painter.at(event.clientX, event.clientY); if (!this.quiet) painter.wave(place, t); this.pressed(event.clientX, event.clientY); this.press({ place, cube: painter.cubeAt(place) }); } from = null; this.go();
     };
     const roll = (event: WheelEvent) => {
-      const painter = land(); const { frame } = this.state; if (!painter || !frame) return; event.preventDefault(); this.touched = seconds(); this.roamed = seconds(); this.keyOver = ''; if (this.state.over) this.say({ over: null }); const step = event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? frame.height : 1; const u = frame.cell * painter.camera.z;
+      const painter = land(); const { frame } = this.state; if (!painter || !frame) return; event.preventDefault(); if (this.game) return; this.touched = seconds(); this.roamed = seconds(); this.keyOver = ''; if (this.state.over) this.say({ over: null }); const step = event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? frame.height : 1; const u = frame.cell * painter.camera.z;
       if (event.ctrlKey || event.metaKey) painter.camera.zoom(painter.camera.z * Math.exp(-event.deltaY * step * 0.0055), (event.clientX - frame.cx) / frame.cell, (event.clientY - frame.cy) / frame.cell); else { const [dx, dy] = event.shiftKey && !event.deltaX ? [event.deltaY, 0] : [event.deltaX, event.deltaY]; painter.camera.set(painter.camera.x + (dx * step) / u, painter.camera.v + (dy * step) / u); }
       window.clearTimeout(this.wheel); this.wheel = window.setTimeout(() => this.settle(), 130); this.go();
     };
     const out = (event: PointerEvent) => { if (event.relatedTarget && inside(event.relatedTarget)) return; if (!this.held.size) { this.pointer = null; if (this.state.over) this.say({ over: null }); land()?.leave(seconds()); this.go(); } };
     const key = (event: KeyboardEvent) => {
-      const painter = land(); if (!painter || event.target !== host || event.altKey || event.ctrlKey || event.metaKey) return; const far = event.shiftKey ? 8 : 2; const way = ({ ArrowLeft: [-far, 0], ArrowRight: [far, 0], ArrowUp: [0, -far], ArrowDown: [0, far] } as Record<string, [number, number]>)[event.key]; const { x, v } = painter.camera.end; this.touched = seconds(); this.roamed = seconds();
+      const painter = land(); if (!painter || this.game || event.target !== host || event.altKey || event.ctrlKey || event.metaKey) return; const far = event.shiftKey ? 8 : 2; const way = ({ ArrowLeft: [-far, 0], ArrowRight: [far, 0], ArrowUp: [0, -far], ArrowDown: [0, far] } as Record<string, [number, number]>)[event.key]; const { x, v } = painter.camera.end; this.touched = seconds(); this.roamed = seconds();
       if (way) { event.preventDefault(); if (this.quiet) { painter.camera.set(...painter.camera.rest(x + way[0], v + way[1])); } else painter.camera.fly(seconds(), x + way[0], v + way[1], painter.camera.end.z, { long: 0.22, e: 'o' }); this.go(); } else if (event.key === '+' || event.key === '=') this.closer(1.35); else if (event.key === '-') this.closer(1 / 1.35); else if (event.key === 'Home') this.home();
       else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); const place = { x: Math.round(x), y: -Math.round(v) - 1 }; const box = painter.seen(); let best: Place = place; let least = Infinity; for (let y = box.low; y <= box.high; y++) for (let a = box.left; a <= box.right; a++) { const d = Math.hypot(a - place.x, y - place.y); if (d < least && painter.cubeAt({ x: a, y })) { least = d; best = { x: a, y }; } } this.pressed(...painter.middleOf(best)); this.press({ place: best, cube: painter.cubeAt(best) }); }
     };

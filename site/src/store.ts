@@ -17,7 +17,7 @@ export type View =
   | { at: 'land' } | { at: 'wallet'; who: string; part: Part } | { at: 'transfer'; hash: string; who: string | null } | ({ at: 'map'; who: string } & Went) | ({ at: 'token'; token: string } & Went)
   | { at: 'found'; words: string }
   | { at: 'place'; x: number; y: number } | { at: 'open'; x: number; y: number } | { at: 'known'; x: number | null; y: number | null }
-  | { at: 'go'; /** Whose way is shown. */ id: string | null } | { at: 'market'; price: boolean } | { at: 'ecosystem' } | { at: 'participation' } | { at: 'own' };
+  | { at: 'go'; /** Whose way is shown. */ id: string | null } | { at: 'market'; price: boolean } | { at: 'ecosystem' } | { at: 'participation' } | { at: 'own' } | { at: 'game' };
 
 const safe = encodeURIComponent; /** Behind the end of the land there is no place. */ const whole = (word: string | undefined) => { const n = word !== undefined && /^-?\d{1,7}$/.test(word) ? heardOf(Number(word)) : null; return n !== null && Math.abs(n) <= FAR ? n : null; }; const spot = (x: number, y: number) => `${saidOf(x)},${saidOf(y)}`;
 /** The way in an address: one after the other, `2:` before whoever did not come from the last one but from the second, and `@1` when it is not the last one that is open. */
@@ -47,7 +47,7 @@ export function readAddress(hash: string): View {
     case 'transfers': return one ? { at: 'wallet', who: one, part: 'transfers' } : land; case 'nfts': return one ? { at: 'wallet', who: one, part: 'nfts' } : { at: 'go', id: null }; case 'nft': return { at: 'go', id: one || null };
     case 'search': return one ? { at: 'found', words: one } : land;
     case 'at': return x !== null && y !== null && x !== undefined && y !== undefined ? { at: 'place', x, y } : land; case 'open': return x !== null && y !== null && x !== undefined && y !== undefined ? { at, x, y } : land; case 'known': return x !== null && y !== null && x !== undefined && y !== undefined ? { at, x, y } : { at, x: null, y: null };
-    case 'go': return { at, id: one || null }; case 'participation': case 'own': case 'ecosystem': return { at }; case 'market': return { at, price: one === 'price' }; default: return land;
+    case 'go': return { at, id: one || null }; case 'participation': case 'own': case 'game': case 'ecosystem': return { at }; case 'market': return { at, price: one === 'price' }; default: return land;
   }
 }
 /** Back to whoever led to the open one; the way stays. From the first of them to what all of it hangs on. */

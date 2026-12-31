@@ -62,6 +62,10 @@ What Garden said is in the wallet is shown with the time it said so, and a press
 
 Behind the ground every wallet one went through stays on its thread, closed, and only the last one that was pressed is open. A press on a closed one opens it where it stands, and whoever goes on from there has a branch; what it all began at leads back to the beginning. The way moves with the hand, and two fingers or the wheel show more of it. All of it is in the address, so it can be sent: `#map/beyza.bud/elif.bud/leyla.bud/1:kerem.bud/@2`, where `1:` says that Kerem hangs on the first one and `@2` that the second one is open (`src/store.ts`, `src/stones/chain.ts`).
 
+## The game
+
+Behind the key, beside the apps, stand four cubes in the form of a cross. They lead to a game on the land itself (`#game`): the four cubes round 0, 0 are a snake that goes where the hand goes, on a phone where the finger goes, or as the arrows say. It eats the wallets it meets and is two hundredths faster after each; where nobody is left within twenty cubes one, two or four example wallets come. Cubes of the ground go before it, and whoever gets into a gap falls through it and begins anew. The cross of the search leads out, and everybody is back. Nothing of it is drawn or kept: the cubes, the flowers and the numbers are those of the page. What happens is in `src/world/snake.ts`, what is written in `src/ui/Game.tsx`.
+
 ## What it keeps
 
 In the browser, and nowhere else: one's own wallets, what Garden said is in them, whoever else is kept, (their addresses, no words), the names of the applications and which of them lie beside the key, the colours, the language. The 24 words of a new wallet exist in one worker while the panel is open and are gone when it closes. The page's own policy lets it reach only itself, `*.budlum.xyz` and `*.budlum.com`.
