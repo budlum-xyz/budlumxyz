@@ -33,5 +33,5 @@ test('W, A, S and D lead it wherever the arrows do', async ({ page }) => {
 });
 test('the mouse leads it nowhere: not before it begins, and not while it goes', async ({ page }) => {
   await same(page); await open(page, 'game'); const game = page.getByTestId('game'); const goes = async () => { for (const [x, y] of [[300, 300], [1100, 700], [700, 200], [700, 800]]) await page.mouse.move(x, y, { steps: 4 }); }; await goes(); await page.mouse.click(700, 600); await still(page, 300); await expect(game).toHaveAttribute('data-now', 'waits');
-  await page.keyboard.press('ArrowRight'); await expect(game).toHaveAttribute('data-now', PLAYS); await goes(); await gets(page, 12); expect((await page.locator('.land').getAttribute('data-at'))?.split(' ')[1]).toMatch(/^[-01]+$/);
+  await page.keyboard.press('ArrowRight'); await expect(game).toHaveAttribute('data-now', PLAYS); await goes(); await gets(page, 12); expect((await page.locator('.land').getAttribute('data-at'))?.split(' ')[1]).toMatch(/^(?:-1|0|1)$/);
 });
