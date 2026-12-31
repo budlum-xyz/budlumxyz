@@ -13,3 +13,6 @@ test('it eats, falls, and begins where it began', async ({ page }) => {
   await page.getByRole('button', { name: 'Menü' }).click(); await still(page, 300); const at = await page.locator('.land').getAttribute('data-at'); await still(page, 600); await expect(page.locator('.land')).toHaveAttribute('data-at', at ?? ''); await page.keyboard.press('Escape');
   await expect(game).toHaveAttribute('data-now', 'falls', { timeout: 40_000 }); await expect(game).toHaveAttribute('data-now', 'waits', { timeout: 8000 }); await expect(game).toHaveAttribute('data-eaten', '0'); await expect(page.locator('.land')).toHaveAttribute('data-at', '0 0');
 });
+test('out of the game the cross leads onto the land, wherever one came from, and whoever comes back at once begins at nothing', async ({ page }) => {
+  await open(page, 'wallet/beyza.bud'); await key(page).click(); await sheet(page, 'own').getByRole('button', { name: 'Yılan' }).click(); const game = page.getByTestId('game'); await still(page, 900); await page.keyboard.press('ArrowRight'); await expect(game).toHaveAttribute('data-eaten', '2'); await page.locator('.find .turns').click(); await expect(page).toHaveURL(/\/\?look=dark$/); await page.evaluate(() => { location.hash = 'game'; }); await expect(sheet(page, 'game').getByTestId('game')).toHaveAttribute('aria-label', 'Yılan 000');
+});

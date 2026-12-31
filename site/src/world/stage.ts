@@ -154,18 +154,18 @@ class Stage {
   seek(who: string) { return this.painter?.seek(who) ?? null; }
 
   // The game.
-  private game: Snake | null = null; private held_: () => boolean = () => false; private played = 0;
+  private game: Snake | null = null; private held_: () => boolean = () => false; private played = 0; /** Its own time: while it waits for somebody none goes by. */ private clock = 0;
   /** The land is the ground of the game: the flower and whoever moves the land make room for it. `holds` says when it has to wait. */
   play(game: Snake, holds: () => boolean) {
     const { painter } = this; if (!painter) return; this.game = game; this.held_ = holds; this.held.clear(); this.host?.classList.remove('is-held', 'is-stroking'); this.pointer = null; this.led = false; this.hush(); painter.leave(seconds()); painter.receives(game, seconds()); this.say({ over: null }); this.alone('game', true); this.faceLight();
-    const { frame } = this.state; if (frame) { const k = frame.phone ? 0.7 : 1; this.light('game', { on: 'page', x: frame.columns / 2, y: frame.mid, rx: 27 * k, ry: 21 * k, lines: 1, glow: 0.1 }); } this.played = seconds(); painter.camera.set(0, 0, 1); this.ask(); this.go();
+    const { frame } = this.state; if (frame) { const k = frame.phone ? 0.7 : 1; this.light('game', { on: 'page', x: frame.columns / 2, y: frame.mid, rx: 27 * k, ry: 21 * k, lines: 1, glow: 0.1 }); } this.played = seconds(); this.clock = 0; painter.camera.set(0, 0, 1); this.ask(); this.go();
   }
   /** It is over, and everybody is back; whoever goes on to the land begins where it begins. */
   ends(home: boolean) { const { painter } = this; if (!this.game) return; this.game = null; painter?.receives(null, seconds()); this.light('game', null); this.alone('game', false); this.faceLight(); if (painter) { const { x, v } = painter.camera; painter.camera.set(...painter.camera.rest(x, v), 1); } if (home) { this.home(); this.led = false; } this.touched = seconds(); this.go(); }
   /** The land goes with the head, which stays in the middle of the page. */
   private plays(t: number) {
-    const { game, painter } = this; const { frame } = this.state; if (!game || !painter || !frame) return; const dt = Math.min(0.05, Math.max(0, t - this.played)); this.played = t; if (this.held_()) return; const { columns, rows, mid, phone } = frame; const side = columns / 2 - 1; const sees: Reach = { left: side, right: side, up: mid, down: rows - mid };
-    /** What is eaten is where one sees it: not under the name, nor under the search or the key. */ const least = (v: number) => Math.max(4, Math.min(20, v)); const world: World = { wallet: (place) => painter.cubeAt(place), sees, near: { left: least(side - 1), right: least(side - 1), up: least(mid - (phone ? 7 : 5)), down: least(rows - mid - (phone ? 7 : 5)) } }; game.step(t, dt, world);
+    const { game, painter } = this; const { frame } = this.state; if (!game || !painter || !frame) return; const dt = Math.min(0.05, Math.max(0, t - this.played)); this.played = t; if (this.held_()) return; this.clock += dt; const { columns, rows, mid, phone } = frame; const side = columns / 2 - 1; const sees: Reach = { left: side, right: side, up: mid, down: rows - mid };
+    /** What is eaten is where one sees it: not under the name, nor under the search or the key. */ const least = (v: number) => Math.max(4, Math.min(20, v)); const world: World = { wallet: (place) => painter.cubeAt(place), sees, near: { left: least(side - 1), right: least(side - 1), up: least(mid - (phone ? 7 : 5)), down: least(rows - mid - (phone ? 7 : 5)) } }; game.step(this.clock, dt, world);
     const { camera } = painter; if (game.now === 'waits') { this.eye.x = this.eye.v = 0; camera.set(0, 0, 1); return; } if (game.now === 'falls') return; const { x, y } = game.head; const pull = 7; const [dx, dy] = game.way; const lead = game.speed / pull; const k = 1 - Math.exp(-dt * pull); const point = frame.cell * frame.ratio; const whole = (v: number) => Math.round(v * point) / point;
     this.eye.x += (x + 0.5 + dx * lead - this.eye.x) * k; this.eye.v += (-y - 0.5 - dy * lead - this.eye.v) * k; camera.set(whole(this.eye.x), whole(this.eye.v), 1);
   }

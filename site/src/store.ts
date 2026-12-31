@@ -74,8 +74,8 @@ export function go(next: View, { instead = false }: { /** The last one is not ke
   // Where one was a moment ago is a step back, not a step on: the way back never goes round in circles.
   if (!instead && deep() > 0 && step().from === said) { stepBack(); return; } before = view; view = next; try { if (instead) window.history.replaceState(step(), '', url); else window.history.pushState({ deep: deep() + 1, from: here } satisfies Step, '', url); } catch { /* A browser lets the address change only so often. What is open is open all the same. */ } tell();
 }
-/** One step back, always. */
-export function back() { if (steps) { then = back; return; } if (view.at === 'land') return; if (deep() > 0) stepBack(); else go(outOf(view), { instead: true }); }
+/** One step back, always. Only out of the game one gets onto the land, wherever one came from. */
+export function back() { if (steps) { then = back; return; } if (view.at === 'land') return; if (view.at === 'game') { go({ at: 'land' }); return; } if (deep() > 0) stepBack(); else go(outOf(view), { instead: true }); }
 export const now = () => view;
 export const useView = () => useSyncExternalStore((one) => { watchers.add(one); return () => { watchers.delete(one); }; }, () => view, () => view);
 

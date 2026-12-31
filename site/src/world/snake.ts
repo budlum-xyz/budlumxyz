@@ -100,7 +100,7 @@ export class Snake implements Guest {
     const { left, right, up, down } = world.sees; const [wide, high] = [left + right + 7, up + down + 7]; const aim = wide * high * Math.min(GONE.most, GONE.first + this.eaten * GONE.more); const far = Math.max(6, Math.ceil(this.speed)); const nearX = Math.min(far, left + 1, right + 1); const nearY = Math.min(far, up + 1, down + 1);
     for (let i = 0; i < 10 && this.pits.size < aim; i++) {
       const shape = SHAPES[Math.floor(this.next() * SHAPES.length)]; const [turned, a, b] = [this.next() < 0.5, this.next() < 0.5 ? 1 : -1, this.next() < 0.5 ? 1 : -1]; const x0 = head.x - left - 3 + Math.floor(this.next() * wide); const y0 = head.y - down - 3 + Math.floor(this.next() * high); const cells = shape.map(([x, y]): Place => (turned ? { x: x0 + y * a, y: y0 + x * b } : { x: x0 + x * a, y: y0 + y * b })); const own = new Set(cells.map(({ x, y }) => keyOf(x, y)));
-      const free = cells.every(({ x, y }) => (Math.abs(x - head.x) >= nearX || Math.abs(y - head.y) >= nearY) && !this.stands({ x, y }, world) && RING.every(([dx, dy]) => own.has(keyOf(x + dx, y + dy)) || !this.pits.has(keyOf(x + dx, y + dy))) && SIDES.every(([dx, dy]) => !this.stands({ x: x + dx, y: y + dy }, world) || this.open(x + dx, y + dy, own) < 2));
+      const free = cells.every(({ x, y }) => (Math.abs(x - head.x) >= nearX || Math.abs(y - head.y) >= nearY) && !this.pits.has(keyOf(x, y)) && !this.stands({ x, y }, world) && RING.every(([dx, dy]) => own.has(keyOf(x + dx, y + dy)) || !this.pits.has(keyOf(x + dx, y + dy))) && SIDES.every(([dx, dy]) => !this.stands({ x: x + dx, y: y + dy }, world) || this.open(x + dx, y + dy, own) < 2));
       if (free) cells.forEach(({ x, y }, n) => this.pits.set(keyOf(x, y), { x, y, from: this.t + n * AFTER }));
     }
   }
@@ -125,9 +125,9 @@ export class Snake implements Guest {
 
   // What the land asks.
   hides(cube: Cube) { const key = keyOf(cube.x, cube.y); return this.gone.has(key) || this.pits.has(key); }
-  *holes(t: number): Iterable<Place & { part: number }> { for (const { x, y, from } of this.pits.values()) { const part = curve('o', (t - from) / GOES); if (part > 0) yield { x, y, part }; } }
-  seen(t: number): Seen[] {
-    const all: Seen[] = []; for (const { x, y, role, from } of this.foods.values()) { const u = (t - from) / 0.42; if (u > 0) all.push({ x, y, name: role === 'person' ? 'cube' : 'flower', size: 0.4 + 0.6 * curve('b', u), part: curve('o', u), stands: true }); }
+  *holes(): Iterable<Place & { part: number }> { for (const { x, y, from } of this.pits.values()) { const part = curve('o', (this.t - from) / GOES); if (part > 0) yield { x, y, part }; } }
+  seen(): Seen[] {
+    const { t } = this; const all: Seen[] = []; for (const { x, y, role, from } of this.foods.values()) { const u = (t - from) / 0.42; if (u > 0) all.push({ x, y, name: role === 'person' ? 'cube' : 'flower', size: 0.4 + 0.6 * curve('b', u), part: curve('o', u), stands: true }); }
     for (const { from, ...one } of this.bites) all.push({ ...one, size: 1 - 0.7 * curve('i', (t - from) / BITE) }); const comes = this.now === 'waits' ? (t - this.began) / 0.36 : 1;
     // The head lies over those that follow it.
     for (let i = this.body.length - 1; i >= 0; i--) if (this.now === 'falls') { const { place, turn, under } = this.falling(i); all.push({ ...place, name: 'cube', turn, under }); } else all.push({ ...this.at(i), name: 'cube', size: this.swell(i) * (0.6 + 0.4 * curve('b', comes)), part: curve('o', comes) }); return all;
