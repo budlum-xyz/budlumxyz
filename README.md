@@ -64,7 +64,7 @@ Behind the ground every wallet one went through stays on its thread, closed, and
 
 ## The game
 
-Behind the key, beside the apps, stand four cubes in the form of a cross. They lead to a game on the land itself (`#game`): the four cubes round 0, 0 are a snake that goes where the hand goes, on a phone where the finger goes, or as the arrows say. It eats the wallets it meets and is two hundredths faster after each; where nobody is left within twenty cubes one, two or four example wallets come. Cubes of the ground go before it, and whoever gets into a gap falls through it and begins anew. The cross of the search leads out, and everybody is back. Nothing of it is drawn or kept: the cubes, the flowers and the numbers are those of the page. What happens is in `src/world/snake.ts`, what is written in `src/ui/Game.tsx`.
+Behind the key, beside the apps, stand four cubes in the form of a cross. They lead to a game on the land itself (`#game`): the four cubes round 0, 0 are a snake that goes where the hand goes, on a phone where the finger goes, or as the arrows say. It eats the wallets it meets and is two hundredths faster after each; where nobody is left within twenty cubes one, two or four example wallets come. The face is not there: it belongs to the land. Few cubes of the ground are gone where the snake is new, and slowly more of them where it stays, so it has to go on to new ground. Whoever gets into a gap falls through it, away from whoever looks from above, and four seconds later it begins anew. The cross of the search leads out, and everybody is back. Nothing of it is drawn or kept: the cubes, the flowers and the numbers are those of the page. What happens is in `src/world/snake.ts`, what is written in `src/ui/Game.tsx`.
 
 ## What it keeps
 
