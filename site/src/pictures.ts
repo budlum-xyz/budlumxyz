@@ -13,8 +13,10 @@ export const plain = (name: string) => name.replace(/\.bud$/, '');
 export const personOf = (cube: Pick<Cube, 'name'> | null | undefined, example: boolean): string | null => { const name = plain(cube?.name ?? ''); return example && PEOPLE.has(name) ? `/assets/person-${name}.webp` : null; };
 /** The one app there is so far. It is there whether the network counts its uses or not. */
 export const GARDEN: Pick<App, 'id' | 'name' | 'url'> = { id: 'garden', name: 'Garden', url: 'https://budlum.com/garden/' };
-/** The game on the land. It is a part of the page, and stands on one's own ground beside the apps. */
-export const GAME = 'game';
+/** The mini games. They are a part of the page, and their sign stands on one's own ground beside the apps. */
+export const GAMES = 'game';
+/** Every game there is: pressed, the sign lays them beside the key, one after the other. Whatever is written here as well stands there as well. */
+export const MINI = [{ id: 'snake', name: 'game', view: { at: 'game' } }] as const;
 export const signOf = (app: Pick<App, 'id'>): string | null => (app.id === 'garden' ? '/assets/app-garden.webp' : null);
 export const tokenSign = (token: Pick<Token, 'id'> | string): string | null => { const id = typeof token === 'string' ? token : token.id; return id === 'BTC' ? '/assets/token-btc.webp' : id === 'ETH' ? '/assets/token-eth.webp' : null; };
 /** `beyza.bud` is Beyza; without a name the ends of the address are said. */

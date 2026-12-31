@@ -14,7 +14,7 @@ import { chance } from '../../../shared/chance.ts';
 import { keyOf, TEAM } from '../../../shared/land.ts';
 import type { Cube, Place, Role } from '../../../shared/types.ts';
 import { curve } from '../own/time.ts';
-import { GAPS, gapOf } from './gaps.ts';
+import { GAPS, gapOf, LETTERS, NAME, type Part } from './gaps.ts';
 import type { Guest, Seen } from './land.ts';
 
 /** One cube further: to the right and up. */
@@ -48,6 +48,8 @@ export const TAIL = { after: 0.03, deep: 2, long: 1.1, stays: 3 };
 const JUMP = { larger: 0.3, up: 0.34, late: 0.5 };
 /** It stays as long as it is no further than this from where it was, and each cube it goes beyond that takes so many seconds back. */
 export const STAYS = { near: 12, forgets: 0.3 };
+/** So many cubes a letter is high. */
+const HIGH = LETTERS.U.length;
 /** The face of the land: in the game nobody stands there. */
 const FACE: ReadonlySet<number> = new Set(TEAM.map(({ x, y }) => keyOf(x, y)));
 /** Whoever was eaten goes through the whole snake: how long a cube of it is wider then, how much, and how much later the next one is. */
@@ -62,7 +64,7 @@ const rise = (a: Cell | undefined, b: Cell, part: number, since = 0) => (!a ? (b
 export class Snake implements Guest {
   now: Now = 'waits'; eaten = 0; /** From the head on: where each cube goes, and where it comes from. */ body: readonly Cell[] = START; private was: readonly Cell[] = START; /** How far it is from there. */ private part = 0; /** How far it was when it jumped too late, and still did. */ private late = 0;
   /** Where it goes, and what the hand said since. */ way: Way = [0, 0]; private wishes: (Way | 'jump')[] = []; /** Where it stays, and for how many seconds. */ private here: Place = { x: 0, y: 0 }; private stays = 0;
-  readonly pits = new Map<number, Pit>(); readonly foods = new Map<number, Food>(); /** Wallets of the land that were eaten: they are back when the game begins anew. */ private readonly gone = new Set<number>(); private bites: Bite[] = []; private drops: Drop[] = []; private meals: number[] = []; private t = 0; private fell = 0; private began = -9;
+  readonly pits = new Map<number, Pit>(); readonly foods = new Map<number, Food>(); /** What a letter shuts in: nobody comes to stand there. */ private readonly shut = new Map<number, Place>(); /** How many letters there were, and whether the next one waits until there is room for it. */ private letters = 0; private due = false; /** Wallets of the land that were eaten: they are back when the game begins anew. */ private readonly gone = new Set<number>(); private bites: Bite[] = []; private drops: Drop[] = []; private meals: number[] = []; private t = 0; private fell = 0; private began = -9;
   /** Told when it begins, eats, falls or begins anew. */ told: () => void = () => undefined; private readonly next: () => number;
   constructor(seed: number) { this.next = chance(seed); }
   /** Cubes in a second. */
@@ -109,7 +111,7 @@ export class Snake implements Guest {
   }
   private walletAt(place: Place, world: World): Cube | null { const key = keyOf(place.x, place.y); if (FACE.has(key) || this.gone.has(key) || this.pits.has(key)) return null; return world.wallet(place); }
   /** Behind it the ground is whole again, as soon as nobody sees it. */
-  private forgets({ x, y }: Place, { left, right, up, down }: Reach) { const out = (one: Place, more: number) => one.x < x - left - more || one.x > x + right + more || one.y > y + up + more || one.y < y - down - more; for (const [key, one] of this.pits) if (out(one, 8)) this.pits.delete(key); for (const [key, one] of this.foods) if (out(one, 8)) this.foods.delete(key); }
+  private forgets({ x, y }: Place, { left, right, up, down }: Reach) { const out = (one: Place, more: number) => one.x < x - left - more || one.x > x + right + more || one.y > y + up + more || one.y < y - down - more; for (const [key, one] of this.pits) if (out(one, 8)) this.pits.delete(key); for (const [key, one] of this.foods) if (out(one, 8)) this.foods.delete(key); for (const [key, one] of this.shut) if (out(one, 8)) this.shut.delete(key); }
   /** How many of the four beside it are gone. */
   private open(x: number, y: number, also?: ReadonlySet<number>) { let many = 0; for (const [dx, dy] of SIDES) { const key = keyOf(x + dx, y + dy); if (this.pits.has(key) || also?.has(key)) many += 1; } return many; }
 
@@ -119,7 +121,7 @@ export class Snake implements Guest {
     for (let y = head.y - down; y <= head.y + up; y++) for (let x = head.x - left; x <= head.x + right; x++) if (this.walletAt({ x, y }, world)) return;
     const luck = this.next(); const many = luck < 0.55 ? 1 : luck < 0.82 ? 2 : 4; for (let i = 0; i < 80; i++) {
       const flat = this.next() < 0.5; const x = head.x - left + Math.floor(this.next() * (left + right + 1)); const y = head.y - down + Math.floor(this.next() * (up + down + 1)); const row = Array.from({ length: i < 60 ? many : 1 }, (_, n): Place => (flat ? { x: x + n, y } : { x, y: y + n }));
-      if (row.some((one) => one.x > head.x + right || one.y > head.y + up || Math.max(Math.abs(one.x - head.x), Math.abs(one.y - head.y)) < 4 || this.pits.has(keyOf(one.x, one.y)) || this.lies(one) || this.open(one.x, one.y) > 1)) continue;
+      if (row.some((one) => one.x > head.x + right || one.y > head.y + up || Math.max(Math.abs(one.x - head.x), Math.abs(one.y - head.y)) < 4 || this.pits.has(keyOf(one.x, one.y)) || this.shut.has(keyOf(one.x, one.y)) || this.lies(one) || this.open(one.x, one.y) > 1)) continue;
       row.forEach((one, n) => this.foods.set(keyOf(one.x, one.y), { ...one, role: this.next() < 0.6 ? 'person' : 'validator', from: this.t + n * 0.06 })); return;
     }
   }
@@ -131,19 +133,20 @@ export class Snake implements Guest {
    */
   private opens(head: Place, world: World) {
     const { left, right, up, down } = world.sees; const [wide, high] = [left + right + 7, up + down + 7]; const far = Math.max(6, Math.ceil(this.speed)); const nearX = Math.min(far, left + 1, right + 1); const nearY = Math.min(far, up + 1, down + 1); const [goesX, goesY] = this.way; const { next } = this;
-    /** The tails that were bitten off come on top of it. */ let room = wide * high * this.gaps; for (const { tail } of this.pits.values()) if (!tail) room -= 1; const side = () => (next() < 0.5 ? 1 : -1);
+    /** The tails that were bitten off come on top of it. */ const most = wide * high * this.gaps; let room = most; for (const { tail } of this.pits.values()) if (!tail) room -= 1; const side = () => (next() < 0.5 ? 1 : -1);
     for (let i = 0; i < 10; i++) {
-      const ahead = next() < GAPS.ahead; const flat = ahead ? goesY !== 0 : next() < 0.5; const { long, parts } = flat ? gapOf(next, left + right, up + down) : gapOf(next, up + down, left + right); if (parts.length > room) continue;
-      /** Across its way, and not so that one of the ends would be right before it. */ const [a, b] = [side(), side()]; const beside = a * Math.floor(long * (0.3 + 0.4 * next())); const [near, sight] = flat ? [nearY, goesY > 0 ? up : down] : [nearX, goesX > 0 ? right : left]; const off = near + Math.floor(next() * Math.max(1, sight + 4 - near));
-      const x0 = !ahead ? head.x - left - 3 + Math.floor(next() * wide) : flat ? head.x - beside : head.x + goesX * off; const y0 = !ahead ? head.y - down - 3 + Math.floor(next() * high) : flat ? head.y + goesY * off : head.y - beside; const cells = parts.map(([n, m]): Place => (flat ? { x: x0 + n * a, y: y0 + m * b } : { x: x0 + m * b, y: y0 + n * a })); const own = new Set(cells.map(({ x, y }) => keyOf(x, y)));
-      const free = cells.every(({ x, y }) => (Math.abs(x - head.x) >= nearX || Math.abs(y - head.y) >= nearY) && !this.pits.has(keyOf(x, y)) && !this.stands({ x, y }, world) && RING.every(([dx, dy]) => own.has(keyOf(x + dx, y + dy)) || !this.pits.has(keyOf(x + dx, y + dy))) && SIDES.every(([dx, dy]) => !this.stands({ x: x + dx, y: y + dy }, world) || this.open(x + dx, y + dy, own) < 2));
-      if (free) { parts.forEach(([n, m], i_) => { const { x, y } = cells[i_]; this.pits.set(keyOf(x, y), { x, y, from: this.t + (Math.abs(n - (long - 1) / 2) + m) * GAPS.after }); }); return; }
+      const ahead = next() < GAPS.ahead; const flat = ahead ? goesY !== 0 : next() < 0.5; const [sees, besides] = flat ? [left + right, up + down] : [up + down, left + right]; const { long, parts, letter, inside = [] } = gapOf(next, sees, besides, NAME[this.letters % NAME.length], this.due);
+      /** A letter that has its turn waits until there is room for half of it, and no line takes that away; only one for which there is never enough is left out. */ const needs = letter ? parts.length / 2 : parts.length; if (needs > room) { if (!letter) continue; if (needs > most) { this.letters += 1; this.due = false; continue; } this.due = true; return; }
+      /** Across its way, and not so that one of the ends would be right before it. */ const [a, b] = letter ? [1, 1] : [side(), side()]; /** A letter is not turned: it lies along the page wherever the way goes. */ const along = flat || letter !== undefined; const beside = a * Math.floor((letter && !flat ? HIGH : long) * (0.3 + 0.4 * next())); const [near, sight] = flat ? [nearY, goesY > 0 ? up : down] : [nearX, goesX > 0 ? right : left]; const off = near + Math.floor(next() * Math.max(1, sight + 4 - near));
+      /** Whoever comes from the right or from above meets the other end of it. */ const [backX, backY] = letter ? [!flat && goesX < 0 ? long - 1 : 0, flat && goesY < 0 ? HIGH - 1 : 0] : [0, 0]; const x0 = !ahead ? head.x - left - 3 + Math.floor(next() * wide) : flat ? head.x - beside : head.x + goesX * off - backX; const y0 = !ahead ? head.y - down - 3 + Math.floor(next() * high) : flat ? head.y + goesY * off - backY : head.y - beside; const at = ([n, m]: Part): Place => (along ? { x: x0 + n * a, y: y0 + m * b } : { x: x0 + m * b, y: y0 + n * a }); const cells = parts.map(at); const within = inside.map(at); const own = new Set(cells.map(({ x, y }) => keyOf(x, y)));
+      const free = within.every((one) => !this.stands(one, world) && !this.pits.has(keyOf(one.x, one.y))) && cells.every(({ x, y }) => (Math.abs(x - head.x) >= nearX || Math.abs(y - head.y) >= nearY) && !this.pits.has(keyOf(x, y)) && !this.stands({ x, y }, world) && RING.every(([dx, dy]) => own.has(keyOf(x + dx, y + dy)) || !this.pits.has(keyOf(x + dx, y + dy))) && SIDES.every(([dx, dy]) => !this.stands({ x: x + dx, y: y + dy }, world) || this.open(x + dx, y + dy, own) < 2));
+      if (free) { if (letter) { this.letters += 1; this.due = false; } parts.forEach(([n, m], i_) => { const { x, y } = cells[i_]; this.pits.set(keyOf(x, y), { x, y, from: this.t + (Math.abs(n - (long - 1) / 2) + m) * GAPS.after }); }); for (const one of within) this.shut.set(keyOf(one.x, one.y), one); return; }
     }
   }
   private stands(place: Place, world: World) { const key = keyOf(place.x, place.y); return this.foods.has(key) || this.walletAt(place, world) !== null || this.lies(place); }
   private lies(place: Place) { return this.body.some(({ x, y }) => x === place.x && y === place.y); }
   /** Back to where it all begins. */
-  private anew() { this.now = 'waits'; this.eaten = 0; this.body = this.was = START; this.part = this.late = 0; this.way = [0, 0]; this.wishes = []; this.here = { x: 0, y: 0 }; this.stays = 0; this.pits.clear(); this.foods.clear(); this.gone.clear(); this.bites = []; this.drops = []; this.meals = []; this.began = this.t; this.told(); }
+  private anew() { this.now = 'waits'; this.eaten = 0; this.body = this.was = START; this.part = this.late = 0; this.way = [0, 0]; this.wishes = []; this.here = { x: 0, y: 0 }; this.stays = 0; this.pits.clear(); this.foods.clear(); this.shut.clear(); this.letters = 0; this.due = false; this.gone.clear(); this.bites = []; this.drops = []; this.meals = []; this.began = this.t; this.told(); }
 
   // Where everything is.
   /** The corner of one of its cubes, in cubes. */
