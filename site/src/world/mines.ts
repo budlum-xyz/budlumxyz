@@ -28,7 +28,7 @@ const TRIES = 60;
 const OPENS = { long: 0.3, after: 0.032, most: 0.7 };
 /** A field is lost: the gaps in it are seen one after the other, the cubes go, and then it is whole again. */
 export const LOST = { after: 0.045, long: 0.26, goes: 0.34, all: 1.5 };
-const EDGE = { long: 0.6, done: 0.3, pulse: 0.5 };
+const EDGE = { long: 0.6, /** How much of the line is seen where nobody may play yet, and where all is done. */ shut: 0.5, done: 0.3, pulse: 0.5 };
 const RING = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 
 /** `shut` cannot be played yet, although a wave may have opened some of it. */
@@ -146,10 +146,12 @@ export class Mines implements Play {
       if (from === undefined) continue; const u = (t - from) / OPENS.long; if (u <= 0) continue; const gone = this.going(this.of(one), one); if (gone >= 1) continue; const size = (0.5 + 0.5 * curve('b', u)) * (1 - 0.7 * gone); const part = curve('o', u * 1.6) * (1 - gone); all.push({ ...one, name: 'tile', size, part, stands: true }); const many = this.numberAt(one); if (many) all.push({ ...one, name: `n${many}` as Seen['name'], size, part: part * curve('o', u * 1.6 - 0.4), stands: true });
     } return all;
   }
-  /** Round every field that can be played there is a line, and round the cube where the keyboard is. */
+  /** Where one field ends and the next begins there is a line, as far as one sees: everybody is to know that they are all of eight by eight. */
+  private bounds(): Edge[] { const { left, right, low, high } = this.box; const half = SIDE / 2; const more = { far: 1, part: EDGE.shut, thick: 1 }; const out: Edge[] = []; for (let x = Math.floor((left + half) / SIDE) * SIDE - half; x <= right + 1; x += SIDE) out.push({ x, y: low - 1, wide: 0, high: high - low + 3, ...more }); for (let y = Math.floor((low + half) / SIDE) * SIDE - half; y <= high + 1; y += SIDE) out.push({ x: left - 1, y, wide: right - left + 3, high: 0, ...more }); return out; }
+  /** Round every field that can be played it is brighter, and there is one round the cube where the keyboard is. */
   edges(): Edge[] {
-    const { t } = this; const pulse = Math.max(0, 1 - (t - this.refused) / EDGE.pulse); const out: Edge[] = []; for (const { column, row, state, from, lost } of this.fields.values()) { if (state === 'shut') continue; const since = t - from; const part = state === 'done' ? 1 - (1 - EDGE.done) * curve('o', since / 0.5) : 1; out.push({ x: column * SIDE - SIDE / 2, y: row * SIDE - SIDE / 2, wide: SIDE, high: SIDE, far: state === 'done' || column === 0 && row === 0 && !this.done ? 1 : curve('io', since / EDGE.long), part, thick: 1 + (state === 'open' ? 0.9 * Math.sin(pulse * Math.PI) : 0) + (lost ? 0.6 * Math.max(0, 1 - (t - lost.at) / 0.5) : 0) }); }
-    /** Whoever is done lies under those that are still played. */ out.sort((a, b) => a.part - b.part); if (this.cursor) out.push({ ...this.cursor, wide: 1, high: 1, far: 1, part: 1, thick: 1, ink: true }); return out;
+    const { t } = this; const pulse = Math.max(0, 1 - (t - this.refused) / EDGE.pulse); const out: Edge[] = []; for (const { column, row, state, from, lost } of this.fields.values()) { if (state === 'shut') continue; const since = t - from; const part = state === 'done' ? 1 - (1 - EDGE.done) * curve('o', since / 0.5) : 1; out.push({ x: column * SIDE - SIDE / 2, y: row * SIDE - SIDE / 2, wide: SIDE, high: SIDE, far: state === 'done' || column === 0 && row === 0 && !this.done ? 1 : curve('io', since / EDGE.long), part, thick: 1 + (state === 'open' ? 0.5 + 0.9 * Math.sin(pulse * Math.PI) : 0) + (lost ? 0.6 * Math.max(0, 1 - (t - lost.at) / 0.5) : 0) }); }
+    /** Whoever is done lies under those that are still played. */ out.sort((a, b) => a.part - b.part); out.unshift(...this.bounds()); if (this.cursor) out.push({ ...this.cursor, wide: 1, high: 1, far: 1, part: 1, thick: 1, ink: true }); return out;
   }
   /** The keyboard goes from cube to cube. */
   goes(dx: number, dy: number) { const { cursor } = this; this.cursor = cursor ? { x: cursor.x + dx, y: cursor.y + dy } : { x: Math.round((this.box.left + this.box.right) / 2), y: Math.round((this.box.low + this.box.high) / 2) }; this.moves(0); return this.cursor; }
