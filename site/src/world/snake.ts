@@ -14,8 +14,9 @@ import { chance } from '../../../shared/chance.ts';
 import { keyOf, TEAM } from '../../../shared/land.ts';
 import type { Cube, Place, Role } from '../../../shared/types.ts';
 import { curve } from '../own/time.ts';
+import { Arrival } from './arrives.ts';
 import { GAPS, gapOf, LETTERS, NAME, type Part } from './gaps.ts';
-import type { Guest, Seen } from './land.ts';
+import type { Guest, Seen, Stir } from './land.ts';
 
 /** One cube further: to the right and up. */
 export type Way = readonly [right: number, up: number];
@@ -57,21 +58,32 @@ const SWELL = { long: 0.3, much: 0.2, apart: 0.07 };
 /** So small is whoever goes into the mouth, so that it is seen round them. */
 const SMALL = 0.52;
 /** Falling: after so many seconds the game begins anew; how fast it gets smaller, how far it is carried on while it does, and how it turns. */
-export const FALL = { long: 4, deep: 0.8, on: 0.4, turns: 0.5, /** All of it is over the edge after so many seconds, however long it is. */ over: 1.4 };
+export const FALL = { long: 4, deep: 0.8, on: 0.4, turns: 0.5, /** All of it is over the edge after so many seconds, however long it is. */ over: 1.4, /** So long before the end the ground closes, and leads back to where it begins; and how long it takes to close. */ back: 1.15, closes: 0.4 };
+/** It comes one cube after the other, and as long as it waits one of them hops after the other. */
+const WAITS = { apart: 0.08, long: 0.4, every: 2.6, hop: 0.34, next: 0.13 };
+/** So far the ground hears when it begins, eats, comes down, bites itself and falls. */
+const HEARD = { begins: 5.2, eats: 3.6, lands: 2.4, bites: 4.4, falls: 6.4 };
 /** How far up a cube is on its way from one place to the next, where it left the ground at `since` of the way. */
 const rise = (a: Cell | undefined, b: Cell, part: number, since = 0) => (!a ? (b.over ? 1 : 0) : b.over ? Math.sin((Math.max(0, part - since) / (1 - since)) * Math.PI * 0.5) : a.over ? Math.cos(part * Math.PI * 0.5) : 0);
 
 export class Snake implements Guest {
   now: Now = 'waits'; eaten = 0; /** From the head on: where each cube goes, and where it comes from. */ body: readonly Cell[] = START; private was: readonly Cell[] = START; /** How far it is from there. */ private part = 0; /** How far it was when it jumped too late, and still did. */ private late = 0;
   /** Where it goes, and what the hand said since. */ way: Way = [0, 0]; private wishes: (Way | 'jump')[] = []; /** Where it stays, and for how many seconds. */ private here: Place = { x: 0, y: 0 }; private stays = 0;
-  readonly pits = new Map<number, Pit>(); readonly foods = new Map<number, Food>(); /** What a letter shuts in: nobody comes to stand there. */ private readonly shut = new Map<number, Place>(); /** How many letters there were, and whether the next one waits until there is room for it. */ private letters = 0; private due = false; /** Wallets of the land that were eaten: they are back when the game begins anew. */ private readonly gone = new Set<number>(); private bites: Bite[] = []; private drops: Drop[] = []; private meals: number[] = []; private t = 0; private fell = 0; private began = -9;
+  readonly pits = new Map<number, Pit>(); readonly foods = new Map<number, Food>(); /** What a letter shuts in: nobody comes to stand there. */ private readonly shut = new Map<number, Place>(); /** How many letters there were, and whether the next one waits until there is room for it. */ private letters = 0; private due = false; /** Wallets of the land that were eaten: they are back when the game begins anew. */ private readonly gone = new Set<number>(); private bites: Bite[] = []; private drops: Drop[] = []; private meals: number[] = []; private t = 0; private fell = 0; private began = -9; private arrival: Arrival | null = null; readonly stirs: Stir[] = [];
   /** Told when it begins, eats, falls or begins anew. */ told: () => void = () => undefined; private readonly next: () => number;
   constructor(seed: number) { this.next = chance(seed); }
   /** Cubes in a second. */
   get speed() { return SPEED * FASTER ** this.eaten; }
 
+  // How it comes.
+  /** The face comes together in the middle, and is the snake. */
+  arrives(at: Place, there: boolean) { const corner = ({ x, y }: Place) => START[(y >= 0 ? 0 : 2) + (x < 0 === y >= 0 ? 0 : 1)]; this.arrival = new Arrival(this.t, TEAM.map((one) => ({ ...corner(one), name: 'cube' as const, sinks: true as const })), { middle: at, there }); this.began = this.arrival.first - 0.2; }
+  /** Whoever presses something plays: nobody has to look on. */
+  private hurries() { if (!this.arrival?.on) return; this.arrival.hurries(this.t); this.began = Math.min(this.began, this.t - 1); }
+  get leads() { return this.now === 'falls' && this.t - this.fell > FALL.long - FALL.back + FALL.closes * 0.5; }
+
   // The hand.
-  steer(way: Way) {
+  steer(way: Way) { this.hurries();
     if (this.now === 'falls' || (this.now === 'waits' && this.t - this.began < 0.35)) return; if (this.now === 'waits') { this.begins(way); return; }
     const ways = this.wishes.filter((one) => one !== 'jump'); const last = ways.at(-1) ?? this.way; /** Nobody turns round on the spot. */ if ((last[0] === way[0] && last[1] === way[1]) || (last[0] === -way[0] && last[1] === -way[1]) || ways.length > 1) return; this.wishes.push(way);
   }
@@ -81,19 +93,19 @@ export class Snake implements Guest {
     if (this.part < JUMP.late && !this.was[0].over && this.pits.has(keyOf(head.x, head.y))) { this.body = [{ ...head, over: true }, ...this.body.slice(1)]; this.late = this.part; return; } this.wishes.push('jump');
   }
   /** Of the four cubes the one that lies there is the head, and the others follow it round. */
-  private begins([dx, dy]: Way) { const head = { x: dx ? (dx > 0 ? 0 : -1) : 0, y: dy ? (dy > 0 ? 0 : -1) : 0 }; const [sx, sy] = dx ? [0, -1] : [-1, 0]; const at = (back: number, beside: number): Place => ({ x: head.x - dx * back + sx * beside, y: head.y - dy * back + sy * beside }); this.body = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)]; this.way = [dx, dy]; this.now = 'goes'; this.part = 0; this.goes(null); this.told(); }
+  private begins([dx, dy]: Way) { const head = { x: dx ? (dx > 0 ? 0 : -1) : 0, y: dy ? (dy > 0 ? 0 : -1) : 0 }; const [sx, sy] = dx ? [0, -1] : [-1, 0]; const at = (back: number, beside: number): Place => ({ x: head.x - dx * back + sx * beside, y: head.y - dy * back + sy * beside }); this.body = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)]; this.way = [dx, dy]; this.now = 'goes'; this.part = 0; this.stirs.push({ ...head, far: HEARD.begins }); this.goes(null); this.told(); }
 
   // Time goes by.
   step(t: number, dt: number, world: World) {
-    this.t = t; this.drops = this.drops.filter(({ from }) => t < from + TAIL.long); this.meals = this.meals.filter((at) => t < at + 1 + this.body.length * SWELL.apart); if (this.now === 'falls') { if (t - this.fell >= FALL.long) this.anew(); return; } if (this.now !== 'goes') return;
-    this.stays += dt; this.part += dt * this.speed; while (this.part >= 1) { this.part -= 1; /** It has arrived there, and there is nothing under it. */ const [head] = this.body; if (!head.over && this.pits.has(keyOf(head.x, head.y))) { this.was = this.body; this.part = this.late = 0; this.bites = []; this.fell = t; this.now = 'falls'; this.told(); return; } this.goes(world); }
+    this.t = t; if (this.arrival?.over(t)) this.arrival = null; this.drops = this.drops.filter(({ from }) => t < from + TAIL.long); this.meals = this.meals.filter((at) => t < at + 1 + this.body.length * SWELL.apart); if (this.now === 'falls') { if (t - this.fell >= FALL.long) this.anew(); return; } if (this.now !== 'goes') return;
+    this.stays += dt; this.part += dt * this.speed; while (this.part >= 1) { this.part -= 1; /** It has arrived there, and there is nothing under it. */ const [head] = this.body; if (!head.over && this.pits.has(keyOf(head.x, head.y))) { this.was = this.body; this.part = this.late = 0; this.bites = []; this.fell = t; this.now = 'falls'; this.stirs.push({ x: head.x, y: head.y, far: HEARD.falls }); this.told(); return; } this.goes(world); }
   }
   /** Whoever jumped now would come down in the gap they want to get over: they jump one cube later. */
   private early() { const [{ x, y }] = this.body; const [dx, dy] = this.way; return !this.pits.has(keyOf(x + dx, y + dy)) && this.pits.has(keyOf(x + 2 * dx, y + 2 * dy)); }
   /** One cube on. */
   private goes(world: World | null) {
     let over = false; /** Whoever is in the air comes down first. */ if (!this.body[0].over) { const [wish] = this.wishes; if (wish && wish !== 'jump') { this.way = wish; this.wishes.shift(); } if (this.wishes[0] === 'jump' && !this.early()) { this.wishes.shift(); over = true; } }
-    this.late = 0; this.was = this.body; this.bites = this.bites.filter(({ down }) => !down).map((one) => ({ ...one, down: true })); const head: Cell = { x: this.body[0].x + this.way[0], y: this.body[0].y + this.way[1], ...(over ? { over } : {}) }; this.body = [head, ...this.body.slice(0, -1)]; if (!world) return;
+    this.late = 0; this.was = this.body; this.bites = this.bites.filter(({ down }) => !down).map((one) => ({ ...one, down: true })); const head: Cell = { x: this.body[0].x + this.way[0], y: this.body[0].y + this.way[1], ...(over ? { over } : {}) }; this.body = [head, ...this.body.slice(0, -1)]; /** It comes down there, where there is ground. */ if (this.was[0].over && !over && !this.pits.has(keyOf(head.x, head.y))) this.stirs.push({ x: head.x, y: head.y, far: HEARD.lands, wait: 0.8 / this.speed }); if (!world) return;
     this.goesOn(head); /** Whoever is under it while it jumps stays there, also when that is itself. */ if (!over) { this.cuts(head); this.eats(head, world); } this.forgets(head, world.sees); this.feeds(head, world); this.opens(head, world);
   }
   /** Whoever goes on to new ground takes the place where they stay along, and what the old one did to them is forgotten. */
@@ -103,11 +115,11 @@ export class Snake implements Guest {
   /** It got into itself: whatever is behind that place is no longer it, and the ground goes under it. The place itself stays, for the head is there. */
   private cuts(head: Place) {
     const at = this.body.findIndex(({ x, y }, i) => i > 0 && x === head.x && y === head.y); if (at < 0) return; const tail = this.was.slice(at); this.body = this.body.slice(0, at); this.was = this.was.slice(0, at); this.eaten = Math.max(0, this.eaten - tail.length); const [dx, dy] = this.way;
-    tail.forEach(({ x, y }, n) => { const from = this.t + n * TAIL.after; this.drops.push({ x, y, from }); const far = (x - head.x) * dx + (y - head.y) * dy; const before = far >= 0 && far <= TAIL.stays && (x - head.x) * dy === (y - head.y) * dx; const key = keyOf(x, y); if (before || this.pits.has(key) || this.body.some((one) => !one.over && one.x === x && one.y === y)) return; this.foods.delete(key); this.pits.set(key, { x, y, from, tail: true }); }); this.told();
+    tail.forEach(({ x, y }, n) => { const from = this.t + n * TAIL.after; this.drops.push({ x, y, from }); const far = (x - head.x) * dx + (y - head.y) * dy; const before = far >= 0 && far <= TAIL.stays && (x - head.x) * dy === (y - head.y) * dx; const key = keyOf(x, y); if (before || this.pits.has(key) || this.body.some((one) => !one.over && one.x === x && one.y === y)) return; this.foods.delete(key); this.pits.set(key, { x, y, from, tail: true }); }); this.stirs.push({ x: head.x, y: head.y, far: HEARD.bites }); this.told();
   }
   private eats(head: Place, world: World) {
     const key = keyOf(head.x, head.y); const food = this.foods.get(key); const wallet = food ? null : this.walletAt(head, world); if (!food && !wallet) return; const name = food ? (food.role === 'person' ? 'cube' : 'flower') : wallet?.empty ? 'cross' : wallet?.role === 'person' ? 'cube' : 'flower';
-    this.foods.delete(key); if (wallet) this.gone.add(key); this.bites.push({ x: head.x, y: head.y, name, down: false }); this.meals.push(this.t); /** It is longer: where its end was there is one more. */ this.body = [...this.body, this.was[this.was.length - 1]]; this.eaten += 1; this.told();
+    this.foods.delete(key); if (wallet) this.gone.add(key); this.bites.push({ x: head.x, y: head.y, name, down: false }); this.meals.push(this.t); this.stirs.push({ x: head.x, y: head.y, far: HEARD.eats, wait: 0.5 / this.speed }); /** It is longer: where its end was there is one more. */ this.body = [...this.body, this.was[this.was.length - 1]]; this.eaten += 1; this.told();
   }
   private walletAt(place: Place, world: World): Cube | null { const key = keyOf(place.x, place.y); if (FACE.has(key) || this.gone.has(key) || this.pits.has(key)) return null; return world.wallet(place); }
   /** Behind it the ground is whole again, as soon as nobody sees it. */
@@ -162,15 +174,17 @@ export class Snake implements Guest {
   private swell(i: number) { let more = 0; for (const at of this.meals) { const u = (this.t - at - 1 / this.speed - i * SWELL.apart) / SWELL.long; if (u > 0 && u < 1) more = Math.max(more, Math.sin(u * Math.PI)); } return 1 + SWELL.much * more; }
 
   // What the land asks.
+  /** How much of the ground is whole again before the next game. */
+  private closing() { return this.now === 'falls' ? curve('io', (this.t - this.fell - FALL.long + FALL.back) / FALL.closes) : 0; }
   hides(cube: Cube) { const key = keyOf(cube.x, cube.y); return FACE.has(key) || this.gone.has(key) || this.pits.has(key); }
-  *holes(): Iterable<Place & { part: number }> { for (const { x, y, from } of this.pits.values()) { const part = curve('o', (this.t - from) / GOES); if (part > 0) yield { x, y, part }; } }
+  *holes(): Iterable<Place & { part: number }> { const open = 1 - this.closing(); for (const { x, y, from } of this.pits.values()) { const part = curve('o', (this.t - from) / GOES) * open; if (part > 0) yield { x, y, part }; } }
   seen(): Seen[] {
-    const { t } = this; const all: Seen[] = []; for (const { x, y, role, from } of this.foods.values()) { const u = (t - from) / 0.42; if (u > 0) all.push({ x, y, name: role === 'person' ? 'cube' : 'flower', size: 0.4 + 0.6 * curve('b', u), part: curve('o', u), stands: true }); }
+    const { t } = this; const open = 1 - this.closing(); const all: Seen[] = []; for (const { x, y, role, from } of this.foods.values()) { const u = (t - from) / 0.42; if (u > 0 && open > 0) all.push({ x, y: y + (1 - curve('o', u)) * 0.44, name: role === 'person' ? 'cube' : 'flower', size: (0.4 + 0.6 * curve('b', u)) * (0.4 + 0.6 * open), part: curve('o', u) * open, stands: true }); }
     for (const { x, y, from } of this.drops) { const since = Math.max(0, t - from); all.push({ x, y, name: 'cube', size: 1 / (1 + (since * TAIL.deep) ** 2), part: 1 - curve('i', since / TAIL.long), turn: since * FALL.turns, under: since > 0 }); }
-    const comes = this.now === 'waits' ? (t - this.began) / 0.36 : 1; const cubes: { high: number; seen: Seen[] }[] = [];
+    const waits = this.now === 'waits'; const comes = (i: number) => (waits ? (t - this.began - i * WAITS.apart) / WAITS.long : 1); /** Nobody hops before all of them are there. */ const hops = (i: number) => { const since = t - this.began - 1.6; if (!waits || since < 0) return 0; const u = ((since % WAITS.every) - i * WAITS.next) / WAITS.hop; return u > 0 && u < 1 ? Math.sin(u * Math.PI) * 0.55 : 0; }; if (this.arrival) all.push(...this.arrival.seen(t)); const cubes: { high: number; seen: Seen[] }[] = [];
     // The head lies over those that follow it, and whoever jumps over all of them.
     for (let i = this.body.length - 1; i >= 0; i--) {
-      let one: Seen; let high: number; if (this.now === 'falls') { const { place, high: up, ...how } = this.falling(i); high = up; one = { ...place, name: 'cube', ...how }; } else { high = this.high(i); one = { ...this.at(i), name: 'cube', size: this.swell(i) * (0.6 + 0.4 * curve('b', comes)), part: curve('o', comes) }; }
+      let one: Seen; let high: number; if (this.now === 'falls') { const { place, high: up, ...how } = this.falling(i); high = up; one = { ...place, name: 'cube', ...how, part: how.part * (how.under ? open : 1) }; } else { const here = comes(i); high = this.high(i) + hops(i); one = { ...this.at(i), name: 'cube', size: this.swell(i) * (0.6 + 0.4 * curve('b', here)), part: curve('o', here) }; /** As everybody does who comes onto the land. */ if (here < 1) one.y += (1 - curve('o', here)) * 0.44; }
       one.y += JUMP.up * high; one.size = (one.size ?? 1) * (1 + JUMP.larger * high); cubes.push({ high, seen: i || this.now === 'waits' ? [one] : this.mouth(one) });
     } cubes.sort((a, b) => a.high - b.high); for (const { seen } of cubes) all.push(...seen); return all;
   }

@@ -14,10 +14,11 @@
  * Here is only what happens; the land paints it.
  */
 import { chance } from '../../../shared/chance.ts';
-import { keyOf, placeOf } from '../../../shared/land.ts';
+import { keyOf, placeOf, TEAM } from '../../../shared/land.ts';
 import type { Box, Place } from '../../../shared/types.ts';
 import { curve } from '../own/time.ts';
-import type { Edge, Seen } from './land.ts';
+import { Arrival, type Goal } from './arrives.ts';
+import type { Edge, Seen, Stir } from './land.ts';
 import type { Play } from './stage.ts';
 
 /** So many cubes a field is long and high, so many of them are gaps, and so many fields come after each that was opened. */
@@ -28,6 +29,12 @@ const TRIES = 60;
 const OPENS = { long: 0.3, after: 0.032, most: 0.7 };
 /** A field is lost: the gaps in it are seen one after the other, the cubes go, and then it is whole again. */
 export const LOST = { after: 0.045, long: 0.26, goes: 0.34, all: 1.5 };
+/** How it comes: a wave of cubes goes over the field from its middle and sinks into the ground, and the lines go out from there. */
+const BORN = { after: 0.05, long: 0.3, stays: 0.16, goes: 0.34, lines: 0.9, far: 0.03 };
+/** A flag comes down onto its cube, and is taken up again. All cubes of a field that is done hop once. A field that is lost shakes. */
+const FLAG = { long: 0.34, goes: 0.2 }; const HOPS = { long: 0.42, after: 0.05, much: 0.2 }; const SHAKES = { long: 0.45, much: 0.16 };
+/** So far the ground hears that it comes, a press, a field that is done and one that is lost. */
+const HEARD = { born: 11, press: 2.6, done: 9, lost: 10 };
 const EDGE = { long: 0.6, /** How much of the line is seen where nobody may play yet, and where all is done. */ shut: 0.5, done: 0.3, pulse: 0.5 };
 const RING = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 
@@ -39,7 +46,7 @@ const round = ({ x, y }: Place): Place[] => RING.map(([dx, dy]) => ({ x: x + dx,
 
 export class Mines implements Play {
   readonly fields = new Map<number, Field>(); /** The wallets that were opened, and since when they are seen. */ readonly opened = new Map<number, number>(); readonly flags = new Map<number, number>();
-  /** Where the keyboard is. */ cursor: Place | null = null; private box: Box = { left: 0, right: 0, low: 0, high: 0 }; private t = 0; /** Until when something moves. */ private busy = 1; private refused = -9; /** Where and when everything was lost. */ private over: (Place & { at: number }) | null = null; private readonly next: () => number;
+  /** Where the keyboard is. */ cursor: Place | null = null; private box: Box = { left: 0, right: 0, low: 0, high: 0 }; private t = 0; /** Until when something moves. */ private busy = 1; private arrival: Arrival | null = null; /** When what lies there is seen, and from which place on. */ private born: Place & { at: number } = { x: 0, y: 0, at: -99 }; /** The ground hears it then. */ private waves = false; /** When the lines begin to go out. They stay, whatever is lost. */ private lined = -99; /** Flags that were taken up again. */ private readonly lifted = new Map<number, number>(); readonly stirs: Stir[] = []; private refused = -9; /** Where and when everything was lost. */ private over: (Place & { at: number }) | null = null; private readonly next: () => number;
   /** Told when something was opened or lost. */ told: () => void = () => undefined; /** Told when a field is done, and which ones come after it. */ won: (field: Place, others: readonly Place[]) => void = () => undefined;
   /** The ground is moved as always, and a little closer, so that the numbers can be read. */
   readonly free: NonNullable<Play['free']> = { z: 1.5, least: 0.7, most: 2.4, eye: null, keeps: (eye) => { this.free.eye = eye; }, looks: (box) => { this.box = box; }, press: (place) => { this.lets(); this.press(place); }, flag: (place) => { this.lets(); this.flag(place); } };
@@ -49,6 +56,18 @@ export class Mines implements Play {
   get score() { return this.opened.size; }
   get lost() { for (const { lost } of this.fields.values()) if (lost) return true; return false; }
   get done() { let many = 0; for (const { state } of this.fields.values()) if (state === 'done') many += 1; return many; }
+
+  // How it comes.
+  /** Its time goes on where it stood when somebody left. */
+  get resumes() { return this.t; }
+  /** The face goes apart into cubes of the field: those that are open where there are any, and otherwise all over the one in the middle. */
+  arrives(at: Place, there: boolean) {
+    const open = [...this.opened.keys()].map(placeOf).sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y)).slice(0, TEAM.length * 2); const cells = open.length >= TEAM.length ? open.filter((_, i) => i % 2 === 0 || open.length < TEAM.length * 2) : this.cells(this.fieldAt(...fieldOf(at))).filter((_, i) => (i + Math.floor(i / SIDE)) % 2 === 0); const left = [...cells]; const goals = TEAM.map((cube): Goal => { const near = (one: Place) => Math.hypot(one.x - at.x - cube.x, one.y - at.y - cube.y); let best = 0; left.forEach((one, i) => { if (near(one) < near(left[best])) best = i; }); const [one = cells[0]] = left.splice(best, 1); return { ...one, name: 'tile' }; });
+    this.arrival = new Arrival(this.t, goals, { middle: at, there }); this.born = { ...at, at: this.arrival.last - 0.12 }; this.lined = this.born.at; this.waves = true; this.moves(this.born.at - this.t + 1.8);
+  }
+  private hurries() { const { arrival, t } = this; if (!arrival?.on) return; arrival.hurries(t); this.waves = false; this.lined = Math.min(this.lined, t - 0.1); this.born.at = Math.min(this.born.at, t - 2); this.moves(0.6); }
+  /** How much of what lies there has come. */
+  private comes({ x, y }: Place) { return (this.t - this.born.at - Math.min(0.5, Math.hypot(x - this.born.x, y - this.born.y) * BORN.far)) / BORN.long; }
 
   // The fields.
   fieldAt(column: number, row: number): Field { const key = keyOf(column, row); const had = this.fields.get(key); if (had) return had; const made: Field = { column, row, state: 'shut', from: this.t, mines: this.lays(column, row, []), fair: false, lost: null }; this.fields.set(key, made); return made; }
@@ -98,12 +117,12 @@ export class Mines implements Play {
   // The hand.
   /** A cube is pressed: it opens, or, where it is open and all its gaps have flags, whatever else is round it. */
   press(place: Place) {
-    if (this.over) return; const field = this.of(place); const key = keyOf(place.x, place.y); if (field.lost) return; if (field.state === 'shut' && !this.opened.has(key)) { this.refused = this.t; this.moves(EDGE.pulse); return; } if (this.flags.has(key)) return;
-    if (!this.opened.has(key)) { /** The first cube of a field is always one from which one can go on, unless a number beside it says otherwise. */ if (!field.fair && !round(place).some(this.isOpen)) { this.fair(field, place); field.fair = true; this.beside(field, 0.3); } this.opens([place], place); if (!field.lost) this.helps(field, false, 0.3); return; }
+    this.hurries(); if (this.over) return; const field = this.of(place); const key = keyOf(place.x, place.y); if (field.lost) return; if (field.state === 'shut' && !this.opened.has(key)) { this.refused = this.t; this.moves(EDGE.pulse); return; } if (this.flags.has(key)) return;
+    if (!this.opened.has(key)) { this.stirs.push({ ...place, far: HEARD.press }); /** The first cube of a field is always one from which one can go on, unless a number beside it says otherwise. */ if (!field.fair && !round(place).some(this.isOpen)) { this.fair(field, place); field.fair = true; this.beside(field, 0.3); } this.opens([place], place); if (!field.lost) this.helps(field, false, 0.3); return; }
     const many = this.numberAt(place); const ring = round(place); if (!many || ring.filter(({ x, y }) => this.flags.has(keyOf(x, y))).length !== many) return; const rest = ring.filter((one) => { const at = keyOf(one.x, one.y); const { state, lost } = this.of(one); return !this.flags.has(at) && !this.opened.has(at) && state !== 'shut' && !lost; }); if (rest.length) this.opens(rest, place);
   }
   /** A flag where one is sure that nothing is there; pressed again it is gone. */
-  flag(place: Place) { if (this.over) return; const key = keyOf(place.x, place.y); const { state, lost } = this.of(place); if (this.opened.has(key) || state === 'shut' || lost) { if (state === 'shut') { this.refused = this.t; this.moves(EDGE.pulse); } return; } if (this.flags.has(key)) this.flags.delete(key); else this.flags.set(key, this.t); this.moves(0.4); this.told(); }
+  flag(place: Place) { this.hurries(); if (this.over) return; const key = keyOf(place.x, place.y); const { state, lost } = this.of(place); if (this.opened.has(key) || state === 'shut' || lost) { if (state === 'shut') { this.refused = this.t; this.moves(EDGE.pulse); } return; } if (this.flags.delete(key)) this.lifted.set(key, this.t); else { this.lifted.delete(key); this.flags.set(key, this.t); this.stirs.push({ ...place, far: 1.6, wait: 0.12 }); } this.moves(0.4); this.told(); }
   private opens(from: readonly Place[], origin: Place): number | void {
     const gap = from.find((one) => this.mineAt(one)); if (gap) { this.loses(this.of(gap), gap); return; } const last = this.spreads(from, origin); this.told(); return last;
   }
@@ -116,23 +135,23 @@ export class Mines implements Play {
   /** Whether all of it is open. Then its gaps are known, and three others come. */
   private ends(field: Field, wait = 0) {
     if (field.state !== 'open' || field.lost || this.cells(field).some((one) => !this.isOpen(one) && !this.mineAt(one))) return; field.state = 'done'; field.from = this.t + wait; for (const key of field.mines) if (!this.flags.has(key)) this.flags.set(key, this.t + wait + this.next() * 0.25);
-    const others = this.after(field); for (const one of others) { one.state = 'open'; one.from = this.t + wait + 0.2; this.helps(one, false, wait + 0.3); } this.moves(wait + 1.2); this.won({ x: field.column, y: field.row }, others.map(({ column, row }) => ({ x: column, y: row }))); /** A wave may have opened all of one before. */ for (const one of others) this.ends(one, wait);
+    this.stirs.push({ x: field.column * SIDE, y: field.row * SIDE, far: HEARD.done, wait: wait + 0.1 }); const others = this.after(field); for (const one of others) { one.state = 'open'; one.from = this.t + wait + 0.2; this.helps(one, false, wait + 0.3); } this.moves(wait + 1.2); this.won({ x: field.column, y: field.row }, others.map(({ column, row }) => ({ x: column, y: row }))); /** A wave may have opened all of one before. */ for (const one of others) this.ends(one, wait);
   }
   /** Three of those right beside it, by chance; where there are not so many left, the nearest beside any other. */
   private after({ column, row }: Field): Field[] {
     const mix = <T,>(all: T[]): T[] => { for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(this.next() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; } return all; }; const beside = (one: Pick<Field, 'column' | 'row'>) => round({ x: one.column, y: one.row }).map(({ x, y }) => this.fieldAt(x, y)).filter(({ state }) => state === 'shut'); const out = mix(beside({ column, row })).slice(0, MORE);
     if (out.length < MORE) { const rest = new Set<Field>(); for (const one of [...this.fields.values()]) if (one.state !== 'shut') for (const other of beside(one)) if (!out.includes(other)) rest.add(other); const far = (one: Field) => Math.hypot(one.column - column, one.row - row); out.push(...mix([...rest]).sort((a, b) => far(a) - far(b)).slice(0, MORE - out.length)); } return out;
   }
-  private loses(field: Field, { x, y }: Place) { field.lost = { x, y, at: this.t }; if (!this.done) { this.over = field.lost; this.flags.clear(); } for (const key of this.flags.keys()) { const [a, b] = fieldOf(placeOf(key)); if (a === field.column && b === field.row) this.flags.delete(key); } this.moves(LOST.all + 0.5); this.told(); }
+  private loses(field: Field, { x, y }: Place) { field.lost = { x, y, at: this.t }; this.stirs.push({ x, y, far: HEARD.lost }); const had = [...this.flags.keys()]; if (!this.done) { this.over = field.lost; this.flags.clear(); } for (const key of this.flags.keys()) { const [a, b] = fieldOf(placeOf(key)); if (a === field.column && b === field.row) this.flags.delete(key); } for (const key of had) if (!this.flags.has(key)) this.lifted.set(key, this.t); this.moves(LOST.all + 0.5); this.told(); }
   /** Nothing was done yet: all of it is as it was in the beginning. */
-  private begins() { this.over = null; this.opened.clear(); this.flags.clear(); this.fields.clear(); this.fieldAt(0, 0).state = 'open'; this.moves(0.5); this.told(); }
+  private begins() { this.over = null; this.opened.clear(); this.flags.clear(); this.fields.clear(); this.fieldAt(0, 0).state = 'open'; /** As it came the first time, but without the face. */ this.born = { x: 0, y: 0, at: this.t }; this.moves(1.6); this.told(); }
   /** Only this one field is as it was before anybody came, and its gaps are somewhere else. */
   private anew(field: Field) { for (const { x, y } of this.cells(field)) this.opened.delete(keyOf(x, y)); field.lost = null; field.fair = false; field.from = this.t; this.moves(0.5); if (this.read(field)) this.helps(field, true, 0.2); else field.mines = this.lays(field.column, field.row, []); /** Whoever played beside it knew something from it. */ this.beside(field, 0.3); this.told(); }
 
   // Time goes by.
   private moves(long: number) { this.busy = Math.max(this.busy, this.t + long + 0.1); }
-  step(t: number) { this.t = t; if (this.over) { if (t - this.over.at >= LOST.all) this.begins(); return; } for (const field of this.fields.values()) if (field.lost && t - field.lost.at >= LOST.all) this.anew(field); }
-  rests(t: number) { return t > this.busy; }
+  step(t: number) { this.t = t; if (this.waves && t >= this.born.at + 0.1) { this.waves = false; this.stirs.push({ x: this.born.x, y: this.born.y, far: HEARD.born }); } if (this.arrival?.over(t)) this.arrival = null; for (const [key, at] of this.lifted) if (t - at >= FLAG.goes) this.lifted.delete(key); if (this.over) { if (t - this.over.at >= LOST.all) this.begins(); return; } for (const field of this.fields.values()) if (field.lost && t - field.lost.at >= LOST.all) this.anew(field); }
+  rests() { return this.t > this.busy; }
 
   // What the land asks.
   hides() { return true; }
@@ -140,20 +159,27 @@ export class Mines implements Play {
   /** How far the cubes of a lost field are on their way out, from the place where somebody pressed. */
   private going(field: Field, { x, y }: Place): number { const lost = this.over ?? field.lost; return lost ? curve('i', (this.t - lost.at - 0.22 - Math.min(0.85, Math.hypot(x - lost.x, y - lost.y) * 0.035)) / LOST.goes) : 0; }
   *holes(): Iterable<Place & { part: number }> { for (const field of this.fields.values()) { const { lost } = field; if (!lost) continue; const back = curve('o', (this.t - lost.at - LOST.all + 0.34) / 0.34); for (const key of field.mines) { const one = placeOf(key); const part = Math.min(1 - back, curve('o', (this.t - lost.at - Math.hypot(one.x - lost.x, one.y - lost.y) * LOST.after) / LOST.long)); if (part > 0) yield { ...one, part }; } } }
+  /** A field that is lost shakes where somebody pressed the gap, and a little less everywhere else. */
+  private shake(field: Field): number { const { lost } = field; const since = lost ? this.t - lost.at : 1; return since < SHAKES.long ? Math.sin(since * 52) * SHAKES.much * (1 - since / SHAKES.long) : 0; }
+  /** All of a field that is done is a little larger once, one cube after the other. */
+  private hop({ column, row, state, from }: Field, { x, y }: Place): number { if (state !== 'done') return 1; const u = (this.t - from - Math.hypot(x - column * SIDE + 0.5, y - row * SIDE + 0.5) * HOPS.after) / HOPS.long; return u > 0 && u < 1 ? 1 + HOPS.much * Math.sin(u * Math.PI) : 1; }
   seen(): Seen[] {
-    const all: Seen[] = []; const { t } = this; for (const one of this.shown()) {
-      const key = keyOf(one.x, one.y); const from = this.opened.get(key); const flag = this.flags.get(key); if (flag !== undefined) { const u = (t - flag) / 0.34; if (u > 0) all.push({ ...one, name: 'flag', size: 0.5 + 0.5 * curve('b', u), part: curve('o', u * 2), stands: true }); continue; }
-      if (from === undefined) continue; const u = (t - from) / OPENS.long; if (u <= 0) continue; const gone = this.going(this.of(one), one); if (gone >= 1) continue; const size = (0.5 + 0.5 * curve('b', u)) * (1 - 0.7 * gone); const part = curve('o', u * 1.6) * (1 - gone); all.push({ ...one, name: 'tile', size, part, stands: true }); const many = this.numberAt(one); if (many) all.push({ ...one, name: `n${many}` as Seen['name'], size, part: part * curve('o', u * 1.6 - 0.4), stands: true });
-    } return all;
+    const all: Seen[] = []; const over: Seen[] = []; const { t, arrival } = this; const early = t - this.born.at < 2; for (const one of this.shown()) {
+      const key = keyOf(one.x, one.y); const from = this.opened.get(key); const flag = this.flags.get(key); const comes = early ? this.comes(one) : 1; if (comes <= 0) continue; const born = early ? 0.5 + 0.5 * curve('b', comes) : 1; const is = early ? curve('o', comes * 1.6) : 1; const up = this.lifted.get(key); if (up !== undefined) { const u = (t - up) / FLAG.goes; if (u < 1) over.push({ ...one, y: one.y + 0.4 * curve('o', u), name: 'flag', part: 1 - curve('o', u), stands: true }); }
+      if (flag !== undefined) { const u = (t - flag) / FLAG.long; if (u > 0) { const size = (0.5 + 0.5 * curve('b', u)) * born * this.hop(this.of(one), one); all.push({ ...one, y: one.y + (1 - curve('o', u)) * 0.5, name: 'flag', size, part: curve('o', u * 2) * is, stands: true }); } continue; }
+      if (from === undefined) continue; const u = (t - from) / OPENS.long; if (u <= 0) continue; const field = this.of(one); const gone = this.going(field, one); if (gone >= 1) continue; const hop = this.hop(field, one); const x = one.x + this.shake(field); const size = (0.5 + 0.5 * curve('b', u)) * (1 - 0.7 * gone) * born * hop; const part = curve('o', u * 1.6) * (1 - gone) * is; /** Whoever is larger lies over the others. */ const to = hop > 1.02 || u < 0.9 ? over : all; to.push({ ...one, x, name: 'tile', size, part, stands: true }); const many = this.numberAt(one); if (many) to.push({ ...one, x, name: `n${many}` as Seen['name'], size, part: part * curve('o', u * 1.6 - 0.4), stands: true });
+    } all.push(...over); if (early && !this.opened.size) all.push(...this.lies()); if (arrival) all.push(...arrival.seen(t)); return all;
   }
+  /** Nobody has played yet: cubes lie on the whole field, and sink into it. */
+  private lies(): Seen[] { const field = this.fieldAt(...fieldOf(this.born)); const since = this.t - this.born.at; return this.cells(field).flatMap((one): Seen[] => { const u = since - Math.hypot(one.x - this.born.x + 0.5, one.y - this.born.y + 0.5) * BORN.after; if (u <= 0) return []; const goes = curve('io', (u - BORN.long - BORN.stays) / BORN.goes); return goes >= 1 ? [] : [{ ...one, name: 'tile', size: (0.3 + 0.7 * curve('b', u / BORN.long)) * (1 - 0.7 * goes), part: curve('o', (u / BORN.long) * 1.6) * (1 - goes) }]; }); }
   /** Where one field ends and the next begins there is a line, as far as one sees: everybody is to know that they are all of eight by eight. */
-  private bounds(): Edge[] { const { left, right, low, high } = this.box; const half = SIDE / 2; const more = { far: 1, part: EDGE.shut, thick: 1 }; const out: Edge[] = []; for (let x = Math.floor((left + half) / SIDE) * SIDE - half; x <= right + 1; x += SIDE) out.push({ x, y: low - 1, wide: 0, high: high - low + 3, ...more }); for (let y = Math.floor((low + half) / SIDE) * SIDE - half; y <= high + 1; y += SIDE) out.push({ x: left - 1, y, wide: right - left + 3, high: 0, ...more }); return out; }
+  private bounds(): Edge[] { const k = curve('io', (this.t - this.lined - 0.2) / BORN.lines); if (k <= 0) return []; /** They go out from the middle of it. */ const wide = k * 34; const [left, right, low, high] = k >= 1 ? [this.box.left, this.box.right, this.box.low, this.box.high] : [Math.max(this.box.left, Math.round(this.born.x - wide)), Math.min(this.box.right, Math.round(this.born.x + wide)), Math.max(this.box.low, Math.round(this.born.y - wide)), Math.min(this.box.high, Math.round(this.born.y + wide))]; const half = SIDE / 2; const more = { far: 1, part: EDGE.shut * k, thick: 1 }; const out: Edge[] = []; for (let x = Math.floor((left + half) / SIDE) * SIDE - half; x <= right + 1; x += SIDE) out.push({ x, y: low - 1, wide: 0, high: high - low + 3, ...more }); for (let y = Math.floor((low + half) / SIDE) * SIDE - half; y <= high + 1; y += SIDE) out.push({ x: left - 1, y, wide: right - left + 3, high: 0, ...more }); return out; }
   /** Round every field that can be played it is brighter, and there is one round the cube where the keyboard is. */
   edges(): Edge[] {
-    const { t } = this; const pulse = Math.max(0, 1 - (t - this.refused) / EDGE.pulse); const out: Edge[] = []; for (const { column, row, state, from, lost } of this.fields.values()) { if (state === 'shut') continue; const since = t - from; const part = state === 'done' ? 1 - (1 - EDGE.done) * curve('o', since / 0.5) : 1; out.push({ x: column * SIDE - SIDE / 2, y: row * SIDE - SIDE / 2, wide: SIDE, high: SIDE, far: state === 'done' || column === 0 && row === 0 && !this.done ? 1 : curve('io', since / EDGE.long), part, thick: 1 + (state === 'open' ? 0.5 + 0.9 * Math.sin(pulse * Math.PI) : 0) + (lost ? 0.6 * Math.max(0, 1 - (t - lost.at) / 0.5) : 0) }); }
+    const { t } = this; const pulse = Math.max(0, 1 - (t - this.refused) / EDGE.pulse); const out: Edge[] = []; for (const { column, row, state, from, lost } of this.fields.values()) { if (state === 'shut') continue; const since = t - Math.max(from, this.lined - 0.1); if (since <= 0) continue; const part = state === 'done' ? 1 - (1 - EDGE.done) * curve('o', since / 0.5) : 1; out.push({ x: column * SIDE - SIDE / 2, y: row * SIDE - SIDE / 2, wide: SIDE, high: SIDE, far: curve('io', (state === 'done' || column === 0 && row === 0 && !this.done ? t - this.lined : since) / EDGE.long), part, thick: 1 + (state === 'open' ? 0.5 + 0.9 * Math.sin(pulse * Math.PI) : 0) + (lost ? 0.6 * Math.max(0, 1 - (t - lost.at) / 0.5) : 0) }); }
     /** Whoever is done lies under those that are still played. */ out.sort((a, b) => a.part - b.part); out.unshift(...this.bounds()); if (this.cursor) out.push({ ...this.cursor, wide: 1, high: 1, far: 1, part: 1, thick: 1, ink: true }); return out;
   }
   /** The keyboard goes from cube to cube. */
-  goes(dx: number, dy: number) { const { cursor } = this; this.cursor = cursor ? { x: cursor.x + dx, y: cursor.y + dy } : { x: Math.round((this.box.left + this.box.right) / 2), y: Math.round((this.box.low + this.box.high) / 2) }; this.moves(0); return this.cursor; }
+  goes(dx: number, dy: number) { this.hurries(); const { cursor } = this; this.cursor = cursor ? { x: cursor.x + dx, y: cursor.y + dy } : { x: Math.round((this.box.left + this.box.right) / 2), y: Math.round((this.box.low + this.box.high) / 2) }; this.moves(0); return this.cursor; }
   lets() { if (!this.cursor) return; this.cursor = null; this.moves(0); }
 }
