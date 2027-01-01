@@ -31,6 +31,9 @@ test('a full row goes, everything over it comes down, it counts, and it is faste
   /** Two at once count more than twice one. */ for (const x of [0, 2, 4, 6, 8]) { gives(game, SQUARE); game.stone.x = x; game.drops(); } gives(game, LONG); game.stone.x = 0; game.drops(); gives(game, SQUARE); game.stone.x = 10; game.drops(); assert.deepEqual([game.rows, game.points], [3, WORTH[1] + WORTH[2]]); assert.equal(many(game), 4); assert.deepEqual([0, 1, 2, 3].map((x) => game.at(x, HIGH - 1)), [LONG, LONG, LONG, LONG]);
   let last = game.pace; for (let i = 0; i < 200; i++) { game.rows += 1; assert.ok(game.pace <= last && game.pace >= PACE.least); last = game.pace; } assert.equal(last, PACE.least); assert.ok(WORTH.every((one, i) => i < 2 || one > i));
 });
+test('each stone that stays makes it a hundredth faster, and a new game is as slow as the first', () => {
+  const { game, wait } = begun(); for (let i = 1; i <= 5; i++) { const before = game.pace; game.drops(); assert.ok(Math.abs(game.pace / before - 0.99) < 1e-9); } while (game.now === 'goes') game.drops(); wait(OVER.long + 0.1); assert.equal(game.now, 'waits'); assert.equal(game.pace, PACE.first);
+});
 test('when there is no room for the next one it is over, falls, and begins again with nothing', () => {
   const { game, wait } = begun(); let told = 0; game.told = () => { told += 1; }; for (let i = 0; i < 40 && game.now === 'goes'; i++) game.drops(); assert.equal(game.now, 'falls'); assert.ok(many(game) > 20); const had = many(game); game.drops(); game.turns(); assert.equal(many(game), had); wait(OVER.long + 0.1); assert.deepEqual([game.now, game.points, game.rows, many(game)], ['waits', 0, 0, 0]); assert.equal(told, 2);
 });

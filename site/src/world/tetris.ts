@@ -2,7 +2,8 @@
  * Seven stones of four cubes each, that come from above one after the other
  * into a room without ground. They go to the side, down and round, they can be
  * let fall, and where a row is full it goes and everything over it comes down.
- * Each row that goes makes it a little faster. How they turn, and how they
+ * Each stone that stays makes it a little faster, and each row that goes a
+ * little more. How they turn, and how they
  * give way at a wall, is as it is everywhere. Here is only what happens; the
  * land paints it with the cube it has, in colours of the ring.
  */
@@ -25,8 +26,8 @@ const KICKS_LONG: readonly (readonly Spot[])[] = [[[0, 0], [-2, 0], [1, 0], [-2,
 /** A stone on each of its sides. */
 const SIDES = STONES.map(({ paper, cubes }) => { const all: (readonly Spot[])[] = [cubes]; for (let i = 1; i < 4; i++) all.push(all[i - 1].map(([x, y]): Spot => [paper - 1 - y, x])); return all; });
 
-/** So many seconds a stone needs for one row at the beginning, how much less after each row that goes, and never less than that. */
-export const PACE = { first: 0.8, less: 0.965, least: 0.045 };
+/** So many seconds a stone needs for one row at the beginning, a hundredth less after each stone that stays and two after each row that goes, and never less than that. */
+export const PACE = { first: 0.8, stone: 0.99, row: 0.98, least: 0.045 };
 /** What one gets for one, two, three and four rows at once. */
 export const WORTH = [0, 1, 3, 5, 8] as const;
 /** So many stones one sees before they come. */
@@ -45,14 +46,14 @@ type Stone = { kind: number; side: number; x: number; y: number };
 export type Lies = { room: Place; next: readonly (Place & { size: number })[] };
 
 export class Tetris implements Guest {
-  now: Now = 'waits'; points = 0; rows = 0; readonly wide: number; readonly high: number; private ground: (Cube | null)[][]; stone: Stone; next: number[] = []; private bag: number[] = []; private gone: (Cube & { x: number; y: number })[] = [];
+  now: Now = 'waits'; points = 0; rows = 0; /** How many stones lie there by now, or lay there. */ laid = 0; readonly wide: number; readonly high: number; private ground: (Cube | null)[][]; stone: Stone; next: number[] = []; private bag: number[] = []; private gone: (Cube & { x: number; y: number })[] = [];
   private t = 0; private fell = 0; private lay = 0; private moved = 0; private over = 0; private began = -9; private came = -9; /** Where the stone is seen: a moment behind where it is. */ private eye = { x: 0, y: 0 };
   private side: -1 | 0 | 1 = 0; private since = 0; private down = false; lies: Lies = { room: { x: 0, y: 0 }, next: [] };
   /** Told when it begins, when rows go, when it is over and when it begins anew. */ told: () => void = () => undefined; private readonly chance: () => number;
   constructor(seed: number, wide: number, high: number) { this.chance = chance(seed); this.wide = wide; this.high = high; this.ground = this.empty(); this.stone = this.comes(); }
   private empty(): (Cube | null)[][] { return Array.from({ length: this.high }, () => Array.from({ length: this.wide }, () => null)); }
   /** Seconds for one row. */
-  get pace() { return Math.max(PACE.least, PACE.first * PACE.less ** this.rows); }
+  get pace() { return Math.max(PACE.least, PACE.first * PACE.stone ** this.laid * PACE.row ** this.rows); }
   at(x: number, y: number): number | null { return this.ground[y]?.[x]?.kind ?? null; }
 
   // The stones.
@@ -88,7 +89,7 @@ export class Tetris implements Guest {
   }
   /** It stays where it is. It was seen `up` rows further up, and comes from there. */
   private stays(up: number) {
-    const { t } = this; const cubes = this.cubes(); for (const [x, y] of cubes) if (y >= 0) this.ground[y][x] = { kind: this.stone.kind, up, at: t, wait: 0, long: GOES.fall, lay: t + (up ? GOES.fall * 0.5 : 0) }; if (cubes.every(([, y]) => y < 0)) { this.ends(); return; }
+    const { t } = this; this.laid += 1; const cubes = this.cubes(); for (const [x, y] of cubes) if (y >= 0) this.ground[y][x] = { kind: this.stone.kind, up, at: t, wait: 0, long: GOES.fall, lay: t + (up ? GOES.fall * 0.5 : 0) }; if (cubes.every(([, y]) => y < 0)) { this.ends(); return; }
     const full = this.ground.flatMap((row, y) => (row.every((one) => one) ? [y] : [])); if (full.length) this.clears(full, up ? GOES.fall * 0.7 : 0); this.stone = this.comes(); if (!this.fits(this.stone)) this.ends();
   }
   private clears(full: readonly number[], late: number) {
@@ -97,7 +98,7 @@ export class Tetris implements Guest {
     this.ground = [...Array.from({ length: full.length }, () => Array.from({ length: wide }, (): Cube | null => null)), ...left.map(({ row }) => row)]; this.rows += full.length; this.points += WORTH[full.length]; this.told();
   }
   private ends() { this.now = 'falls'; this.over = this.t; this.lets(); this.told(); }
-  private anew() { this.now = 'waits'; this.points = this.rows = 0; this.ground = this.empty(); this.gone = []; this.bag = []; this.next = []; this.began = this.t; this.stone = this.comes(); this.told(); }
+  private anew() { this.now = 'waits'; this.points = this.rows = this.laid = 0; this.ground = this.empty(); this.gone = []; this.bag = []; this.next = []; this.began = this.t; this.stone = this.comes(); this.told(); }
 
   // What the land asks.
   hides() { return true; }

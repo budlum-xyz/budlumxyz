@@ -38,6 +38,12 @@ test('whoever presses a gap loses that field and no other: it is whole again, wi
     game.press(gap); assert.ok(game.lost); const had = game.score; game.press(all.find((one) => !is(game, one) && !game.mineAt(one)) ?? gap); assert.equal(game.score, had); assert.ok([...game.holes()].length >= 0); game.step(3 + LOST.all / 2); assert.ok(game.lost && [...game.holes()].length > 0); game.step(3 + LOST.all + 0.01); assert.ok(!game.lost); for (const key of rest) assert.ok(game.opened.has(key)); assert.equal(game.fieldAt(0, 0).state, 'done'); assert.equal(field.state === 'open' || field.state === 'done', true); if ([...field.mines].sort().join() !== before) other += 1; right(game);
   } assert.ok(other >= 8, `${other}`);
 });
+test('whoever loses the first field has nothing done yet: all of it begins again, also what lies beyond its edge', () => {
+  let beyond = 0; for (let seed = 1; seed <= 25; seed++) {
+    const game = begun(seed); game.press({ x: 0, y: 0 }); if (game.done) continue; const had = game.score; if ([...game.opened.keys()].some((key) => !from(0, 0).some((one) => keyOf(one.x, one.y) === key))) beyond += 1; const gap = from(0, 0).find((one) => game.mineAt(one)); assert.ok(gap); game.press(gap); assert.ok(game.lost); game.step(1 + LOST.all / 2); assert.equal(game.score, had); game.flag(gap); assert.equal(game.flags.size, 0);
+    game.step(1 + LOST.all + 0.01); assert.deepEqual([game.lost, game.score, game.flags.size, game.done, open(game).length], [false, 0, 0, 0, 1]); game.press({ x: -4, y: 3 }); assert.ok(!game.lost && game.score >= 4);
+  } assert.ok(beyond > 10);
+});
 test('fields that come later can nearly always be reckoned out, also after one was lost', () => {
   let [fair, all] = [0, 0]; for (let seed = 1; seed <= 5; seed++) { const game = begun(seed * 77); for (let i = 0; i < 20; i++) { const now = open(game); const { column, row } = now[i % now.length]; const field = game.fieldAt(column, row); const cells = from(column, row); if (i % 5 === 4 && cells.some((one) => is(game, one))) { const gap = cells.find((one) => game.mineAt(one) && !game.flags.has(keyOf(one.x, one.y))); if (gap) { game.press(gap); game.step(2 + i * 4); game.step(4 + i * 4); } } if (!cells.some((one) => is(game, one))) game.press(cells.find((one) => !game.mineAt(one)) ?? cells[0]); all += 1; if (game.reckons(field, null).size >= SIDE * SIDE - field.mines.size) fair += 1; plays(game, column, row); } } assert.ok(fair / all > 0.95, `${fair} of ${all}`);
 });
