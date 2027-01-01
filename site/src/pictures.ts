@@ -16,7 +16,7 @@ export const GARDEN: Pick<App, 'id' | 'name' | 'url'> = { id: 'garden', name: 'G
 /** The mini games. They are a part of the page, and their sign stands on one's own ground beside the apps. */
 export const GAMES = 'game';
 /** Every game there is: pressed, the sign lays them beside the key, one after the other. Whatever is written here as well stands there as well. */
-export const MINI = [{ id: 'snake', name: 'game', view: { at: 'game' } }] as const;
+export const MINI = [{ id: 'snake', name: 'game', view: { at: 'game' } }, { id: 'tetris', name: 'tetris', view: { at: 'tetris' } }, { id: 'mines', name: 'mines', view: { at: 'mines' } }] as const;
 export const signOf = (app: Pick<App, 'id'>): string | null => (app.id === 'garden' ? '/assets/app-garden.webp' : null);
 export const tokenSign = (token: Pick<Token, 'id'> | string): string | null => { const id = typeof token === 'string' ? token : token.id; return id === 'BTC' ? '/assets/token-btc.webp' : id === 'ETH' ? '/assets/token-eth.webp' : null; };
 /** `beyza.bud` is Beyza; without a name the ends of the address are said. */

@@ -18,6 +18,8 @@ export class Camera {
   static of({ x, y }: Place): [number, number] { return [x + 0.5, -y - 0.5]; }
   /** Where the lines of the land and those of the page fall together. */
   rest(x: number, v: number): [number, number] { return [Math.round(x), Math.round(v - this.half) + this.half]; }
+  /** How small and how large it can be made: everywhere the same, but in a game. */
+  bounds(least = WIDE, most = NEAR) { this.least = least; this.most = most; } private least = WIDE; private most = NEAR;
   set(x: number, v: number, z = this.z) { this.move = null; this.x = x; this.v = v; this.z = z; }
   get moving() { return this.move !== null; }
   /** Where it will be. */
@@ -37,7 +39,7 @@ export class Camera {
     this.fly(t, x, v, this.z, { long: speed > 1 && far > 0.6 ? Math.min(1.1, Math.max(0.24, (4.3 * far) / speed)) : 0.24, e: 'o' });
   }
   /** Larger or smaller round a point, which is `dx`, `dv` of the page's cubes from the middle. */
-  zoom(z: number, dx: number, dv: number) { this.move = null; const next = Math.min(NEAR, Math.max(WIDE, z)); this.x += dx / this.z - dx / next; this.v += dv / this.z - dv / next; this.z = next; }
+  zoom(z: number, dx: number, dv: number) { this.move = null; const next = Math.min(this.most, Math.max(this.least, z)); this.x += dx / this.z - dx / next; this.v += dv / this.z - dv / next; this.z = next; }
   /** Moves it on; whether it is still on its way. */
   step(t: number): boolean {
     const { move } = this; if (!move) return false; const u = (t - move.from) / move.long; const part = curve(move.e, u); const over = part > 0.5 ? 1 : 0;

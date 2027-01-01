@@ -7,7 +7,7 @@ import { kindOf } from './own/living.ts';
 import { Pointers } from './own/Pointers.tsx';
 import { useTokens } from './net/known.ts';
 import { begin, onLive, useSource } from './net/network.ts';
-import { back, go, now, useKept, useView } from './store.ts';
+import { back, go, isPlayed, now, useKept, useView } from './store.ts';
 import { say, useWords } from './words.ts';
 import { useFrame, useStage } from './ui/bits.tsx';
 import { Behind } from './ui/Behind.tsx';
@@ -35,7 +35,7 @@ export function App() {
   useEffect(() => { stage.press = ({ place, cube }) => { if (stage.now().which === 'own') return; const { at } = now(); if (cube?.address) { const who = cube.name ?? cube.address; const wait = stage.nears(cube, stage.now().frame?.phone ? 0 : 15); stays(); if (wait) comes = window.setTimeout(() => go({ at: 'wallet', who, part: 'all' }), wait); else go({ at: 'wallet', who, part: 'all' }); } else if (stage.now().z < 1) stage.nears(place); else if (at === 'land') { if (stage.now().z === 1) go({ at: 'place', ...place }); } else if (at === 'place') go({ at: 'place', ...place }, { instead: true }); else if (at === 'wallet' || at === 'transfer' || at === 'found') go({ at: 'land' }); }; }, []);
   useEffect(() => { const key = (event: KeyboardEvent) => { stays(); stage.wake(); if (event.key === 'Escape' && !event.defaultPrevented) back(); }; const press = (event: PointerEvent) => { stays(); stage.wake(); stage.pressed(event.clientX, event.clientY); }; const click = (event: MouseEvent) => pressed(event.target); document.addEventListener('keydown', key); document.addEventListener('pointerdown', press, true); document.addEventListener('click', click, true); return () => { stays(); document.removeEventListener('click', click, true); document.removeEventListener('keydown', key); document.removeEventListener('pointerdown', press, true); }; }, []);
   // The name of the window says what is open, for the way back and for whoever keeps it.
-  const { language } = useWords(); useEffect(() => { const said = saidOf(view) || (view.at === 'own' || view.at === 'game' ? say(view.at) : view.at === 'land' || view.at === 'known' ? '' : view.at); document.title = said ? `${said.length > 40 ? `${said.slice(0, 8)}…${said.slice(-6)}` : said} · Budlum` : say('title'); }, [view, language]);
+  const { language } = useWords(); useEffect(() => { const said = saidOf(view) || (view.at === 'own' || isPlayed(view.at) ? say(view.at) : view.at === 'land' || view.at === 'known' ? '' : view.at); document.title = said ? `${said.length > 40 ? `${said.slice(0, 8)}…${said.slice(-6)}` : said} · Budlum` : say('title'); }, [view, language]);
   useEffect(() => { stage.keep(wallets.filter((one) => one.mine).map(({ address, name, x, y, role }) => ({ address, name, x, y, role: role ?? 'person', empty: true, claimed: true }))); }, [wallets]);
   const first = wallets[0]?.address; const kind = useMemo(() => (first ? kindOf(numberOf(first)) : { n: 8 as const, tint: 'white' as const }), [first]); useEffect(() => { stage.flower(kind); }, [kind]);
   return <><div className={`sky${wakes ? ' is-waking' : ''}`} data-side={side} /><Land />{frame && <main className={`page is-${view.at}${gives ? ' gives' : ''}${roams ? ' roams' : ''}${wakes ? ' is-waking' : ''}`}><h1 className="hush">Budlum</h1><Sums /><Pointed /><Behind /><Opened /><Top /><Search /></main>}<Pointers /></>;

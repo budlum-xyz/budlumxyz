@@ -1,0 +1,43 @@
+/** The two games beside the snake: the stones that come down, and the field without an end. */
+import type { Page } from '@playwright/test';
+import { Mines, fieldOf } from '../../site/src/world/mines.ts';
+import type { Place } from '../../shared/types.ts';
+import { expect, key, open, sheet, still, test } from './help.ts';
+
+const SEED = 914; /** The same game each time. */
+const same = (page: Page) => page.addInitScript((seed) => { Math.random = () => seed / 2 ** 31; }, SEED);
+const from = async (page: Page, name: string) => { await key(page).click(); const own = sheet(page, 'own'); await own.getByRole('button', { name: 'Mini games' }).click(); await still(page, 500); await own.getByRole('button', { name, exact: true }).click(); };
+const leaves = async (page: Page, id: string) => { await page.locator('.find .turns').click(); await expect(page).toHaveURL(/\/\?look=dark$/); await expect(page.getByTestId(id)).toHaveCount(0); await expect(page.locator('.find .turns')).not.toHaveClass(/is-on/); };
+/** A picture of a part of the page, to tell whether anything there is another. */
+const seen = async (page: Page, box: { x: number; y: number; width: number; height: number }) => (await page.screenshot({ clip: box })).toString('base64');
+
+test('behind the key lies Tetris, the first key begins it, and the cross leads out', async ({ page }) => {
+  await same(page); await open(page); await from(page, 'Tetris'); await expect(page).toHaveURL(/#tetris$/); const game = page.getByTestId('tetris'); await expect(game).toHaveAttribute('aria-label', 'Tetris 000'); await expect(game).toHaveAttribute('data-now', 'waits'); await still(page, 900);
+  await page.keyboard.press('a'); await expect(game).toHaveAttribute('data-now', 'goes'); await leaves(page, 'tetris');
+});
+for (const [how, drop] of [['the space bar', (page: Page) => page.keyboard.press('Space')], ['a click', (page: Page) => page.mouse.click(1100, 600)]] as const) test(`with ${how} the stones fall, and when the room is full it begins again`, async ({ page }) => {
+  await same(page); await open(page, 'tetris'); const game = page.getByTestId('tetris'); await still(page, 600); const ground = { x: 412, y: 640, width: 264, height: 50 }; const empty = await seen(page, ground); await drop(page); await expect(game).toHaveAttribute('data-now', 'goes'); await drop(page); await still(page, 400); expect(await seen(page, ground)).not.toBe(empty);
+  for (let i = 0; i < 30 && (await game.getAttribute('data-now')) === 'goes'; i++) await drop(page); await expect(game).toHaveAttribute('data-now', 'falls'); await expect(game).toHaveAttribute('data-now', 'waits', { timeout: 6000 }); await expect(game).toHaveAttribute('data-points', '0');
+});
+test('while the menu is open the stones wait, and a press on it lets none fall', async ({ page }) => {
+  await same(page); await open(page, 'tetris'); const game = page.getByTestId('tetris'); await page.keyboard.press('ArrowLeft'); await expect(game).toHaveAttribute('data-now', 'goes'); await page.getByRole('button', { name: 'Menü' }).click(); await still(page, 500); const room = { x: 412, y: 120, width: 264, height: 570 }; const had = await seen(page, room); await still(page, 1700); expect(await seen(page, room)).toBe(had); await page.keyboard.press('Escape'); await still(page, 1200); expect(await seen(page, room)).not.toBe(had);
+});
+
+/** The same field as on the page, to know what lies where, and where its cubes are seen: half as large again as on the land, round the middle. */
+const beside = () => { const game = new Mines(SEED); game.step(1); return game; };
+const at = ({ x, y }: Place) => ({ x: 720 + (x + 0.5) * 33, y: 450 - (y + 0.5) * 33 });
+const all = Array.from({ length: 64 }, (_, i) => ({ x: (i % 8) - 4, y: Math.floor(i / 8) - 4 }));
+const click = async (page: Page, place: Place, button: 'left' | 'right' = 'left') => { const { x, y } = at(place); await page.mouse.click(x, y, { button }); };
+
+test('a press opens the field as far as it goes, and the whole of it brings three others', async ({ page }) => {
+  await same(page); await open(page); await from(page, 'Mayın tarlası'); await expect(page).toHaveURL(/#mines$/); const game = page.getByTestId('mines'); await expect(game).toHaveAttribute('aria-label', 'Mayın tarlası 000'); await still(page, 1200); const own = beside(); await click(page, { x: 0, y: 0 }); own.press({ x: 0, y: 0 }); await expect(game).toHaveAttribute('data-opened', String(own.score)); expect(own.score).toBeGreaterThan(8);
+  for (const one of all) { if (own.done) break; const had = own.score; if (own.mineAt(one)) continue; own.press(one); if (own.score === had) continue; await click(page, one); await expect(game).toHaveAttribute('data-opened', String(own.score)); } await expect(game).toHaveAttribute('data-done', String(own.done)); expect(own.done).toBeGreaterThan(0);
+  /** It is found as it was left. */ const score = String(own.score); await leaves(page, 'mines'); await page.evaluate(() => { location.hash = 'mines'; }); await expect(sheet(page, 'mines').getByTestId('mines')).toHaveAttribute('data-opened', score);
+});
+test('a flag stands where the other button puts it and keeps the cube shut; whoever presses a gap loses the field', async ({ page }) => {
+  await same(page); await open(page, 'mines'); const game = page.getByTestId('mines'); const own = beside(); await click(page, { x: 0, y: 0 }); own.press({ x: 0, y: 0 }); await expect(game).toHaveAttribute('data-opened', String(own.score)); await still(page, 900); const gap = all.find((one) => own.mineAt(one) && fieldOf(one).every((n) => n === 0)); if (!gap) throw new Error('no gap');
+  await click(page, gap, 'right'); await still(page, 500); await click(page, gap); await still(page, 300); await expect(game).toHaveAttribute('data-now', 'goes'); await expect(game).toHaveAttribute('data-opened', String(own.score)); await click(page, gap, 'right'); await click(page, gap); await expect(game).toHaveAttribute('data-now', 'lost'); await expect(game).toHaveAttribute('data-now', 'goes', { timeout: 5000 }); expect(Number(await game.getAttribute('data-opened'))).toBeLessThan(own.score);
+});
+test('the keyboard plays it too: the arrows go from cube to cube, F puts a flag and the space bar opens', async ({ page }) => {
+  await same(page); await open(page, 'mines'); const game = page.getByTestId('mines'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('f'); await page.keyboard.press('Space'); await still(page, 300); await expect(game).toHaveAttribute('data-opened', '0'); await page.keyboard.press('f'); await page.keyboard.press('Space'); await expect(game).not.toHaveAttribute('data-opened', '0');
+});
