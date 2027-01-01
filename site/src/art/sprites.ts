@@ -4,13 +4,14 @@
  * and all of them are read from look.css.
  */
 import { inkOf } from '../own/colour.ts';
-import { CELL, CROSS, CUBE_LIT, CUBE_SHADED, FLOWER_LIT, SPOT, TRACE } from './drawings.ts';
+import { CELL, CROSS, CUBE_LIT, CUBE_SHADED, DIGITS, FLOWER_LIT, SPOT, TRACE } from './drawings.ts';
 
 type Ink = readonly [colour: string, part: number];
 /** What has a colour of its own on each ground. */
-export type Inks = { line: Ink; lit: Ink; cross: Ink; spot: Ink; opened: Ink; cube: Ink; /** Whether light lies round a cube, or a shadow under it. */ glows: boolean; shade: number };
+export type Inks = { line: Ink; lit: Ink; cross: Ink; spot: Ink; opened: Ink; cube: Ink; /** Whether light lies round a cube, or a shadow under it. */ glows: boolean; shade: number; /** What is written on a cube. */ on: Ink; /** The line round what belongs together, and the one where the keyboard is. */ edge: Ink; ink: Ink; /** Seven more colours of the ring, for the stones of a game. */ stones: readonly string[] };
 /** As the page wears them now. */
-export function inksOf(): Inks { const { ground, ink } = document.documentElement.dataset; return { line: inkOf('grid'), lit: inkOf('grid-lit'), cross: inkOf('cross'), spot: inkOf('spot'), opened: inkOf('opened'), cube: inkOf('full'), glows: ground === 'dark' || (ground === 'colored' && ink === 'light'), shade: ground === 'colored' ? 0.36 : 0.42 }; }
+export function inksOf(): Inks { const { ground, ink } = document.documentElement.dataset; return { line: inkOf('grid'), lit: inkOf('grid-lit'), cross: inkOf('cross'), spot: inkOf('spot'), opened: inkOf('opened'), cube: inkOf('full'), glows: ground === 'dark' || (ground === 'colored' && ink === 'light'), shade: ground === 'colored' ? 0.36 : 0.42, on: inkOf('on-main'), edge: inkOf('game-edge'), ink: inkOf('ink'), stones: STONES.map((n) => inkOf(`stone-${n}`)[0]) }; }
+/** So many colours of the ring a game has. */ const STONES = [0, 1, 2, 3, 4, 5, 6] as const;
 
 const GREEN = '#98AE89';
 const pictureOf = (svg: string) => { const image = new Image(); image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`; return image.decode().then(() => image); };
@@ -23,34 +24,45 @@ const MOUTH = `<svg width="60" height="60" viewBox="0 0 60 60" fill="none" xmlns
 /** A cube with nothing in that side, not even light: whatever lies under it is seen there. */
 const bitten = (svg: string, room: number) => { const wide = 60 + 2 * room; return svg.replace('<g filter=', `<mask id="mouth" maskUnits="userSpaceOnUse" x="0" y="0" width="${wide}" height="${wide}"><rect width="${wide}" height="${wide}" fill="white"/><path d="${SIDE}" transform="translate(${room} ${room})" fill="black"/></mask><g mask="url(#mouth)"><g filter=`).replace('</g><defs>', '</g></g><defs>'); };
 
-export type Name = 'cell' | 'lit' | 'cross' | 'spot' | 'opened' | 'full' | 'cube' | 'flower' | 'head' | 'mouth';
+/** His cube without the light round it: where many of them stand side by side nobody shines on the others. */
+const TILE = CUBE_LIT.replace('<svg width="180" height="180" viewBox="0 0 180 180"', '<svg width="60" height="60" viewBox="60 60 60 60"').replace(/<g filter="[^"]*">/, '<g>').replace(/<filter.*?<\/filter>/s, '');
+/** The flag of the minefield: a line, and at it the left one of the four sides between his petals. On a cube of 60, in the middle of it. */
+export const FLAG = { side: SIDE, turned: 'translate(66.6 1.6) scale(-.78 .78)', pole: 'M19.8 5.2V54.8', wide: 3.9 } as const;
+const flagOf = (colour: string) => `<svg width="60" height="60" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="${FLAG.side}" transform="${FLAG.turned}" fill="${colour}"/><path d="${FLAG.pole}" stroke="${colour}" stroke-width="${FLAG.wide}" stroke-linecap="round"/></svg>`;
+/** One of his numbers in the middle of a cube. */
+const numberOf = (one: string, colour: string) => { const { box: [, , wide, high], svg } = DIGITS[one]; const k = 33 / high; return `<svg width="60" height="60" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><g style="color:${colour}" transform="translate(${30 - (wide * k) / 2} ${30 - (high * k) / 2}) scale(${k})">${svg}</g></svg>`; };
+
+type Stone = 0 | 1 | 2 | 3 | 4 | 5 | 6; /** What only the games need. */ export type Toy = 'tile' | 'flag' | `tile${Stone}` | `trace${Stone}` | `n${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
+export type Name = 'cell' | 'lit' | 'cross' | 'spot' | 'opened' | 'full' | 'cube' | 'flower' | 'head' | 'mouth' | Toy;
 export type Sprite = { image: HTMLCanvasElement; /** How much paper is round the cube, on each side, and how large the cube is on it. */ room: number; side: number };
 /** `near` is a size that is there already, or the next larger one of a few: for whatever changes its size while it is seen. */
-export type Sprites = { get: (name: Name, side: number, near?: boolean) => Sprite };
+export type Sprites = { /** Nothing where it was not asked for. */ get: (name: Name, side: number, near?: boolean) => Sprite | null; inks: Inks };
 
 /** The last ones are kept: whoever goes back to a colour does not wait for it. */
 const made_ = new Map<string, Promise<Sprites>>();
-export function spritesFor(inks: Inks): Promise<Sprites> {
-  const key = JSON.stringify(inks); const had = made_.get(key); if (had) { made_.delete(key); made_.set(key, had); return had; } const made = spritesOf(inks); made.catch(() => made_.delete(key)); made_.set(key, made); if (made_.size > 5) made_.delete([...made_.keys()][0]); return made;
+/** `toys` says that a game is played: nobody else waits for what only that needs. */
+export function spritesFor(inks: Inks, toys = false): Promise<Sprites> {
+  const key = `${toys} ${JSON.stringify(inks)}`; const had = made_.get(key); if (had) { made_.delete(key); made_.set(key, had); return had; } const made = spritesOf(inks, toys); made.catch(() => made_.delete(key)); made_.set(key, made); if (made_.size > 5) made_.delete([...made_.keys()][0]); return made;
 }
 /** So large they are painted while the land comes closer or goes away: between two of them they are only drawn larger. */
 const LADDER = [6, 9, 13, 19, 27, 40, 58, 84] as const;
 /** All pictures for one look. Each is painted once for every size it is needed in: what is a filter in his drawing costs nothing after that. */
-async function spritesOf(inks: Inks): Promise<Sprites> {
+async function spritesOf(inks: Inks, toys: boolean): Promise<Sprites> {
   const { glows, shade } = inks; const cube = glows ? CUBE_LIT : CUBE_SHADED.replace('0 0 0 0.42 0', `0 0 0 ${shade} 0`);
   /** The validator's cube comes with the light of the dark ground; elsewhere it has the shadow every cube there has. */
   const flower = glows ? FLOWER_LIT : FLOWER_LIT.replace('stdDeviation="30"', 'stdDeviation="15"').replace(/0 0 0 0 0\.984 0 0 0 0 0\.988 0 0 0 0 0\.980 0 0 0 0\.42 0/, `0 0 0 0 0.0235 0 0 0 0 0.0275 0 0 0 0 0.0196 0 0 0 ${shade} 0`);
   const spot = glows ? SPOT : SPOT.replace(/0 0 0 0 0\.984 0 0 0 0 0\.988 0 0 0 0 0\.980 0 0 0 0\.42 0/, '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0');
-  const made: Record<Name, readonly [svg: string, room: number]> = {
+  const made: Partial<Record<Name, readonly [svg: string, room: number]>> = {
     cell: [inked(CELL, '#DDE6D5', inks.line), 0], lit: [inked(CELL, '#DDE6D5', inks.lit), 0], cross: [inked(CROSS, '#FBFCFA', inks.cross), 0], spot: [inked(spot, GREEN, inks.spot), 58.75 / 60], opened: [inked(TRACE, GREEN, inks.opened), 0], full: [inked(TRACE, GREEN, inks.cube), 0],
     cube: [cube.replaceAll(GREEN, inks.cube[0]), glows ? 1 : 0.5], flower: [flower.replaceAll(GREEN, inks.cube[0]), 70.625 / 60],
     head: [bitten(cube.replaceAll(GREEN, inks.cube[0]), glows ? 60 : 30), glows ? 1 : 0.5], mouth: [MOUTH, 0],
+    ...(toys ? { tile: [TILE.replaceAll(GREEN, inks.cube[0]), 0], flag: [flagOf(inks.edge[0]), 0], ...Object.fromEntries([...inks.stones.flatMap((colour, i) => [[`tile${i}`, [TILE.replaceAll(GREEN, colour), 0]], [`trace${i}`, [TRACE.replaceAll(GREEN, colour).replace(/fill-opacity="[^"]*"/g, ''), 0]]]), ...Array.from({ length: 8 }, (_, i) => [`n${i + 1}`, [numberOf(String(i + 1), inks.on[0]), 0]])]) } : {}),
   };
-  const names = Object.keys(made) as Name[]; const sheets = Object.fromEntries(await Promise.all(names.map(async (name) => [name, { image: await pictureOf(made[name][0]), room: made[name][1] }] as const))) as Record<Name, { image: HTMLImageElement; room: number }>;
+  const sheets = new Map(await Promise.all((Object.entries(made) as [Name, readonly [string, number]][]).map(async ([name, [svg, room]]) => [name, { image: await pictureOf(svg), room }] as const)));
   const sizes = new Map<string, Sprite>();
-  const paint = (name: Name, px: number): Sprite => {
-    const key = `${name} ${px}`; const had = sizes.get(key); if (had) return had; const { image, room } = sheets[name]; const k = px / 60; const canvas = document.createElement('canvas'); canvas.width = Math.ceil(image.naturalWidth * k); canvas.height = Math.ceil(image.naturalHeight * k); canvas.getContext('2d')?.drawImage(image, 0, 0, image.naturalWidth * k, image.naturalHeight * k);
+  const paint = (name: Name, px: number): Sprite | null => {
+    const key = `${name} ${px}`; const had = sizes.get(key); if (had) return had; const sheet = sheets.get(name); if (!sheet) return null; const { image, room } = sheet; const k = px / 60; const canvas = document.createElement('canvas'); canvas.width = Math.ceil(image.naturalWidth * k); canvas.height = Math.ceil(image.naturalHeight * k); canvas.getContext('2d')?.drawImage(image, 0, 0, image.naturalWidth * k, image.naturalHeight * k);
     const out = { image: canvas, room: room * px, side: px }; sizes.set(key, out); return out;
   };
-  return { get: (name, side, near = false) => { const px = Math.max(2, Math.round(side)); return !near || sizes.has(`${name} ${px}`) ? paint(name, px) : paint(name, LADDER.find((one) => one >= px) ?? Math.ceil(px / 40) * 40); } };
+  return { inks, get: (name, side, near = false) => { const px = Math.max(2, Math.round(side)); return !near || sizes.has(`${name} ${px}`) ? paint(name, px) : paint(name, LADDER.find((one) => one >= px) ?? Math.ceil(px / 40) * 40); } };
 }

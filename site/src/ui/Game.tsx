@@ -20,12 +20,12 @@ const MEANT = 18; const KEYS: Readonly<Record<string, Way>> = { ArrowLeft: [-1, 
 /** The same by where they lie on the keyboard, whatever is written on them. */
 const CODES: Readonly<Record<string, Way>> = { KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, 1], KeyS: [0, -1] }; /** A finger that is off again so soon, in milliseconds, did not mean a way. */ const TAP = 260;
 /** Something else is meant: it has a press of its own. */
-const pressed = (target: EventTarget | null) => target instanceof Element && target.closest('button, a, input') !== null; const onKeys = () => document.activeElement?.matches('button:focus-visible, a:focus-visible') ?? false;
+export const pressed = (target: EventTarget | null) => target instanceof Element && target.closest('button, a, input') !== null; export const onKeys = () => document.activeElement?.matches('button:focus-visible, a:focus-visible') ?? false;
 /** Somebody writes or has the menu open: the snake waits for them. */
-const holds = () => document.documentElement.hasAttribute('data-menu') || document.activeElement instanceof HTMLInputElement;
+export const holds = () => document.documentElement.hasAttribute('data-menu') || document.activeElement instanceof HTMLInputElement;
 
 export function GameSheet() {
-  const frame = useFrame(); const leaving = useLeaving(); const { t } = useWords(); const [{ eaten, at }, setState] = useState<{ eaten: number; at: Snake['now'] }>({ eaten: 0, at: 'waits' }); const said = String(eaten).padStart(3, '0'); const phone = frame?.phone ?? false; const row = phone ? 4 : 1; const column = phone ? 1 : 2;
+  const frame = useFrame(); const leaving = useLeaving(); const { t } = useWords(); const [{ eaten, at }, setState] = useState<{ eaten: number; at: Snake['now'] }>({ eaten: 0, at: 'waits' });
   useEffect(() => {
     if (leaving) return; const snake = new Snake(Math.floor(Math.random() * 2 ** 31)); snake.told = () => setState({ eaten: snake.eaten, at: snake.now }); /** Whoever comes back at once finds the page of the last game. */ snake.told(); stage.play(snake, holds); let from: { x: number; y: number } | null = null; let tap: { id: number; at: number } | null = null;
     /** Where the finger goes, not where it is: so it never comes to the end of the page. */
@@ -34,6 +34,12 @@ export function GameSheet() {
     const up = (event: PointerEvent) => { if (tap?.id === event.pointerId && event.timeStamp - tap.at < TAP && !holds()) snake.jump(); tap = null; }; /** The right button jumps as the left one does, and opens nothing. */ const menu = (event: Event) => { if (!holds() && !pressed(event.target)) event.preventDefault(); };
     const key = (event: KeyboardEvent) => { if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || holds()) return; if (event.code === 'Space') { if (onKeys()) return; event.preventDefault(); if (!event.repeat) snake.jump(); return; } const way = KEYS[event.key] ?? CODES[event.code]; if (!way) return; event.preventDefault(); snake.steer(way); };
     window.addEventListener('pointermove', move, { passive: true }); window.addEventListener('pointerdown', down, { passive: true }); window.addEventListener('pointerup', up, { passive: true }); window.addEventListener('contextmenu', menu); window.addEventListener('keydown', key); return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerdown', down); window.removeEventListener('pointerup', up); window.removeEventListener('contextmenu', menu); window.removeEventListener('keydown', key); snake.told = () => undefined; stage.ends(now().at === 'land'); };
-  }, [leaving]); if (!frame) return null; const c = phone ? 72 : 60; /** A number is 64 wide and 80 high, and 16 lie between two of them: together they are two cubes long. */ const high = Math.min(c, (2 * c * 80) / (said.length * 80 - 16));
-  return <div className="fills" role="img" aria-label={`${t('game')} ${said}`} data-testid="game" data-now={at} data-eaten={eaten}><Put hold="tl" x={column * c - (phone ? 36 : 0)} y={row * c} w={c * 2} h={c} className="eaten fades" aria-hidden="true"><Digits value={said} high={high} /></Put></div>;
+  }, [leaving]); if (!frame) return null;
+  return <div className="fills" role="img" aria-label={`${t('game')} ${said(eaten)}`} data-testid="game" data-now={at} data-eaten={eaten}><Score value={eaten} /></div>;
+}
+export const said = (value: number) => String(value).padStart(3, '0');
+/** How far one got in a game, always in the same place: as long as two cubes, in his numbers. */
+export function Score({ value }: { value: number }) {
+  const frame = useFrame(); if (!frame) return null; const { phone } = frame; const row = phone ? 4 : 1; const column = phone ? 1 : 2; const c = phone ? 72 : 60; const word = said(value); /** A number is 64 wide and 80 high, and 16 lie between two of them: together they are two cubes long. */ const high = Math.min(c, (2 * c * 80) / (word.length * 80 - 16));
+  return <Put hold="tl" x={column * c - (phone ? 36 : 0)} y={row * c} w={c * 2} h={c} className="eaten fades" aria-hidden="true"><Digits value={word} high={high} /></Put>;
 }
