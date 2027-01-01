@@ -44,3 +44,13 @@ test('whatever is pressed, nobody leaves the room and nobody lies on anybody', (
     for (const { x, y, size = 1, part = 1 } of game.seen()) assert.ok([x, y, size, part].every(Number.isFinite));
   }
 });
+test('a page that gets higher or lower takes nothing away: the game goes on, and what there was no room for comes back', () => {
+  const { game, wait } = begun(5); const lies = () => { const out: string[] = []; for (let y = 0; y < game.high; y++) for (let x = 0; x < game.wide; x++) { const kind = game.at(x, y); if (kind !== null) out.push(`${x} ${game.high - y} ${kind}`); } return out.sort().join(); };
+  for (let i = 0; i < 6; i++) { gives(game, SQUARE); game.drops(); } wait(0.1); const had = lies(); const { points, laid, next } = game; const ahead = [...next]; assert.equal(many(game), 24);
+  for (const high of [18, 20, 15, HIGH]) { game.sizes(high); assert.equal(game.high, high); assert.equal(game.now, 'goes'); assert.equal(lies(), had); assert.deepEqual([game.points, game.laid, [...game.next]], [points, laid, ahead]); assert.ok(game.cubes().every(([, y]) => y < high && y >= -1)); }
+  /** Lower than what lies there: the rest waits above, and the stone is never in it. */ game.sizes(8); assert.equal(many(game), 16); assert.ok(game.cubes().every(([x, y]) => y < 0 || game.at(x, y) === null)); game.sizes(HIGH); assert.equal(lies(), had); wait(0.5); assert.equal(game.now, 'goes');
+});
+test('rows that go make room for those that waited above', () => {
+  const { game } = begun(9); for (let i = 0; i < 4; i++) { gives(game, SQUARE); game.stone.x = 0; game.drops(); } game.sizes(7); const before = many(game); for (const x of [2, 6]) { gives(game, LONG); game.stone.x = x; game.stone.y = 5; game.drops(); } gives(game, SQUARE); game.stone.x = 10; game.stone.y = 4; game.drops(); assert.equal(game.rows, 1); game.sizes(HIGH); assert.equal(many(game), 4 * 4 + 12 - 12); assert.ok(before < 16);
+});
+test('a game that takes the place of another comes without the face', () => { const game = new Tetris(2, WIDE, HIGH); game.plain = true; game.arrives({ x: 0, y: 0 }, true); game.step(0.5, 0.01); assert.ok(game.seen().every(({ name }) => name !== 'cube')); });

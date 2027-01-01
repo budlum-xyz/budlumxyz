@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keyOf } from '../../shared/land.ts';
+import { keyOf, placeOf } from '../../shared/land.ts';
 import type { Place } from '../../shared/types.ts';
 import { fieldOf, LOST, MANY, Mines, MORE, SIDE } from '../../site/src/world/mines.ts';
 
@@ -15,7 +15,11 @@ const right = (game: Mines) => { for (const key of game.opened.keys()) { const [
 
 test('it begins with one field of eight by eight round the middle, and the first cube is never a gap', () => {
   assert.deepEqual([fieldOf({ x: -4, y: -4 }), fieldOf({ x: 3, y: 3 }), fieldOf({ x: 4, y: 0 }), fieldOf({ x: 0, y: -5 })], [[0, 0], [0, 0], [1, 0], [0, -1]]);
-  for (let seed = 1; seed <= 40; seed++) { const game = begun(seed); assert.equal(open(game).length, 1); const first = from(0, 0)[(seed * 37) % 64]; game.press(first); assert.ok(is(game, first) && !game.lost); assert.equal(game.numberAt(first), 0); assert.ok(round(first).every((one) => is(game, one))); assert.ok(game.score >= 9); const field = game.fieldAt(0, 0); assert.ok(field.mines.size <= MANY && field.mines.size >= MANY - 2); }
+  for (let seed = 1; seed <= 40; seed++) { const game = begun(seed); assert.equal(open(game).length, 1); const first = from(0, 0)[(seed * 37) % 64]; game.press(first); assert.ok(is(game, first) && !game.lost); assert.equal(game.numberAt(first), 0); assert.ok(round(first).every((one) => is(game, one))); assert.ok(game.score >= 9); const field = game.fieldAt(0, 0); assert.equal(field.mines.size, MANY); }
+});
+test('every field of eight by eight has eight gaps, whatever was opened, done or lost in it or beside it', () => {
+  assert.equal(MANY, 8); const all = (game: Mines) => { for (const { column, row, mines } of game.fields.values()) { assert.equal(mines.size, MANY, `${column} ${row}`); const own = new Set(from(column, row).map((one) => keyOf(one.x, one.y))); for (const key of mines) assert.ok(own.has(key) && !game.opened.has(key)); } };
+  for (let seed = 1; seed <= 12; seed++) { const game = begun(seed * 31); all(game); /** The first cube in a corner touches three other fields. */ game.press(seed % 2 ? { x: -4, y: -4 } : { x: 3, y: 0 }); all(game); for (let i = 0; i < 14; i++) { const now = open(game); const { column, row } = now[i % now.length]; if (i % 4 === 3) { const gap = from(column, row).find((one) => game.mineAt(one) && !game.flags.has(keyOf(one.x, one.y))); if (gap) { game.press(gap); all(game); game.step(2 + i * 4); game.step(4 + i * 4); all(game); } } plays(game, column, row); all(game); } }
 });
 test('a wave goes as far as it can, also over the edge, and ends at numbers', () => {
   let beyond = 0; for (let seed = 1; seed <= 25; seed++) { const game = begun(seed); game.press({ x: 0, y: 0 }); right(game); for (const [column, row] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) for (const one of from(column, row)) { if (!is(game, one)) continue; if (column || row) beyond += 1; if (game.numberAt(one) === 0) assert.ok(round(one).every((other) => is(game, other))); } } assert.ok(beyond > 100);
@@ -49,4 +53,8 @@ test('fields that come later can nearly always be reckoned out, also after one w
 });
 test('wherever one looks a line says where each field of eight by eight ends', () => {
   const game = begun(3); for (const box of [{ left: -20, right: 19, low: -12, high: 11 }, { left: 400, right: 440, low: -300, high: -270 }]) { game.free.looks(box); const lines = game.edges().filter(({ wide, high }) => !wide || !high); for (let x = box.left; x <= box.right; x++) assert.equal(lines.some((one) => !one.wide && one.x === x), (((x + 4) % 8) + 8) % 8 === 0, `${x}`); for (let y = box.low; y <= box.high; y++) assert.equal(lines.some((one) => !one.high && one.y === y), (((y + 4) % 8) + 8) % 8 === 0, `${y}`); }
+});
+test('what is written on a cube is always what lies round it now, also after gaps went somewhere else', () => {
+  const same = (game: Mines) => { for (const key of game.opened.keys()) { const one = placeOf(key); assert.equal(game.numberAt(one), round(one).filter((other) => game.mineAt(other)).length); } };
+  for (let seed = 1; seed <= 6; seed++) { const game = begun(seed * 13); game.press({ x: -4, y: 3 }); same(game); for (let i = 0; i < 9; i++) { const { column, row } = open(game)[0]; if (i % 3 === 2) { const gap = from(column, row).find((one) => game.mineAt(one) && !game.flags.has(keyOf(one.x, one.y))); if (gap) { game.press(gap); game.step(2 + i * 4); game.step(4 + i * 4); same(game); } } plays(game, column, row); same(game); } }
 });

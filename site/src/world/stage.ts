@@ -12,7 +12,7 @@ import { inksOf, spritesFor } from '../art/sprites.ts';
 import { Camera } from './camera.ts';
 import { Follower } from './follower.ts';
 import { cellsOf, frameOf, sayFrame, spotKey, type Frame, type Hole } from './frame.ts';
-import { Snake, type Reach, type World } from './snake.ts';
+import type { Snake, Reach, World } from './snake.ts';
 import { LandPainter, type Guest, type Leaves, type Light, type Mood } from './land.ts';
 
 export type Hit = { place: Place; cube: Cube | null };
@@ -34,6 +34,9 @@ type When = (column: number, row: number) => number | null;
 type Need = { cells: Map<number, [number, number]>; when?: When };
 const EDGES = ['top', 'right', 'bottom', 'left'] as const;
 
+/** The snake is the one the land goes along with. */
+const isSnake = (game: Play | null): game is Snake => game !== null && 'runs' in game;
+
 class Stage {
   private painter: LandPainter | null = null; private follower: Follower | null = null; private host: HTMLElement | null = null; private frame = 0; private touched = 0; private quiet = false; private source: Source | null = null; private readonly loaded = new Set<string>(); private readonly mine = new Map<string, Cube>(); private kept: { x: number; v: number; z: number } | null = null; private pointer: { x: number; y: number } | null = null; private resting = 0; private keyOver = ''; private wheel = 0; private readonly held = new Map<number, { x: number; y: number }>(); private gone = false;
   private state: Shown = { frame: null, at: { x: 0, y: 0 }, z: 1, moves: false, over: null, which: 'land', side: 'front', ready: false, finds: false, writes: false, gives: false, sums: [], wakes: false, roams: false }; private readonly watchers = new Set<() => void>(); /** Told when a cube is pressed. */ press: (hit: Hit) => void = () => undefined; /** Somebody moves the land with a finger, or it leads home. */ private led = false; private rested = 0; /** When somebody moved the land last, or came closer or went away. */ private roamed = 0;
@@ -47,16 +50,20 @@ class Stage {
     this.gone = false; this.quiet = calm(); const painter = new LandPainter(canvas, ground); const follower = new Follower(painter); this.painter = painter; painter.own = new Set(this.mine.keys()); this.follower = follower; this.host = host; painter.quiet = this.quiet; follower.quiet = this.quiet; if (wakes && !this.quiet) this.sleeps(); painter.arrived = (who) => this.arrived(who); painter.changed = (cube) => this.shines(cube, `changed ${cube.address}`, 0.4);
     const sized = () => {
       const style = getComputedStyle(document.documentElement); const [top, right, bottom, left] = EDGES.map((name) => Number.parseFloat(style.getPropertyValue(`--edge-${name}`)) || 0); const frame = frameOf(document.documentElement.clientWidth, window.innerHeight, window.devicePixelRatio, { top, right, bottom, left }); const had = this.state.frame; if (had && had.width === frame.width && had.height === frame.height && had.ratio === frame.ratio && had.x0 === frame.x0 && had.y0 === frame.y0) return;
-      sayFrame(frame); painter.size(frame); follower.sized(seconds()); follower.home = frame.phone ? { x: 3, y: -8 } : { x: 9, y: -7 }; this.needs.clear(); this.say({ frame, z: painter.camera.z }); this.faceLight(); this.ask(); this.go();
+      sayFrame(frame); const t = seconds(); painter.size(frame, t); this.sizedAt = had ? t : -9; follower.sized(t); follower.home = frame.phone ? { x: 3, y: -8 } : { x: 9, y: -7 }; this.needs.clear(); this.say({ frame, z: painter.camera.z }); if (had) this.sharpens(); this.faceLight(); if (this.game) this.lamp(this.lamps); this.ask(); this.go();
     };
     sized(); void this.dress(); window.addEventListener('resize', sized); const heard = this.hear(host); const shown = () => { this.touched = seconds(); this.go(); }; document.addEventListener('visibilitychange', shown); this.say({ ready: true });
     return () => { this.gone = true; cancelAnimationFrame(this.frame); this.frame = 0; window.removeEventListener('resize', sized); document.removeEventListener('visibilitychange', shown); heard(); this.painter = null; this.follower = null; this.loaded.clear(); };
   }
+  /** When the window got another size: what the page needs is then where it belongs at once, and nothing wanders there from where it was. */ private sizedAt = -9;
+  /** So large that a cube is a whole number of points: on another page that is another size. */
+  private sharp(z: number): number { const { frame } = this.state; const all = frame ? frame.cell * frame.ratio : 1; return Math.max(1, Math.round(z * all)) / all; }
+  private sharpens() { const { painter } = this; if (!painter) return; const { x, v, z } = painter.camera.end; if (z === 1 || this.held.size) return; painter.camera.set(x, v, this.sharp(z)); }
   private dresses = false; private wishes = false;
   /** The colours changed. While the ring turns there is always a next one: they are made one after the other, and of those that were wished for meanwhile only the last. */
   async dress() {
     if (!this.host) return; this.follower?.dress(); this.wishes = true; if (this.dresses) return; this.dresses = true;
-    try { while (this.wishes) { this.wishes = false; const sprites = await spritesFor(inksOf(), this.game !== null && !(this.game instanceof Snake)); this.painter?.dress(sprites); this.go(); } } catch { window.setTimeout(() => void this.dress(), 1000); } finally { this.dresses = false; }
+    try { while (this.wishes) { this.wishes = false; const sprites = await spritesFor(inksOf(), this.game !== null && !isSnake(this.game)); this.painter?.dress(sprites); this.go(); } } catch { window.setTimeout(() => void this.dress(), 1000); } finally { this.dresses = false; }
   }
   /** The ground changes: the face blinks, and the flower waits until it is over. */
   closes() { const { painter } = this; if (!painter || this.quiet || !this.seesFace()) return; const t = seconds(); painter.winks(t, 0.12); this.follower?.waits(t + 0.4); this.go(); }
@@ -69,7 +76,7 @@ class Stage {
   need(name: string, holes: readonly Hole[] | null, when?: When) { if (holes) this.needs.set(name, { cells: new Map(cellsOf(holes).map((one) => [spotKey(one[0], one[1]), one])), when }); else this.needs.delete(name); if (this.asked) return; this.asked = true; queueMicrotask(() => { this.asked = false; this.make(); }); }
   private make() {
     const { painter } = this; const { frame } = this.state; if (!painter || !frame) return; const all = new Map<number, [number, number, string]>(); const own = new Map<number, When>(); for (const [name, { cells, when }] of this.state.roams ? [] : this.needs) for (const [key, [column, row]] of cells) { all.set(key, [column, row, name]); if (when) own.set(key, when); else own.delete(key); }
-    const t = seconds(); this.follower?.looks(t); const fresh = this.from && t - this.from.t < 1.6 ? ([(this.from.x - frame.x0) / frame.cell, (this.from.y - frame.y0) / frame.cell] as const) : null; const first = this.touched === 0; painter.take(all, first ? -9 : t, first ? null : fresh ?? [frame.columns / 2, frame.mid], (c, r) => own.get(spotKey(c, r))?.(c, r) ?? null); this.touched = t; this.hush(({ place, at, wide }) => { const x = place.x + Math.floor(at[0]); const y = place.y - Math.floor(at[1]); return painter.crowd(x, x + wide, y - 1, y) === Infinity; }); this.go();
+    const t = seconds(); this.follower?.looks(t); const fresh = this.from && t - this.from.t < 1.6 ? ([(this.from.x - frame.x0) / frame.cell, (this.from.y - frame.y0) / frame.cell] as const) : null; const first = this.touched === 0 || t - this.sizedAt < 0.2; painter.take(all, first ? -9 : t, first ? null : fresh ?? [frame.columns / 2, frame.mid], (c, r) => own.get(spotKey(c, r))?.(c, r) ?? null); this.touched = t; this.hush(({ place, at, wide }) => { const x = place.x + Math.floor(at[0]); const y = place.y - Math.floor(at[1]); return painter.crowd(x, x + wide, y - 1, y) === Infinity; }); this.go();
   }
   /** Something stands on these cubes: the flower finds another place. */
   keepOff(name: string, holes: readonly Hole[] | null) { this.painter?.keepOff(name, holes && new Set(cellsOf(holes).map(([c, r]) => spotKey(c, r)))); this.follower?.looks(seconds()); this.go(); }
@@ -161,8 +168,10 @@ class Stage {
   /** The land is the ground of the game: the flower and whoever moves the land make room for it. `holds` says when it has to wait. */
   play(game: Play, holds: () => boolean, light?: { x: number; y: number }) {
     const { painter } = this; if (!painter) return; this.game = game; this.held_ = holds; this.held.clear(); this.host?.classList.remove('is-held', 'is-stroking'); this.pointer = null; this.led = false; this.hush(); painter.leave(seconds()); const { end } = painter.camera; const there = this.seesFace() && end.x === 0 && end.v === 0 && end.z === 1 && !painter.camera.moving; painter.receives(game, seconds()); this.say({ over: null }); this.alone('game', true); this.faceLight();
-    const { frame } = this.state; if (frame) { const k = frame.phone ? 0.7 : 1; this.light('game', { on: 'page', x: light?.x ?? frame.columns / 2, y: light?.y ?? frame.mid, rx: 27 * k, ry: 21 * k, lines: 1, glow: 0.1 }); } this.played = seconds(); this.clock = game.resumes ?? 0; this.led_ = false; if (!(game instanceof Snake)) void this.dress(); if (!game.free) painter.camera.set(0, 0, 1); else { const { free } = game; const sharp = frame ? frame.cell * frame.ratio : 1; const { x, v, z } = free ? free.eye ?? { x: 0, v: 0, z: Math.round(free.z * sharp) / sharp } : { x: 0, v: 0, z: 1 }; painter.camera.bounds(free?.least, free?.most); if (this.quiet) painter.camera.set(x, v, z); else { /** It begins over the place where it goes on, and only comes closer. */ painter.camera.set(x, v, 1); painter.camera.fly(seconds(), x, v, z, { long: 0.9, e: 'w' }); } } const { x: atX, v: atV } = painter.camera.end; if (!this.quiet) game.arrives?.({ x: Math.round(atX), y: -Math.round(atV) }, there); this.ask(); this.go();
+    this.lamp(light); this.played = seconds(); this.clock = game.resumes ?? 0; this.led_ = false; if (!isSnake(game)) void this.dress(); if (!game.free) painter.camera.set(0, 0, 1); else { const { free } = game; const { x, v, z: size } = free.eye ?? { x: 0, v: 0, z: free.z }; const z = this.sharp(size); painter.camera.bounds(free?.least, free?.most); if (this.quiet) painter.camera.set(x, v, z); else { /** It begins over the place where it goes on, and only comes closer. */ painter.camera.set(x, v, 1); painter.camera.fly(seconds(), x, v, z, { long: 0.9, e: 'w' }); } } const { x: atX, v: atV } = painter.camera.end; if (!this.quiet) game.arrives?.({ x: Math.round(atX), y: -Math.round(atV) }, there); this.ask(); this.go();
   }
+  /** The light a game is played in, in cubes of the page: in the middle of it, or where the game says. */
+  lamp(light?: { x: number; y: number }) { const { frame } = this.state; this.lamps = light; if (!frame) return; const k = frame.phone ? 0.7 : 1; this.light('game', { on: 'page', x: light?.x ?? frame.columns / 2, y: light?.y ?? frame.mid, rx: 27 * k, ry: 21 * k, lines: 1, glow: 0.1 }); } private lamps: { x: number; y: number } | undefined;
   /** It is over, and everybody is back; whoever goes on to the land begins where it begins. */
   ends(home: boolean) { const { painter } = this; if (!this.game) return; const { free } = this.game; this.game = null; this.held.clear(); this.host?.classList.remove('is-held'); if (painter) { painter.camera.bounds(); if (free) free.keeps(painter.camera.end); } const far = painter ? Math.hypot(painter.camera.end.x, painter.camera.end.v) : 0; /** The face opens its eyes once one is there. */ painter?.receives(null, seconds(), home ? (far > 4 ? Math.min(1, 0.3 + far * 0.012) : 0.1) : null); this.light('game', null); this.alone('game', false); this.faceLight(); if (painter) { const { x, v } = painter.camera; if (free && !this.quiet) painter.camera.fly(seconds(), x, v, 1, { long: 0.5 }); else painter.camera.set(...painter.camera.rest(x, v), 1); } if (home) { this.home(); this.led = false; } this.touched = seconds(); this.go(); }
   /** Something was done in the game while nothing moved. */
@@ -175,7 +184,7 @@ class Stage {
   private plays(t: number) {
     const { game, painter } = this; const { frame } = this.state; if (!game || !painter || !frame) return; const dt = Math.min(0.05, Math.max(0, t - this.played)); this.played = t; const { free } = game; if (free) { free.looks(painter.seen(1)); this.rasters(); } if (this.held_()) return; this.clock += dt; const { columns, rows, mid, phone } = frame; const side = columns / 2 - 1; const sees: Reach = { left: side, right: side, up: mid, down: rows - mid };
     /** What is eaten is where one sees it: not under the name, nor under the search or the key. */ const least = (v: number) => Math.max(4, Math.min(20, v)); const world: World = { wallet: (place) => painter.cubeAt(place), sees, near: { left: least(side - 1), right: least(side - 1), up: least(mid - (phone ? 7 : 5)), down: least(rows - mid - (phone ? 7 : 5)) } }; game.step(this.clock, dt, world);
-    if (!(game instanceof Snake)) return; const { camera } = painter; if (game.now === 'waits') { this.eye.x = this.eye.v = 0; camera.set(0, 0, 1); return; } if (game.now === 'falls') { if (game.leads && !this.led_ && !this.quiet) { this.led_ = true; camera.fly(t, 0, 0, 1, { long: 0.8, snap: false }); } return; } this.led_ = false; const { x, y } = game.head; const pull = 7; const [dx, dy] = game.way; const lead = game.speed / pull; const k = 1 - Math.exp(-dt * pull); const point = frame.cell * frame.ratio; const whole = (v: number) => Math.round(v * point) / point;
+    if (!isSnake(game)) return; const { camera } = painter; if (game.now === 'waits') { this.eye.x = this.eye.v = 0; camera.set(0, 0, 1); return; } if (game.now === 'falls') { if (game.leads && !this.led_ && !this.quiet) { this.led_ = true; camera.fly(t, 0, 0, 1, { long: 0.8, snap: false }); } return; } this.led_ = false; const { x, y } = game.head; const pull = 7; const [dx, dy] = game.way; const lead = game.speed / pull; const k = 1 - Math.exp(-dt * pull); const point = frame.cell * frame.ratio; const whole = (v: number) => Math.round(v * point) / point;
     this.eye.x += (x + 0.5 + dx * lead - this.eye.x) * k; this.eye.v += (-y - 0.5 - dy * lead - this.eye.v) * k; camera.set(whole(this.eye.x), whole(this.eye.v), 1);
   }
   /** Once nobody moves it the ground lies on whole points of the screen: so every line is sharp, however large it is. */
@@ -253,7 +262,7 @@ class Stage {
       const painter = land(); const { frame } = this.state; if (!painter || !frame || (this.game && !this.game.free)) return; this.touched = seconds(); if (strokes?.id === event.pointerId) { strokes.far += Math.hypot(event.clientX - strokes.x, event.clientY - strokes.y); strokes.x = event.clientX; strokes.y = event.clientY; this.follower?.stroke(event.clientX, event.clientY, seconds()); if (event.pointerType !== 'touch') this.pointer = { x: event.clientX, y: event.clientY }; this.go(); return; } const had = this.held.get(event.pointerId);
       if (!had) { if (event.pointerType === 'touch') return; this.pointer = { x: event.clientX, y: event.clientY }; this.follower?.move(event.clientX, event.clientY, seconds()); if (!this.quiet) painter.touch(event.clientX, event.clientY, seconds()); this.go(); return; }
       const [dx, dy] = [event.clientX - had.x, event.clientY - had.y]; had.x = event.clientX; had.y = event.clientY; this.roamed = seconds(); const u = frame.cell * painter.camera.z;
-      if (pinch && this.held.size >= 2) { const now = spread(); painter.camera.zoom((pinch.z * now.far) / Math.max(1, pinch.far), (now.x - frame.cx) / frame.cell, (now.y - frame.cy) / frame.cell); painter.camera.set(painter.camera.x - dx / u / 2, painter.camera.v - dy / u / 2); this.go(); return; }
+      if (pinch && this.held.size >= 2) { const now = spread(); painter.swells(seconds()); painter.camera.zoom((pinch.z * now.far) / Math.max(1, pinch.far), (now.x - frame.cx) / frame.cell, (now.y - frame.cy) / frame.cell); painter.camera.set(painter.camera.x - dx / u / 2, painter.camera.v - dy / u / 2); this.go(); return; }
       if (!from) return; if (!from.far) { if (Math.hypot(event.clientX - from.x, event.clientY - from.y) < CLICK[from.kind === 'touch' ? 'touch' : 'mouse']) return; from.far = true; this.led = !this.game; window.clearTimeout(rests); host.classList.add('is-held'); painter.camera.set(painter.camera.x - (event.clientX - from.x) / u, painter.camera.v - (event.clientY - from.y) / u); } else painter.camera.set(painter.camera.x - dx / u, painter.camera.v - dy / u);
       trail.push({ x: event.clientX, y: event.clientY, t: seconds() }); if (trail.length > 12) trail.shift(); if (event.pointerType !== 'touch') this.pointer = { x: event.clientX, y: event.clientY }; this.go();
     };
@@ -264,7 +273,7 @@ class Stage {
     };
     const roll = (event: WheelEvent) => {
       const painter = land(); const { frame } = this.state; if (!painter || !frame) return; event.preventDefault(); if (this.game && !this.game.free) return; this.touched = seconds(); this.roamed = seconds(); this.keyOver = ''; if (this.state.over) this.say({ over: null }); const step = event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? frame.height : 1; const u = frame.cell * painter.camera.z;
-      if (event.ctrlKey || event.metaKey) painter.camera.zoom(painter.camera.z * Math.exp(-event.deltaY * step * 0.0055), (event.clientX - frame.cx) / frame.cell, (event.clientY - frame.cy) / frame.cell); else { const [dx, dy] = event.shiftKey && !event.deltaX ? [event.deltaY, 0] : [event.deltaX, event.deltaY]; painter.camera.set(painter.camera.x + (dx * step) / u, painter.camera.v + (dy * step) / u); }
+      if (event.ctrlKey || event.metaKey) { painter.swells(seconds()); painter.camera.zoom(painter.camera.z * Math.exp(-event.deltaY * step * 0.0055), (event.clientX - frame.cx) / frame.cell, (event.clientY - frame.cy) / frame.cell); } else { const [dx, dy] = event.shiftKey && !event.deltaX ? [event.deltaY, 0] : [event.deltaX, event.deltaY]; painter.camera.set(painter.camera.x + (dx * step) / u, painter.camera.v + (dy * step) / u); }
       window.clearTimeout(this.wheel); this.wheel = window.setTimeout(() => this.settle(), 130); this.go();
     };
     /** The other button puts a flag on a cube of a game; a finger has done that already. */ const other = (event: MouseEvent) => { const painter = land(); if (!painter || !this.game?.free) return; event.preventDefault(); if ((event as PointerEvent).pointerType !== 'touch' && !this.held_()) this.game.free.flag(painter.at(event.clientX, event.clientY)); this.go(); };
@@ -280,7 +289,7 @@ class Stage {
   }
   /** After the hands: back onto the lines, and to whole points where it is closer or further. */
   private settle() {
-    const { painter } = this; const { frame } = this.state; if (!painter || !frame) return; const { x, v, z } = painter.camera; const near = Math.abs(z - 1) < 0.08 ? 1 : Math.round(frame.cell * frame.ratio * z) / (frame.cell * frame.ratio); if (this.quiet) { painter.camera.set(...(near === 1 ? painter.camera.rest(x, v) : [x, v] as [number, number]), near); } else painter.camera.fly(seconds(), x, v, near, { long: 0.26, e: 'o' }); this.touched = seconds(); this.go();
+    const { painter } = this; const { frame } = this.state; if (!painter || !frame) return; const { x, v, z } = painter.camera; const near = Math.abs(z - 1) < 0.08 ? 1 : this.sharp(z); if (this.quiet) { painter.camera.set(...(near === 1 ? painter.camera.rest(x, v) : [x, v] as [number, number]), near); } else painter.camera.fly(seconds(), x, v, near, { long: 0.26, e: 'o' }); this.touched = seconds(); this.go();
   }
 }
 export const stage = new Stage();

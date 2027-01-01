@@ -53,7 +53,7 @@ type Stone = { kind: number; side: number; x: number; y: number };
 export type Lies = { room: Place; next: readonly (Place & { size: number })[] };
 
 export class Tetris implements Guest {
-  now: Now = 'waits'; points = 0; rows = 0; /** How many stones lie there by now, or lay there. */ laid = 0; readonly wide: number; readonly high: number; private ground: (Cube | null)[][]; stone: Stone; next: number[] = []; private bag: number[] = []; private gone: (Cube & { x: number; y: number })[] = [];
+  now: Now = 'waits'; points = 0; rows = 0; /** How many stones lie there by now, or lay there. */ laid = 0; readonly wide: number; high: number; /** Rows there is no room for on a page that was made lower, the highest first: they are back as soon as there is. */ private above: (Cube | null)[][] = []; /** It takes the place of another one and nobody waits for it: the face does not come again. */ plain = false; private ground: (Cube | null)[][]; stone: Stone; next: number[] = []; private bag: number[] = []; private gone: (Cube & { x: number; y: number })[] = [];
   private t = 0; private fell = 0; private lay = 0; private moved = 0; private over = 0; private began = -9; private came = -9; private arrival: Arrival | null = null; /** What the face was lies in the lowest rows, and goes as full rows do. */ private first = false; /** The next ones lie where they are seen already. */ private still = false; private streaks: Streak[] = []; private spin = { at: -9, way: 1 }; readonly stirs: Stir[] = []; /** Where the stone is seen: a moment behind where it is. */ private eye = { x: 0, y: 0 };
   private side: -1 | 0 | 1 = 0; private since = 0; private down = false; lies: Lies = { room: { x: 0, y: 0 }, next: [] };
   /** Told when it begins, when rows go, when it is over and when it begins anew. */ told: () => void = () => undefined; private readonly chance: () => number;
@@ -63,9 +63,20 @@ export class Tetris implements Guest {
   get pace() { return Math.max(PACE.least, PACE.first * PACE.stone ** this.laid * PACE.row ** this.rows); }
   at(x: number, y: number): number | null { return this.ground[y]?.[x]?.kind ?? null; }
 
+  /** The page is higher or lower now: the room gets rows above, or loses them, and the game goes on. What lies there stays on the ground, and the stone stays over it. */
+  sizes(high: number) {
+    const more = high - this.high; if (!more) return; if (this.arrival) { this.arrival = null; this.first = false; this.came = Math.min(this.came, this.t); } this.high = high; const none = (): (Cube | null)[] => Array.from({ length: this.wide }, () => null);
+    if (more > 0) for (let i = 0; i < more; i++) this.ground.unshift(this.above.pop() ?? none()); else this.above.push(...this.ground.splice(0, -more)); if (!this.above.some((row) => row.some(Boolean))) this.above = [];
+    for (const one of this.gone) one.y += more; for (const one of this.streaks) { one.top = Math.max(0, one.top + more); one.end += more; } if (this.now !== 'goes') return;
+    const top = this.stone.kind === LONG ? -1 : 0; const had = this.stone.y; let y = Math.max(top, had + more); while (!this.fits({ ...this.stone, y })) y -= 1; this.stone = { ...this.stone, y }; this.eye.y += y - had;
+  }
+  /** Its time goes on where it stood when the page had another room for a while. */
+  get resumes() { return this.t; }
+
   // How it comes.
   /** The face falls into the room: it fills the two lowest rows and is the next two stones, and where there are cubes left the first one. The rows go as every full one does, and then the first stone comes. */
   arrives(at: Place, there: boolean) {
+    if (this.plain || this.now !== 'waits') return;
     const { wide, high, lies: { room } } = this; const rows = Array.from({ length: wide * 2 }, (_, i): Goal => ({ x: room.x + (i % wide), y: room.y - (high - 1 - Math.floor(i / wide)), name: `tile${this.hue(i % wide, high - 1 - Math.floor(i / wide))}` as Goal['name'] })); const all = [...rows, ...this.ahead(1).map(({ x, y, name, size }): Goal => ({ x, y, name, size })), ...this.cubes().map(([x, y]): Goal => ({ x: room.x + x, y: room.y - Math.max(0, y), name: `tile${this.stone.kind}` as Goal['name'] }))].slice(0, TEAM.length);
     /** Whoever is lowest falls lowest, and nobody crosses the way of anybody. */ const order = TEAM.map((one, i) => ({ i, one })).sort((a, b) => a.one.y - b.one.y || a.one.x - b.one.x); const low = order.slice(0, rows.length).sort((a, b) => a.one.x - b.one.x || a.one.y - b.one.y); const goals: Goal[] = []; low.forEach(({ i }, n) => { goals[i] = rows[Math.floor(n / 2) + (n % 2) * wide]; }); order.slice(rows.length).forEach(({ i }, n) => { goals[i] = all[rows.length + n] ?? rows[n % rows.length]; });
     this.arrival = new Arrival(this.t, goals, { middle: at, there, how: 'falls', looks: this.wide < 12 ? [0, -1] : [-1, 0] }); this.came = this.arrival.last + 0.1; this.first = true;
@@ -117,10 +128,10 @@ export class Tetris implements Guest {
   private clears(full: readonly number[], late: number) {
     const { t, wide } = this; for (const y of full) this.ground[y].forEach((one, x) => { if (one) this.gone.push({ ...one, x, y, up: 0, at: t, wait: late + this.late(x), long: GOES.long }); }); for (const y of full) this.sides(y, full.length, late);
     const left = this.ground.flatMap((row, y) => (full.includes(y) ? [] : [{ row, down: full.filter((one) => one > y).length }])); for (const { row, down } of left) if (down) for (const one of row) if (one) Object.assign(one, { /** Whoever was let fall just now lies there already: otherwise they would wait up in the air. */ up: (one.at === t && !one.wait ? 0 : this.up(one)) + down, at: t, wait: late + GOES.wait, long: GOES.down });
-    this.ground = [...Array.from({ length: full.length }, () => Array.from({ length: wide }, (): Cube | null => null)), ...left.map(({ row }) => row)]; this.rows += full.length; this.points += WORTH[full.length]; this.told();
+    this.ground = [...Array.from({ length: full.length }, () => this.above.pop() ?? Array.from({ length: wide }, (): Cube | null => null)).reverse(), ...left.map(({ row }) => row)]; this.rows += full.length; this.points += WORTH[full.length]; this.told();
   }
   private ends() { this.now = 'falls'; this.over = this.t; this.lets(); this.told(); }
-  private anew() { this.now = 'waits'; this.points = this.rows = this.laid = 0; this.ground = this.empty(); this.gone = []; this.streaks = []; this.bag = []; this.next = []; this.began = this.t; this.stone = this.comes(); this.told(); }
+  private anew() { this.now = 'waits'; this.points = this.rows = this.laid = 0; this.ground = this.empty(); this.above = []; this.gone = []; this.streaks = []; this.bag = []; this.next = []; this.began = this.t; this.stone = this.comes(); this.told(); }
 
   // What the land asks.
   hides() { return true; }
