@@ -17,10 +17,12 @@ export const DRAWN = { wide: { columns: 64, rows: 36, unit: 60, mid: 18 }, phone
 const between = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 /** A cube never gets larger than it does in Garden: a larger window sees more of the land, not larger signs. */
 const LARGEST = 34;
+/** So many points are painted at most, and never more than the screen has: a page that is made small in the browser is a very large one, and would need many times the room of what is seen of it. */
+const MOST = 24_000_000;
 const NONE: Edges = { top: 0, right: 0, bottom: 0, left: 0 };
 
 export function frameOf(width: number, height: number, dense: number, edges: Edges = NONE): Frame {
-  const ratio = Math.min(2, Math.max(1, dense || 1)); const wide = width - edges.left - edges.right; const high = height - edges.top - edges.bottom;
+  const ratio = Math.min(2, Math.max(0.25, dense || 1), Math.sqrt(MOST / Math.max(1, width * height))); const wide = width - edges.left - edges.right; const high = height - edges.top - edges.bottom;
   const phone = (wide < 900 && high >= wide * 0.9) || (wide < 640 && high >= 480);
   const wish = phone ? between(Math.min(wide / 15, high / 32), 15, LARGEST) : between(Math.min(wide / 66, high / 37), Math.max(14, Math.min(22.5, high / 26, wide / 54)), LARGEST);
   const cell = Math.max(1, Math.floor(wish * ratio + 0.02)) / ratio; const columns = 2 * Math.floor(wide / cell / 2 + 0.01); const rows = Math.max(12, Math.floor(high / cell + 0.02));

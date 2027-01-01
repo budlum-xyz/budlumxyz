@@ -22,7 +22,7 @@ import type { Edge, Seen, Stir } from './land.ts';
 import type { Play } from './stage.ts';
 
 /** So many cubes a field is long and high, so many of them are gaps, and so many fields come after each that was opened. */
-export const SIDE = 8; export const MANY = 10; export const MORE = 3;
+export const SIDE = 8; export const MANY = 8; export const MORE = 3;
 /** How often a field is laid again until it can be reckoned out. */
 const TRIES = 60;
 /** How long a cube takes to open, and how much later the next one of a wave does. */
@@ -73,11 +73,12 @@ export class Mines implements Play {
   fieldAt(column: number, row: number): Field { const key = keyOf(column, row); const had = this.fields.get(key); if (had) return had; const made: Field = { column, row, state: 'shut', from: this.t, mines: this.lays(column, row, []), fair: false, lost: null }; this.fields.set(key, made); return made; }
   private of(place: Place): Field { return this.fieldAt(...fieldOf(place)); }
   private cells({ column, row }: Pick<Field, 'column' | 'row'>): Place[] { const [x, y] = [column * SIDE - SIDE / 2, row * SIDE - SIDE / 2]; return Array.from({ length: SIDE * SIDE }, (_, i) => ({ x: x + (i % SIDE), y: y + Math.floor(i / SIDE) })); }
-  /** Gaps somewhere in it; `stay` are there already, and where `free` says so there is none. */
-  private lays(column: number, row: number, stay: readonly number[], free: (place: Place) => boolean = () => true): Set<number> { const out = new Set(stay); const all = this.cells({ column, row }).filter((one) => !out.has(keyOf(one.x, one.y)) && free(one)); while (out.size < MANY && all.length) { const [one] = all.splice(Math.floor(this.next() * all.length), 1); out.add(keyOf(one.x, one.y)); } return out; }
+  /** Gaps somewhere in it, always the same number of them; `stay` are there already, and where `free` says so there is none as long as there is any other place. */
+  private lays(column: number, row: number, stay: readonly number[], free: (place: Place) => boolean = () => true, /** Here there is none, whatever happens. */ spare: Place | null = null): Set<number> { const out = new Set(stay); const all = this.cells({ column, row }).filter((one) => !out.has(keyOf(one.x, one.y)) && free(one)); const puts = (all: Place[]) => { while (out.size < MANY && all.length) { const [one] = all.splice(Math.floor(this.next() * all.length), 1); out.add(keyOf(one.x, one.y)); } }; puts(all); if (out.size < MANY) for (const near of [false, true]) puts(this.cells({ column, row }).filter((one) => !out.has(keyOf(one.x, one.y)) && !this.isOpen(one) && !(spare && one.x === spare.x && one.y === spare.y) && (near || !round(one).some(this.isOpen)))); return out; }
   mineAt(place: Place): boolean { return this.of(place).mines.has(keyOf(place.x, place.y)); }
   /** What is written on a cube. */
-  numberAt(place: Place): number { let many = 0; for (const one of round(place)) if (this.mineAt(one)) many += 1; return many; }
+  numberAt(place: Place): number { const key = keyOf(place.x, place.y); const had = this.says.get(key); if (had !== undefined) return had; let many = 0; for (const one of round(place)) if (this.mineAt(one)) many += 1; this.says.set(key, many); return many; }
+  /** What was counted once stays, until gaps lie somewhere else: every cube that is seen asks for it with every picture. */ private readonly says = new Map<number, number>();
   private isOpen = ({ x, y }: Place) => this.opened.has(keyOf(x, y));
 
   /**
@@ -88,8 +89,8 @@ export class Mines implements Play {
   private fair(field: Field, first: Place | null, anew = false) {
     const { column, row } = field; const cells = this.cells(field); const safe = new Set(first ? [first, ...round(first)].map(({ x, y }) => keyOf(x, y)) : []); const told = (one: Place) => !anew && round(one).some(this.isOpen);
     const stay = anew ? [] : cells.filter((one) => told(one) && this.mineAt(one)).map(({ x, y }) => keyOf(x, y)); const free = (one: Place) => !safe.has(keyOf(one.x, one.y)) && !told(one) && !this.isOpen(one);
-    /** What lies beyond its edge is not touched, only right round the first cube nothing is missing where nobody can know it. */ for (const one of first ? round(first) : []) { const other = this.of(one); if (other !== field && !round(one).some(this.isOpen)) other.mines.delete(keyOf(one.x, one.y)); }
-    let best: Set<number> | null = null; let most = -1; for (let i = 0; i < TRIES; i++) { field.mines = this.lays(column, row, stay, free); const far = this.reckons(field, first).size; if (far > most) { most = far; best = field.mines; } if (far >= SIDE * SIDE - field.mines.size) break; } if (best) field.mines = best;
+    /** What lies beyond its edge is not touched, only a gap right round the first cube goes somewhere else in its own field, where nobody can know it: each field keeps as many as it has. */ for (const one of first ? round(first) : []) { const other = this.of(one); const key = keyOf(one.x, one.y); if (other === field || !other.mines.has(key) || this.flags.has(key) || round(one).some(this.isOpen)) continue; const places = this.cells(other).filter((to) => !safe.has(keyOf(to.x, to.y)) && !this.mineAt(to) && !this.isOpen(to) && !round(to).some(this.isOpen)); if (!places.length) continue; const to = places[Math.floor(this.next() * places.length)]; other.mines.delete(key); other.mines.add(keyOf(to.x, to.y)); }
+    let best: Set<number> | null = null; let most = -1; for (let i = 0; i < TRIES; i++) { field.mines = this.lays(column, row, stay, free, first); const far = this.reckons(field, first).size; if (far > most) { most = far; best = field.mines; } if (far >= SIDE * SIDE - field.mines.size) break; } if (best) field.mines = best; this.says.clear();
   }
   /** Somebody knows something of a field: one of its cubes is open, or one right beside it. */
   private read(field: Field) { return this.cells(field).some((one) => this.isOpen(one) || round(one).some(this.isOpen)); }
@@ -144,9 +145,9 @@ export class Mines implements Play {
   }
   private loses(field: Field, { x, y }: Place) { field.lost = { x, y, at: this.t }; this.stirs.push({ x, y, far: HEARD.lost }); const had = [...this.flags.keys()]; if (!this.done) { this.over = field.lost; this.flags.clear(); } for (const key of this.flags.keys()) { const [a, b] = fieldOf(placeOf(key)); if (a === field.column && b === field.row) this.flags.delete(key); } for (const key of had) if (!this.flags.has(key)) this.lifted.set(key, this.t); this.moves(LOST.all + 0.5); this.told(); }
   /** Nothing was done yet: all of it is as it was in the beginning. */
-  private begins() { this.over = null; this.opened.clear(); this.flags.clear(); this.fields.clear(); this.fieldAt(0, 0).state = 'open'; /** As it came the first time, but without the face. */ this.born = { x: 0, y: 0, at: this.t }; this.moves(1.6); this.told(); }
+  private begins() { this.over = null; this.opened.clear(); this.flags.clear(); this.fields.clear(); this.says.clear(); this.fieldAt(0, 0).state = 'open'; /** As it came the first time, but without the face. */ this.born = { x: 0, y: 0, at: this.t }; this.moves(1.6); this.told(); }
   /** Only this one field is as it was before anybody came, and its gaps are somewhere else. */
-  private anew(field: Field) { for (const { x, y } of this.cells(field)) this.opened.delete(keyOf(x, y)); field.lost = null; field.fair = false; field.from = this.t; this.moves(0.5); if (this.read(field)) this.helps(field, true, 0.2); else field.mines = this.lays(field.column, field.row, []); /** Whoever played beside it knew something from it. */ this.beside(field, 0.3); this.told(); }
+  private anew(field: Field) { this.says.clear(); for (const { x, y } of this.cells(field)) this.opened.delete(keyOf(x, y)); field.lost = null; field.fair = false; field.from = this.t; this.moves(0.5); if (this.read(field)) this.helps(field, true, 0.2); else { field.mines = this.lays(field.column, field.row, []); this.says.clear(); } /** Whoever played beside it knew something from it. */ this.beside(field, 0.3); this.told(); }
 
   // Time goes by.
   private moves(long: number) { this.busy = Math.max(this.busy, this.t + long + 0.1); }
