@@ -16,7 +16,7 @@ test('behind the key lies Tetris, the first key begins it, and the cross leads o
   await page.keyboard.press('a'); await expect(game).toHaveAttribute('data-now', 'goes'); await leaves(page, 'tetris');
 });
 for (const [how, drop] of [['the space bar', (page: Page) => page.keyboard.press('Space')], ['a click', (page: Page) => page.mouse.click(1100, 600)]] as const) test(`with ${how} the stones fall, and when the room is full it begins again`, async ({ page }) => {
-  await same(page); await open(page, 'tetris'); const game = page.getByTestId('tetris'); await still(page, 600); const ground = { x: 412, y: 640, width: 264, height: 50 }; const empty = await seen(page, ground); await drop(page); await expect(game).toHaveAttribute('data-now', 'goes'); await drop(page); await still(page, 400); expect(await seen(page, ground)).not.toBe(empty);
+  await same(page); await open(page, 'tetris'); const game = page.getByTestId('tetris'); await still(page, 600); const ground = { x: 412, y: 640, width: 264, height: 50 }; await drop(page); await expect(game).toHaveAttribute('data-now', 'goes'); /** What was the face is gone from there. */ await still(page, 400); const empty = await seen(page, ground); await drop(page); await still(page, 400); expect(await seen(page, ground)).not.toBe(empty);
   for (let i = 0; i < 30 && (await game.getAttribute('data-now')) === 'goes'; i++) await drop(page); await expect(game).toHaveAttribute('data-now', 'falls'); await expect(game).toHaveAttribute('data-now', 'waits', { timeout: 6000 }); await expect(game).toHaveAttribute('data-points', '0');
 });
 test('while the menu is open the stones wait, and a press on it lets none fall', async ({ page }) => {
@@ -40,4 +40,12 @@ test('a flag stands where the other button puts it and keeps the cube shut; whoe
 });
 test('the keyboard plays it too: the arrows go from cube to cube, F puts a flag and the space bar opens', async ({ page }) => {
   await same(page); await open(page, 'mines'); const game = page.getByTestId('mines'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('f'); await page.keyboard.press('Space'); await still(page, 300); await expect(game).toHaveAttribute('data-opened', '0'); await page.keyboard.press('f'); await page.keyboard.press('Space'); await expect(game).not.toHaveAttribute('data-opened', '0');
+});
+test('what was opened is seen, also by whoever goes away and comes back', async ({ page }) => {
+  await same(page); await open(page, 'mines'); const game = page.getByTestId('mines'); await still(page, 2600); const field = { x: 590, y: 320, width: 260, height: 260 }; const bare = await seen(page, field);
+  /** With the keyboard nothing else moves that would paint the land by chance. */ await page.keyboard.press('ArrowRight'); await page.keyboard.press('Space'); await expect(game).not.toHaveAttribute('data-opened', '0'); await still(page, 1600); await page.mouse.move(40, 860); await still(page, 300); const had = await seen(page, field); expect(had).not.toBe(bare);
+  await leaves(page, 'mines'); await still(page, 900); await page.evaluate(() => { location.hash = 'mines'; }); await expect(game).toBeVisible(); await still(page, 3600); /** Only the line round the cube of the keyboard is gone. */ const back = await seen(page, field); expect(back).not.toBe(bare); expect(Math.abs(back.length - had.length)).toBeLessThan(had.length * 0.2);
+});
+test('the face comes into the game, and after it is over the first stone is there again', async ({ page }) => {
+  await same(page); await open(page, 'tetris'); const game = page.getByTestId('tetris'); const top = { x: 412, y: 112, width: 264, height: 60 }; await still(page, 3200); const first = await seen(page, top); await page.keyboard.press('ArrowUp'); await expect(game).toHaveAttribute('data-now', 'goes'); for (let i = 0; i < 30 && (await game.getAttribute('data-now')) === 'goes'; i++) await page.keyboard.press('Space'); await expect(game).toHaveAttribute('data-now', 'falls'); await still(page, 1900); const none = await seen(page, top); await expect(game).toHaveAttribute('data-now', 'waits', { timeout: 6000 }); await still(page, 1200); const again = await seen(page, top); expect(first).not.toBe(none); expect(again).not.toBe(none);
 });
