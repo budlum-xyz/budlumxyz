@@ -13,10 +13,12 @@ export type Role = 'person' | 'validator' | 'developer';
 /** A wallet on the land. */
 export type Cube = Place & {
   address: Address;
-  /** Its `.bud` name, if it took one. */ name: string | null;
+  /** Its `.bud` name, if it took one. An example wallet has none on any chain: its name ends in `.example`. */ name: string | null;
+  /** What its owner is called in the game, where they said so. Anybody can say anything there, so nobody is looked up by it. */ called?: string | null;
   role: Role;
   /** Nothing is in it. */ empty: boolean;
   /** Its owner chose the place. Where nobody did, the address says where it stands. */ claimed: boolean;
+  /** An example wallet: it is on no network, nobody is behind it, and it gives way to whoever takes its cube. */ example?: true;
 };
 /** An application stands on the land as well, two cubes wide and two high: `x`, `y` is its cube below on the left. */
 export type Tile = Place & { app: string };
@@ -39,7 +41,7 @@ export type Transfer = {
   grade: Grade;
 };
 export type Status = {
-  /** `testnet`, `devnet`, and `example` where no node is asked. */ network: string; chain: number; example: boolean;
+  /** `testnet`, `devnet`. */ network: string; /** Its number, as text: it can be larger than a number holds. */ chain: string; /** The month it is of, `2027-01`, where it begins anew with each. */ month: string | null;
   block: number; final: number; at: number; /** Milliseconds from block to block. */ slot: number;
   wallets: number; validators: number; transfers: number;
 };
@@ -48,6 +50,7 @@ export type Token = {
   supply: string; holders: number;
   /** One whole of it in BUD, by the last swaps; `null` where nobody swapped yet. */ price: number | null;
   /** How the price went in a week: 0.04 is four hundredths up. */ week: number | null;
+  /** It is not on the network yet: only example wallets have some. */ example?: true;
 };
 export type Holding = { token: string; amount: string };
 export type AppUse = { app: string; uses: number; last: number };
@@ -64,6 +67,7 @@ export type Holders = { token: Token; holders: Holder[]; /** Who of them sent it
 export type Nft = {
   id: string; title: string; tags: string[]; kind: 'post' | 'object' | 'goods'; owner: Address; author: Address; at: number;
   /** What it stands for, 64 characters: the flower on it comes from here. */ object: string; open: boolean; url: string | null;
+  /** It belongs to an example wallet. */ example?: true;
 };
 /** One hand it went through. */
 export type Step = { from: Address | null; to: Address; at: number; block: number; hash: string };
@@ -82,16 +86,16 @@ export type Found =
   | { kind: 'transfer'; transfer: Transfer }
   | { kind: 'place'; place: Place; who: Cube | null };
 /** Something new, as it happens. */
-export type Live = { block: number; at: number; producer: Address | null; transfers: Transfer[]; /** Whose cube got a flower, a wider one, or lost it. */ turned?: Address[] };
+export type Live = { block: number; at: number; producer: Address | null; transfers: Transfer[]; /** Whose cube got a flower, a wider one, or lost it; who stands somewhere else now, and who is new on the land. */ turned?: Address[] };
 export type Page<T> = { list: T[]; /** Asked for with `before`, the next ones; `null` when this was all. */ next: string | null; /** How many there are altogether, where that is known. */ total: number | null };
 
-/** Somebody takes a place. The proof is made by the wallet, see wallet/. */
+/** Somebody takes a place. The proof is made by the wallet, see wallet/, and is signed for the land and not for one of its chains: it holds in every month. */
 export type Claim = Place & { address: Address; at: number; proof: string };
 export type Taken = { ok: true; cube: Cube } | { ok: false; why: 'taken' | 'proof' | 'land' | 'late' | 'often' | 'away' };
 
-/** Everything the page asks for. The server answers it over HTTP, and the example network in the page itself. */
+/** Everything the page asks for. The server answers it over HTTP, the visitor's own Garden through the chain it carries, and the example wallets in the page itself. */
 export type Source = {
-  readonly example: boolean;
+  /** The chain it tells of; `null` where there is none. */ readonly chain: string | null;
   status(): Promise<Status>;
   land(box: Box): Promise<Land>;
   wallet(who: string): Promise<Wallet | null>;

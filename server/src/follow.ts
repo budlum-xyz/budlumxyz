@@ -9,9 +9,11 @@
 import { createHash } from 'node:crypto';
 import { plainOf } from '../../shared/asked.ts';
 import { BUD } from '../../shared/amounts.ts';
-import { canTake, placeFor } from '../../shared/land.ts';
-import { GRADES, type Category, type Grade, type Kind, type Live, type Place } from '../../shared/types.ts';
-import { bare, BESIDE, NOBODY, NodeError, numberOf, type RawApp, type RawBlock, type RawName, type RawNft, type RawReceipt, type RawSite, type RawStatus, type RawTransaction, type RawValidators, type Rpc } from './rpc.ts';
+import { appOf, bare, gradeOf, kindOf, linkOf, NOBODY, saysPlace, thingOf, type RawApp, type RawNft } from '../../shared/chain.ts';
+import { stallFor } from '../../shared/land.ts';
+import { GRADES, type Grade, type Kind, type Live, type Place } from '../../shared/types.ts';
+import type { Stands } from './door.ts';
+import { type Asks, BESIDE, NodeError, numberOf, type RawBlock, type RawName, type RawReceipt, type RawSite, type RawStatus, type RawTransaction, type RawValidators } from './rpc.ts';
 import { type Store, WENT, wentOf, type WentRow } from './store.ts';
 
 /** Milliseconds from block to block. */
@@ -27,19 +29,8 @@ const WHO = 600; const THINGS = 240; /** Stands among them for those that nobody
 /** What changes without a block saying so is read again after so many turns, and so many wallets and NFTs with it, one after the other. */
 const SELDOM = 20; const ROUND = 6;
 
-/** The first word of a transaction's type, and what it is for whoever reads. */
-const KINDS: readonly [RegExp, Kind][] = [
-  [/^Transfer$/, 'send'], [/^(Un)?stake$|^(Un|Re)?delegate$|^WithdrawDelegation$|^SetValidatorCommission$|^Role(Bond|Unbond|Withdraw)$|^AiOperator|^Validator$|^RegisterConsensusKeys$|^RegisterHcle$|^Lane$/i, 'stake'], [/^ClaimRewards$/, 'reward'],
-  [/^Bns/, 'name'], [/^Nft|^Vault$/, 'nft'], [/^Bridge|^UniversalRelay$|^RelayerResult$|^RelayCrossDomainMessage$|^CrossDomainMessage$|^ExternalDomain$/, 'bridge'], [/^ContractCall$|^Budlumxyz|^Ai|^Pollen/, 'app'],
-];
-export const kindOf = (type: string): Kind => { const word = /^[A-Za-z]+/.exec(type)?.[0] ?? ''; return KINDS.find(([form]) => form.test(word))?.[1] ?? 'other'; };
-const CATEGORIES: Record<string, Category> = { SocialFi: 'social', DeFi: 'defi', Storage: 'storage', Gaming: 'games', Infrastructure: 'infra' };
-export function gradeOf(receipt: RawReceipt): Grade { const said = `${receipt?.grade ?? ''} ${receipt?.finality ?? ''}`.toLowerCase(); return /triple/.test(said) ? 'triple' : /dual/.test(said) ? 'dual' : /final/.test(said) ? 'final' : 'block'; }
+export { gradeOf, kindOf, linkOf };
 const higher = (a: Grade, b: Grade) => GRADES.indexOf(a) > GRADES.indexOf(b);
-/** Only pages of the open web are linked to, and nothing that could run in the page. */
-export function linkOf(said: unknown): string | null { if (typeof said !== 'string' || said.length > 400) return null; try { const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(said) ? said : `https://${said}`); return url.protocol === 'https:' && url.hostname.includes('.') && !url.username ? url.href : null; } catch { return null; } }
-const textOf = (said: unknown, most: number) => (typeof said === 'string' ? said.replace(/[\p{C}\u2028\u2029]/gu, '').trim().slice(0, most) : '');
-
 /** A few beside each other. When one fails nothing more is begun, and what is on its way comes to its end first: nothing is written behind somebody's back. */
 async function each<T>(all: readonly T[], work: (one: T) => Promise<void>): Promise<void> {
   let next = 0; const wrong: unknown[] = []; const go = async () => { while (!wrong.length && next < all.length) { const one = all[next] as T; next += 1; await work(one).catch((error: unknown) => { wrong.push(error); }); } };
@@ -53,17 +44,17 @@ function readBlock(raw: RawBlock, seen: number): Read {
   // A chain of one's own may begin at the year 0; then the moment it was seen is nearer to the truth.
   const said = Number(numberOf(raw.timestamp)); const at = said > 1_500_000_000_000 ? said : seen; const producer = bare(raw.producer);
   const went = (raw.transactions ?? []).flatMap((one: RawTransaction): Went[] => {
-    const [own, from, to] = [bare(one.hash), bare(one.from), bare(one.to)]; if (!own || !from || !to || (from === NOBODY && to === NOBODY)) return []; const kind = kindOf(one.type); const when = Number(numberOf(one.timestamp));
+    const [own, from, to] = [bare(one.hash), bare(one.from), bare(one.to)]; if (!own || !from || !to || (from === NOBODY && to === NOBODY)) return []; /** It moves nothing and only says something of the land. */ const kind = from === to && one.type === 'Transfer' && saysPlace(one.data) ? 'place' : kindOf(one.type); const when = Number(numberOf(one.timestamp));
     return [{ hash: own, from, to: to === NOBODY ? from : to, amount: numberOf(one.amount), fee: numberOf(one.fee), at: said > 1_500_000_000_000 ? at : when > 1_500_000_000_000 ? when : at, kind, word: /^[A-Za-z]+/.exec(one.type)?.[0] ?? '' }];
   });
   return { height, hash, parent, producer: producer === NOBODY ? null : producer, at, went };
 }
 
 export class Follower {
-  private readonly store: Store; private readonly rpc: Rpc; private readonly say: (text: string) => void; private readonly watchers = new Set<(live: Live) => void>(); private timer: NodeJS.Timeout | null = null; private stopped = false; private turns = 0; private waits = 0; /** Blocks nobody was told of yet. */ private news: Live[] = []; /** Somebody staked or registered an application, and nobody looked yet what became of them. */ private roles = false; private readonly noes = new Set<string>();
+  private readonly store: Store; private readonly rpc: Asks; private readonly say: (text: string) => void; private readonly watchers = new Set<(live: Live) => void>(); private timer: NodeJS.Timeout | null = null; private stopped = false; private turns = 0; private waits = 0; /** Blocks nobody was told of yet. */ private news: Live[] = []; /** Somebody staked or registered an application, and nobody looked yet what became of them. */ private roles = false; private readonly noes = new Set<string>();
   /** What the node said last. */ status: RawStatus | null = null; /** When it last answered. */ heard = 0;
-  private readonly first: readonly string[]; private readonly chain: number | null;
-  constructor(store: Store, rpc: Rpc, { first = [], chain = null, say = () => undefined }: { first?: readonly string[]; chain?: number | null; say?: (text: string) => void } = {}) { this.store = store; this.rpc = rpc; this.first = first; this.chain = chain; this.say = say; }
+  private readonly first: readonly string[]; private readonly chain: number | null; /** Where everybody stands, when somebody else says it. */ private readonly stands: (() => Promise<Stands[]>) | null; /** Who stands in transactions and is no wallet. */ private readonly nobody: ReadonlySet<string>; private moves = true;
+  constructor(store: Store, rpc: Asks, { first = [], chain = null, say = () => undefined, stands = null, nobody = [] }: { first?: readonly string[]; chain?: number | null; say?: (text: string) => void; stands?: (() => Promise<Stands[]>) | null; nobody?: readonly string[] } = {}) { this.store = store; this.rpc = rpc; this.first = first; this.chain = chain; this.say = say; this.stands = stands; this.nobody = new Set([NOBODY, ...nobody]); }
 
   watch(tell: (live: Live) => void): () => void { this.watchers.add(tell); return () => { this.watchers.delete(tell); }; }
   /** Goes on until it is stopped. Where the node does not answer it waits a little longer each time. */
@@ -101,17 +92,20 @@ export class Follower {
       }
     }
     // The node answers for its last block, whichever was read here: whoever is in many blocks is asked for once, when all of them are read.
-    const caught = this.height >= head; const owes = () => store.one('SELECT 1 FROM owed') !== undefined; if (caught || this.turns % 8 === 0) {
+    const caught = this.height >= head; if (caught) this.led(await this.seat()); const owes = () => store.one('SELECT 1 FROM owed') !== undefined; if (caught || this.turns % 8 === 0) {
       await each(store.all<{ who: string; name: number }>('SELECT who, name FROM owed LIMIT ?', WHO), ({ who, name }) => this.weigh(who, name === 1)); await this.show();
       if (!owes()) {
         // Whoever became a validator or registered an application is seen with the block in which it happened.
-        if (this.roles && caught) { const turned = await this.seldom(); this.roles = false; const newest = this.news.at(-1); if (newest && turned.length) newest.turned = turned; else this.turned(turned); }
+        if (this.roles && caught) { const turned = await this.seldom(); this.roles = false; const newest = this.news.at(-1); if (newest && turned.length) newest.turned = [...newest.turned ?? [], ...turned]; else this.turned(turned); }
         for (const live of this.news.splice(0)) if (this.height - live.block < NEWS) for (const tell of this.watchers) tell(live);
       }
       if (this.turns > 0 && caught && this.turns % SELDOM === 0) { this.turned(await this.seldom()); this.round(); } await this.confirm(settled);
     }
     this.turns += 1; return !caught || owes() || store.one('SELECT 1 FROM doubts') !== undefined;
   }
+  /** Where everybody stands now, when something happened that may have changed it: it is said by the same phone the blocks come from. Whoever is new to it and not there yet is asked for once more. */
+  private async seat(): Promise<string[]> { if (!this.stands || !(this.moves || this.store.one('SELECT 1 FROM wallets WHERE x < -2000000'))) return []; const all = await this.unless(this.stands()); this.moves = false; return all ? this.store.stand(all) : []; }
+  private led(turned: string[]): void { const newest = this.news.at(-1); if (turned.length && newest) newest.turned = [...new Set([...newest.turned ?? [], ...turned])]; else this.turned(turned); }
   /** Whose cube has another flower now, when no new block says so: told with the last one, and nothing went in it. */
   private turned(turned: string[]): void { const last = turned.length ? this.store.one<{ height: number; at: number }>('SELECT height, at FROM blocks ORDER BY height DESC LIMIT 1') : null; if (last) for (const tell of this.watchers) tell({ block: last.height, at: last.at, producer: null, transfers: [], turned }); }
   /** A few after the others everybody comes round once more. So a name that ran out is found, a reward no transfer tells of, and what the node said when it was at a block that it took back before anybody read it. */
@@ -143,12 +137,12 @@ export class Follower {
   /** Somebody of whom one has to know what is in the wallet, and the names where they may be others than before. */
   private owe(who: string, named: boolean): void { this.store.run('INSERT INTO owed (who, name) VALUES (?, ?) ON CONFLICT (who) DO UPDATE SET name = max(name, excluded.name)', who, named ? 1 : 0); }
   /** Whoever is seen for the first time is asked for everything. */
-  private meet(who: string): void { if (who !== NOBODY && this.store.meet(who)) this.owe(who, true); }
+  private meet(who: string): void { if (!this.nobody.has(who) && this.store.meet(who)) this.owe(who, true); }
   /** A block and what is in it. */
   private write({ height, hash, parent, producer, at, went }: Read): void {
-    const { store } = this; const touch = (who: string | null, named = false) => { if (who && who !== NOBODY) { const fresh = store.meet(who); this.owe(who, fresh || named); } }; store.run('INSERT INTO blocks (height, hash, parent, at, producer) VALUES (?, ?, ?, ?, ?)', height, hash, parent, at, producer); touch(producer);
+    const { store } = this; if (went.length) this.moves = true; const touch = (who: string | null, named = false) => { if (who && !this.nobody.has(who)) { const fresh = store.meet(who); this.owe(who, fresh || named); } }; store.run('INSERT INTO blocks (height, hash, parent, at, producer) VALUES (?, ?, ?, ?, ?)', height, hash, parent, at, producer); touch(producer);
     for (const one of went) {
-      touch(one.from, one.kind === 'name'); touch(one.to, one.kind === 'name'); if (one.kind === 'nft') store.run('INSERT OR IGNORE INTO doubts (nft) SELECT ? UNION SELECT id FROM nfts WHERE owner = ? AND gone = 0', NEW, one.from);
+      touch(one.from, one.kind === 'name'); /** Somebody says something of the land, or becomes a validator: nothing goes anywhere. */ if (one.kind === 'place' || (one.from === one.to && one.amount === 0n && (one.kind === 'stake' || one.kind === 'other'))) continue; touch(one.to, one.kind === 'name'); if (one.kind === 'nft') store.run('INSERT OR IGNORE INTO doubts (nft) SELECT ? UNION SELECT id FROM nfts WHERE owner = ? AND gone = 0', NEW, one.from);
       const app = one.kind === 'app' || one.kind === 'send' ? store.one<{ id: string }>('SELECT id FROM apps WHERE developer = ? ORDER BY id LIMIT 1', one.to)?.id ?? null : null; const kind: Kind = app ? 'app' : one.kind; /** Only one that is made or sent is one hand of its way; for the others it stays empty which NFT it was. */ const nft = one.kind === 'nft' && !/^Nft(Mint|Transfer)$/.test(one.word) ? '' : null;
       store.run('INSERT OR IGNORE INTO transfers (hash, block, at, kind, sender, receiver, token, amount, fee, app, nft) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', one.hash, height, one.at, kind, one.from, one.to, BUD, one.amount, one.fee, app, nft);
     }
@@ -180,8 +174,8 @@ export class Follower {
   }
   /** What the node says of one NFT. The chain says who sent one and not which, so the owner before and after tell it. */
   private hang(id: number, one: RawNft): void {
-    const { store } = this; const owner = bare(one.owner); const object = bare(one.object); if (!owner || !object) return; this.meet(owner); const had = store.one<{ owner: string }>('SELECT owner FROM nfts WHERE id = ?', id);
-    const title = textOf(one.bud?.name, 80) || `NFT ${id}`; const tags = (Array.isArray(one.bud?.tags) ? one.bud.tags : []).map((tag) => textOf(tag, 24)).filter(Boolean).slice(0, 6); const looks = [title, plainOf(`${title} ${tags.join(' ')}`), JSON.stringify(tags), object, /public|open/i.test(one.visibility) ? 1 : 0, owner] as const; type Went = { hash: string; block: number; at: number; id: number };
+    const { store } = this; const thing = thingOf(id, one); if (!thing) return; const { owner, object, title, tags, open } = thing; this.meet(owner); const had = store.one<{ owner: string }>('SELECT owner FROM nfts WHERE id = ?', id);
+    const looks = [title, plainOf(`${title} ${tags.join(' ')}`), JSON.stringify(tags), object, open ? 1 : 0, owner] as const; type Went = { hash: string; block: number; at: number; id: number };
     if (!had) {
       const born = store.one<Went>(`SELECT id, hash, block, at FROM transfers WHERE kind = 'nft' AND sender = ?1 AND receiver = ?1 AND nft IS NULL ORDER BY id LIMIT 1`, owner); const at = born?.at ?? Date.now(); store.run('INSERT INTO nfts (title, plain, tags, object, open, owner, id, author, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', ...looks, id, owner, at);
       store.run('INSERT INTO steps (nft, place, sender, receiver, at, block, hash) VALUES (?, 0, NULL, ?, ?, ?, ?)', id, owner, at, born?.block ?? this.height, born?.hash ?? object); if (born) store.run('UPDATE transfers SET nft = ? WHERE id = ?', String(id), born.id); return;
@@ -196,21 +190,22 @@ export class Follower {
   private async seldom(): Promise<string[]> {
     const { store, rpc } = this; const [said, apps] = await Promise.all([this.unless(rpc.ask<RawValidators>('bud_validatorList')), this.unless(this.pages())]);
     return store.whole(() => {
-      const before = this.flowers(); if (said) store.run(`UPDATE wallets SET role = 'person', stake = 0 WHERE role = 'validator' OR stake <> 0`);
-      for (const one of said?.validators ?? []) { const who = bare(one.address); if (!who || who === NOBODY) continue; this.meet(who); const stake = numberOf(one.selfStake ?? one.stake); store.run(`UPDATE wallets SET role = ?, stake = ? WHERE address = ?`, one.active || one.registeredValidatorRole ? 'validator' : 'person', stake, who); }
-      const ids = new Set<string>(); for (const one of apps ?? []) {
-        const developer = bare(one.developer); const id = String(one.id); const name = textOf(one.name, 60); if (!name || !/^\d{1,18}$/.test(id)) continue; ids.add(id); const had = store.one<{ x: number }>('SELECT x FROM apps WHERE id = ?', id); const category = CATEGORIES[one.category] ?? 'other'; if (developer) this.meet(developer);
-        if (had) store.run('UPDATE apps SET name = ?, category = ?, developer = ?, url = ?, verified = ?, attested = ? WHERE id = ?', name, category, developer, linkOf(one.website_url), one.verified ? 1 : 0, one.developer_attested ? 1 : 0, id);
-        else { const { x, y } = this.stall(id); store.run('INSERT INTO apps (id, name, category, developer, url, verified, attested, x, y) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, name, category, developer, linkOf(one.website_url), one.verified ? 1 : 0, one.developer_attested ? 1 : 0, x, y); }
+      const before = this.flowers(); /** Who is a validator and who made something is said with where they stand, where that is told. */ const led = this.stands !== null; if (said) store.run(led ? 'UPDATE wallets SET stake = 0 WHERE stake <> 0' : `UPDATE wallets SET role = 'person', stake = 0 WHERE role = 'validator' OR stake <> 0`);
+      for (const one of said?.validators ?? []) { const who = bare(one.address); if (!who || who === NOBODY) continue; this.meet(who); const stake = numberOf(one.selfStake ?? one.stake); if (led) store.run('UPDATE wallets SET stake = ? WHERE address = ?', stake, who); else store.run(`UPDATE wallets SET role = ?, stake = ? WHERE address = ?`, one.active || one.registeredValidatorRole ? 'validator' : 'person', stake, who); }
+      const ids = new Set<string>(); for (const raw of apps ?? []) {
+        const app = appOf(raw); if (!app) continue; const { id, name, category, developer, url, verified, attested } = app; ids.add(id); const had = store.one<{ x: number; y: number }>('SELECT x, y FROM apps WHERE id = ?', id); if (developer) this.meet(developer);
+        if (had) store.run('UPDATE apps SET name = ?, category = ?, developer = ?, url = ?, verified = ?, attested = ? WHERE id = ?', name, category, developer, url, verified ? 1 : 0, attested ? 1 : 0, id);
+        else store.run('INSERT INTO apps (id, name, category, developer, url, verified, attested, x, y) VALUES (?, ?, ?, ?, ?, ?, ?, -3000000, ?)', id, name, category, developer, url, verified ? 1 : 0, attested ? 1 : 0, Number(id));
+        /** Whoever takes a cube there has it: then the application goes on to the next free ground. */ if (!had || store.one('SELECT 1 FROM wallets WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?', had.x, had.x + 1, had.y, had.y + 1)) { const { x, y } = this.stall(id); store.run('UPDATE apps SET x = ?, y = ? WHERE id = ?', x, y, id); }
       }
       if (apps) for (const { id } of store.all<{ id: string }>('SELECT id FROM apps')) if (!ids.has(id)) store.run('DELETE FROM apps WHERE id = ?', id);
-      const made = `address IN (SELECT developer FROM apps WHERE developer IS NOT NULL)`; store.run(`UPDATE wallets SET role = 'person' WHERE role = 'developer' AND NOT ${made}`); store.run(`UPDATE wallets SET role = 'developer' WHERE ${made}`);
+      const made = `address IN (SELECT developer FROM apps WHERE developer IS NOT NULL)`; if (!led) { store.run(`UPDATE wallets SET role = 'person' WHERE role = 'developer' AND NOT ${made}`); store.run(`UPDATE wallets SET role = 'developer' WHERE ${made}`); }
       const now = this.flowers(); return [...new Set([...before.keys(), ...now.keys()])].filter((one) => before.get(one) !== now.get(one));
     });
   }
   private async pages(): Promise<RawApp[]> { const out: RawApp[] = []; for (let from = 0; from < 2000; from += 100) { const page = await this.rpc.ask<RawApp[] | null>('bud_hubGetApps', from, 100) ?? []; out.push(...page); if (page.length < 100) break; } return out; }
   /** An application stands on four cubes beside each other; its number says where. */
-  private stall(id: string): Place { const word = createHash('sha256').update(`app ${id}`).digest('hex'); return placeFor(word, ({ x, y }) => [[0, 0], [1, 0], [0, 1], [1, 1]].every(([dx = 0, dy = 0]) => canTake({ x: x + dx, y: y + dy }) && this.store.free({ x: x + dx, y: y + dy }))); }
+  private stall(id: string): Place { const word = createHash('sha256').update(`app ${id}`).digest('hex'); return stallFor(word, (at) => this.store.free(at)); }
 
   /** How many consensuses confirmed what is not yet confirmed by all. */
   private async confirm(settled: number): Promise<void> {

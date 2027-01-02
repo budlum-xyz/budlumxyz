@@ -6,7 +6,8 @@
  */
 import type { CDPSession, Page } from '@playwright/test';
 import { chance } from '../../shared/chance.ts';
-import { expect, flower, open, painted, PLACES, still, test } from './help.ts';
+import { town } from '../fixtures/app.ts';
+import { expect, flower, garden, open, painted, PLACES, still, test } from './help.ts';
 
 const SEED = Number(process.env.CHAOS_SEED ?? 1229); const DEEDS = Number(process.env.CHAOS_DEEDS ?? 60);
 const SIZES = [[1440, 900], [1280, 720], [1024, 640], [820, 1180], [390, 844], [844, 390]] as const; const KEYS = ['Escape', 'Enter', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '/', 'Home', 'End', 'Space', '+', '-'] as const;
@@ -25,7 +26,7 @@ async function storm(page: Page, seed: number): Promise<string[]> {
     else if (what < 0.74) { const words = one(['beyza', '47,12', '#3382', 'zzzz', '🌸', 'ab'.repeat(32), '((', '   ']); did.push(`type ${words.slice(0, 12)}`); await page.keyboard.type(words); }
     // Whatever can be pressed, also what is on its way out.
     else if (what < 0.84) { const n = whole(40); did.push(`press ${n}`); await page.evaluate((k) => { const all = document.querySelectorAll<HTMLElement>('button, a[href^="#"]'); all[k % Math.max(1, all.length)]?.click(); }, n); }
-    else if (what < 0.93) { const to = one([...PLACES, 'at/999999,999999', 'open/5,5', 'go/999', 'wallet/nobody.bud', 'transfer/ab', '%E0%A4%A', 'map/beyza.bud/@9']); did.push(`#${to}`); await page.evaluate((hash) => { location.hash = hash; }, to); }
+    else if (what < 0.93) { const to = one([...PLACES, 'at/999999,999999', 'open/5,5', 'go/999', 'wallet/nobody.bud', 'transfer/ab', '%E0%A4%A', 'map/beyza.example/@9']); did.push(`#${to}`); await page.evaluate((hash) => { location.hash = hash; }, to); }
     // From the first page back is out of it: whoever is there stays.
     else if (what < 0.96) { did.push('back'); await page.evaluate(() => { if ((window as unknown as { navigation: { canGoBack: boolean } }).navigation.canGoBack) history.back(); }); }
     else { const [width, height] = one(SIZES); size = { width, height }; did.push(`${width}×${height}`); await page.setViewportSize(size); }
@@ -34,13 +35,13 @@ async function storm(page: Page, seed: number): Promise<string[]> {
 }
 for (let k = 0; k < 4; k++) test(`whatever anybody presses, the page is the page again afterwards (${k + 1})`, async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'there is no mouse');
-  test.setTimeout(100_000 + DEEDS * 800); /** What leads out of the page opens a window of its own: that one is closed again. */ page.on('popup', (other) => { void other.close(); }); const seed = SEED + k * 97; if (k === 3) await page.emulateMedia({ reducedMotion: 'reduce' }); await open(page, PLACES[(seed * 7) % PLACES.length] ?? ''); const did = await storm(page, seed); await still(page, 1500); const story = `CHAOS_SEED=${SEED}, ${k + 1}: ${did.join(' · ')}`;
-  // It is still there, it is not wider than the window and nothing that was held is held any more.
-  expect(new URL(page.url()).pathname, story).toBe('/'); await expect(page.getByRole('button', { name: 'Budlum' }), story).toBeVisible(); expect(await page.evaluate(() => [document.documentElement.scrollWidth - window.innerWidth, document.querySelectorAll('html[data-draws]').length, document.querySelectorAll('.land.is-held').length, document.querySelectorAll('.sheet[data-leaves]').length]), story).toEqual([0, 0, 0, 0]);
+  test.setTimeout(100_000 + DEEDS * 800); /** What leads out of the page opens a window of its own: that one is closed again. */ page.on('popup', (other) => { void other.close(); }); const seed = SEED + k * 97; if (k === 3) await page.emulateMedia({ reducedMotion: 'reduce' }); /** With a network and without one. */ if (k % 2 === 0) await garden(page, town()); await open(page, PLACES[(seed * 7) % PLACES.length] ?? ''); const did = await storm(page, seed); await still(page, 1500); const story = `CHAOS_SEED=${SEED}, ${k + 1}: ${did.join(' · ')}`;
+  // It is still there, it is not wider than the window and nothing that was held is held any more. On a phone the open menu lies where the name is.
+  if (await page.locator('html[data-menu]').count()) await page.keyboard.press('Escape'); expect(new URL(page.url()).pathname, story).toBe('/'); await expect(page.getByRole('button', { name: 'Budlum' }), story).toBeVisible(); expect(await page.evaluate(() => [document.documentElement.scrollWidth - window.innerWidth, document.querySelectorAll('html[data-draws]').length, document.querySelectorAll('.land.is-held').length, document.querySelectorAll('.sheet[data-leaves]').length]), story).toEqual([0, 0, 0, 0]);
   // And it does what it always does: one leaves whatever is open, the name leads home, the land is painted, and a wallet can be looked at.
   await page.setViewportSize({ width: 1440, height: 900 }); await page.evaluate(() => { location.hash = ''; }); await still(page, 700); await page.getByRole('button', { name: 'Budlum' }).click(); await still(page, 2200); await expect(page.locator('.sheet:not(.is-land):not([data-leaves])'), story).toHaveCount(0);
   expect(await painted(page, 'canvas.land-life'), story).toBeGreaterThan(2000);
-  /** Whoever is still in the search leaves that first. */ await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); location.hash = 'wallet/beyza.bud'; }); await expect(page.locator('.sheet.is-wallet:not([data-leaves])'), story).toContainText('Beyza'); await page.keyboard.press('Escape'); await expect.poll(() => new URL(page.url()).hash, story).toBe('');
+  /** Whoever is still in the search leaves that first. */ await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); location.hash = 'wallet/beyza.example'; }); await expect(page.locator('.sheet.is-wallet:not([data-leaves])'), story).toContainText('Beyza'); await page.keyboard.press('Escape'); await expect.poll(() => new URL(page.url()).hash, story).toBe('');
 });
 
 /** Up to three fingers, that come, move and go as they like. */
@@ -60,7 +61,7 @@ async function fingers(hand: CDPSession, page: Page, seed: number): Promise<stri
 /** Two fingers can bring the whole page closer, as they can everywhere. Whoever did that gets out again, wherever they lay them. */
 async function apart(hand: CDPSession, page: Page): Promise<void> { const near = () => page.evaluate(() => window.visualViewport?.scale ?? 1); for (let i = 0; i < 6 && (await near()) > 1.02; i++) { const two = (far: number) => [{ x: 195, y: 422 - far, id: 90 }, { x: 195, y: 422 + far, id: 91 }]; await hand.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: two(330) }); for (let far = 300; far >= 40; far -= 20) await hand.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: two(far) }); await hand.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(400); } expect(await near()).toBeLessThan(1.02); }
 for (let k = 0; k < 2; k++) test(`however many fingers lie on the page, it is the page again afterwards (${k + 1})`, async ({ page, hasTouch }) => {
-  test.skip(!hasTouch, 'there are no fingers'); test.setTimeout(100_000 + DEEDS * 800); page.on('popup', (other) => { void other.close(); }); const seed = SEED + k * 97; await open(page, PLACES[(seed * 5) % PLACES.length] ?? ''); const hand = await page.context().newCDPSession(page); const did = await fingers(hand, page, seed); await page.setViewportSize({ width: 390, height: 844 }); await still(page, 1500); await apart(hand, page); const story = `CHAOS_SEED=${SEED}, ${k + 1}: ${did.join(' · ')}`;
+  test.skip(!hasTouch, 'there are no fingers'); test.setTimeout(100_000 + DEEDS * 800); page.on('popup', (other) => { void other.close(); }); const seed = SEED + k * 97; if (k) await garden(page, town()); await open(page, PLACES[(seed * 5) % PLACES.length] ?? ''); const hand = await page.context().newCDPSession(page); const did = await fingers(hand, page, seed); await page.setViewportSize({ width: 390, height: 844 }); await still(page, 1500); await apart(hand, page); const story = `CHAOS_SEED=${SEED}, ${k + 1}: ${did.join(' · ')}`;
   expect(new URL(page.url()).pathname, story).toBe('/'); expect(await page.evaluate(() => [document.documentElement.scrollWidth - window.innerWidth, document.querySelectorAll('html[data-draws]').length, document.querySelectorAll('.land.is-held').length, document.querySelectorAll('.sheet[data-leaves]').length]), story).toEqual([0, 0, 0, 0]); await page.evaluate(() => { location.hash = ''; }); await still(page, 700); await page.getByRole('button', { name: 'Budlum' }).tap(); await still(page, 2200); await expect(page.locator('.sheet:not(.is-land):not([data-leaves])'), story).toHaveCount(0); expect(await painted(page, 'canvas.land-life'), story).toBeGreaterThan(2000);
   // One finger moves the land again, and only as far as it goes. The one that lies on the flower strokes it instead.
   const y = ((await flower(page))?.y ?? 0) < 480 ? 640 : 300;

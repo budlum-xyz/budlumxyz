@@ -103,7 +103,8 @@ class Stage {
   pressed(x: number, y: number) { this.from = { x, y, t: seconds() }; }
 
   // What is known of the land.
-  source_(source: Source | null) { this.source = source; this.loaded.clear(); if (this.painter && this.state.which === 'land') this.painter.put([...this.mine.values()], seconds(), { all: true }); this.ask(); }
+  /** Whoever stood there before the network was found stays, and so does everybody while another one tells of the same chain: only when a new one begins they go. */
+  source_(source: Source | null) { const before = this.source?.chain ?? null; this.source = source; this.loaded.clear(); if (before !== null && before !== source?.chain && this.painter && this.state.which === 'land') this.painter.put([...this.mine.values()], seconds(), { all: true }); this.ask(); }
   /** The pieces that are seen, and one round them. */
   private ask() {
     const { painter, source } = this; if (!painter || !source || this.state.which !== 'land') return; const box = painter.seen(8); const piece = (v: number) => Math.floor(v / PIECE);
@@ -196,7 +197,7 @@ class Stage {
   private arrived(who: string) { if (this.painter?.find(who)?.empty) this.again(); }
   /** Something was sent, or a block was made: whatever of it is seen from here. */
   happen({ transfers, producer, turned = [] }: Live, said: (one: Live['transfers'][number]) => string) {
-    const { painter } = this; if (!painter || this.game || this.others.size || this.state.side !== 'front' || document.visibilityState === 'hidden') return; const t = seconds(); if (producer) { painter.turn(producer, t); /** Whoever makes blocks is no longer who they were; the network may need a while to say so. */ if (painter.find(producer)?.role === 'person' && t - this.wondered > 60) { this.wondered = t; this.again(); } } /** And whoever has another flower now is asked for at once. */ if (turned.some((one) => painter.find(one))) this.again(); if (this.quiet) return; let at = t + 0.2;
+    const { painter } = this; if (!painter || this.game || this.others.size || this.state.side !== 'front' || document.visibilityState === 'hidden') return; const t = seconds(); if (producer) { painter.turn(producer, t); /** Whoever makes blocks is no longer who they were; the network may need a while to say so. */ if (painter.find(producer)?.role === 'person' && t - this.wondered > 60) { this.wondered = t; this.again(); } } /** And whoever has another flower now, stands somewhere else or is new there is asked for at once. */ if (turned.length) this.again(); if (this.quiet) return; let at = t + 0.2;
     for (const one of transfers.slice(0, 2)) { const a = painter.find(one.from); const b = painter.find(one.to); if (a && b && a !== b) { const from = at; at = painter.send(a, b, at, one.to); if (one.nft === null) this.says(a, b, said(one), one.token, from - t, at - t); at += 0.3; } } this.go();
   }
   /** The same way once more, for whoever looks at a transfer. */

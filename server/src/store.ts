@@ -8,6 +8,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import { canTake, keyOf, placeFor, TEAM } from '../../shared/land.ts';
 import type { Cube, Grade, Kind, Place, Role, Tile, Transfer } from '../../shared/types.ts';
+import type { Stands } from './door.ts';
 
 const TABLES = `
 CREATE TABLE IF NOT EXISTS notes (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
@@ -22,7 +23,7 @@ CREATE INDEX IF NOT EXISTS transfers_receiver ON transfers (receiver, id);
 CREATE INDEX IF NOT EXISTS transfers_open ON transfers (block) WHERE grade <> 'triple';
 CREATE INDEX IF NOT EXISTS transfers_app ON transfers (app, sender) WHERE app IS NOT NULL;
 CREATE INDEX IF NOT EXISTS transfers_uses ON transfers (sender, app, at) WHERE app IS NOT NULL;
-CREATE TABLE IF NOT EXISTS wallets (address TEXT PRIMARY KEY, x INTEGER NOT NULL, y INTEGER NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, name TEXT, role TEXT NOT NULL DEFAULT 'person', balance INTEGER NOT NULL DEFAULT 0, stake INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS wallets (address TEXT PRIMARY KEY, x INTEGER NOT NULL, y INTEGER NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, name TEXT, called TEXT, role TEXT NOT NULL DEFAULT 'person', balance INTEGER NOT NULL DEFAULT 0, stake INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS wallets_place ON wallets (x, y);
 CREATE INDEX IF NOT EXISTS wallets_name ON wallets (name) WHERE name IS NOT NULL;
 CREATE INDEX IF NOT EXISTS wallets_balance ON wallets (balance);
@@ -38,12 +39,16 @@ CREATE TABLE IF NOT EXISTS owed (who TEXT PRIMARY KEY, name INTEGER NOT NULL) WI
 CREATE TABLE IF NOT EXISTS doubts (nft INTEGER PRIMARY KEY);
 `;
 
+/** When the tables are others than before, all that came from the chain is read again from it. */
+const FORM = 2; const AGAIN = ['notes', 'blocks', 'transfers', 'wallets', 'names', 'apps', 'nfts', 'steps', 'owed', 'doubts'];
+
 export type Row = Record<string, string | number | bigint | null | Uint8Array>;
 export class Store {
-  private readonly db: DatabaseSync; private readonly known = new Map<string, StatementSync>();
-  constructor(file: string) {
+  private readonly db: DatabaseSync; private readonly known = new Map<string, StatementSync>(); /** Who stands where is told, and not reckoned here. */ private readonly led: boolean;
+  constructor(file: string, led = false) {
+    this.led = led;
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true }); this.db = new DatabaseSync(file);
-    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 4000; PRAGMA temp_store = MEMORY;'); this.db.exec(TABLES);
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 4000; PRAGMA temp_store = MEMORY;'); const { user_version: form } = this.db.prepare('PRAGMA user_version').get() as { user_version: number }; if (form !== FORM) { for (const one of AGAIN) this.db.exec(`DROP TABLE IF EXISTS ${one}`); this.db.exec(`PRAGMA user_version = ${FORM}`); } this.db.exec(TABLES);
   }
   close(): void { this.known.clear(); this.db.close(); }
 
@@ -61,10 +66,20 @@ export class Store {
   free({ x, y }: Place): boolean {
     return canTake({ x, y }) && !this.one('SELECT 1 FROM wallets WHERE x = ? AND y = ?', x, y) && !this.one('SELECT 1 FROM apps WHERE ? BETWEEN x AND x + 1 AND ? BETWEEN y AND y + 1', x, y);
   }
-  /** Somebody is seen on the chain for the first time, and stands where their address says. */
+  /** Somebody is seen on the chain for the first time, and stands where their address says; where that is told, nowhere until it is. */
   meet(address: string): boolean {
-    if (this.one('SELECT 1 FROM wallets WHERE address = ?', address)) return false;
+    if (this.one('SELECT 1 FROM wallets WHERE address = ?', address)) return false; if (this.led) { this.run('INSERT INTO wallets (address, x, y) VALUES (?, ?, 0)', address, this.nowhere()); return true; }
     const { x, y } = placeFor(address, (place) => this.free(place)); this.run('INSERT INTO wallets (address, x, y) VALUES (?, ?, ?)', address, x, y); return true;
+  }
+  /** A place of its own beyond the land, for somebody who has none on it yet. */
+  private nowhere(): number { return (this.one<{ x: number | null }>('SELECT min(x) AS x FROM wallets WHERE x < -2000000')?.x ?? -2_000_000) - 1; }
+  /** Everybody stands where the chain has them. Who is somewhere else than before, is new or became something else. */
+  stand(all: readonly Stands[]): string[] {
+    const had = new Map(this.all<{ address: string; x: number; y: number; claimed: number; called: string | null; role: Role }>('SELECT address, x, y, claimed, called, role FROM wallets').map((one) => [one.address, one])); const turned = all.filter((one) => { const was = had.get(one.address); return !was || was.x !== one.x || was.y !== one.y || was.role !== one.role || was.called !== one.called || (was.claimed === 1) !== one.claimed; }); if (!turned.length) return [];
+    this.whole(() => {
+      let off = this.nowhere(); for (const { address } of turned) if (had.has(address)) { this.run('UPDATE wallets SET x = ?, y = 0 WHERE address = ?', off, address); off -= 1; }
+      for (const { address, x, y, role, called, claimed } of turned) this.run('INSERT INTO wallets (address, x, y, claimed, role, called) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (address) DO UPDATE SET x = excluded.x, y = excluded.y, claimed = excluded.claimed, role = excluded.role, called = excluded.called', address, x, y, claimed ? 1 : 0, role, called);
+    }); return turned.map(({ address }) => address);
   }
   /** The team stands on its own cubes, in the order it was named in. */
   settle(team: readonly string[]): void {
@@ -77,9 +92,9 @@ export class Store {
 }
 
 /** A wallet as the page wants it. `e.held` says whether it owns an NFT. */
-export const CUBE = `w.address, w.x, w.y, w.claimed, w.name, w.role, (w.balance = 0 AND w.stake = 0 AND NOT EXISTS (SELECT 1 FROM nfts n WHERE n.owner = w.address AND n.gone = 0)) AS empty`;
-export type CubeRow = { address: string; x: number; y: number; claimed: number; name: string | null; role: Role; empty: number };
-export const cubeOf = (row: CubeRow): Cube => ({ address: row.address, x: row.x, y: row.y, claimed: row.claimed === 1, name: row.name, role: row.role, empty: row.empty === 1 });
+export const CUBE = `w.address, w.x, w.y, w.claimed, w.name, w.called, w.role, (w.balance = 0 AND w.stake = 0 AND NOT EXISTS (SELECT 1 FROM nfts n WHERE n.owner = w.address AND n.gone = 0)) AS empty`;
+export type CubeRow = { address: string; x: number; y: number; claimed: number; name: string | null; called: string | null; role: Role; empty: number };
+export const cubeOf = (row: CubeRow): Cube => ({ address: row.address, x: row.x, y: row.y, claimed: row.claimed === 1, name: row.name, ...(row.called ? { called: row.called } : {}), role: row.role, empty: row.empty === 1 });
 /** The amount is read as text: a sum may be larger than a number holds exactly. */
 export const WENT = `t.id, t.hash, t.block, t.at, t.kind, t.sender, t.receiver, t.token, CAST(t.amount AS TEXT) AS amount, CAST(t.fee AS TEXT) AS fee, t.app, t.nft, t.grade`;
 export type WentRow = { id: number; hash: string; block: number; at: number; kind: Kind; sender: string; receiver: string; token: string; amount: string; fee: string; app: string | null; nft: string | null; grade: Grade };

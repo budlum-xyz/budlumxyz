@@ -7,9 +7,13 @@
  * `#`, which no server receives. What comes without letters this page has given
  * out itself is not taken: a link somebody sends can put no wallet here.
  * No word and no key of it ever gets here.
+ *
+ * It takes along what somebody chose here: the cube they want to stand on with
+ * the wallet that lives there, or what a wallet made on this page has signed for
+ * its own cube. Garden brings either to the chain, and comes back.
  */
-import { canTake, placeFor } from '../../../shared/land.ts';
-import type { Address, Source } from '../../../shared/types.ts';
+import { canTake, placeFor, saidOf } from '../../../shared/land.ts';
+import type { Address, Claim, Place, Source } from '../../../shared/types.ts';
 import { sameLook } from '../look/look.ts';
 import { learn } from '../net/known.ts';
 import { GARDEN } from '../pictures.ts';
@@ -21,7 +25,7 @@ export type Device = 'android' | 'iphone' | 'computer';
 /** Read from what the browser says of itself. An iPad says it is a Mac, and has a screen for fingers, which no Mac has. */
 export const deviceOf = (agent: string, touches = 0): Device => (/Android/.test(agent) ? 'android' : /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && touches > 1) ? 'iphone' : 'computer');
 /** The address that opens the app, with what is asked of it; there is none for an iPhone. Without the app Android goes on to its page by itself. */
-export const linkOf = (device: Device, page = PAGE, asks: string | null = null): string | null => { const pair = `pair${asks ? `?invite=budlum-xyz-${asks}` : ''}`; return device === 'android' ? `intent://${pair}#Intent;scheme=budlum-garden;package=${PACKAGE};S.browser_fallback_url=${encodeURIComponent(page)};end` : device === 'computer' ? `budlum-garden://${pair}` : null; };
+export const linkOf = (device: Device, page = PAGE, asks: string | null = null, takes = ''): string | null => { const pair = `pair${asks ? `?invite=budlum-xyz-${asks}${takes}` : ''}`; return device === 'android' ? `intent://${pair}#Intent;scheme=budlum-garden;package=${PACKAGE};S.browser_fallback_url=${encodeURIComponent(page)};end` : device === 'computer' ? `budlum-garden://${pair}` : null; };
 export const thisDevice = () => deviceOf(navigator.userAgent, navigator.maxTouchPoints);
 
 /** What was asked with, as long as an answer may come: somebody may still have to switch their phone on. It is kept in this browser, for the answer comes in a tab of its own. */
@@ -29,10 +33,17 @@ const ASKED = 'budlum.garden'; const LONG = 15 * 60_000; type Asks = { with: str
 const askedNow = (): Asks | null => { try { const had = JSON.parse(window.localStorage.getItem(ASKED) ?? 'null') as Asks | null; return had && /^[A-Za-z0-9_-]{22}$/.test(had.with) && Date.now() - had.at < LONG && had.at <= Date.now() ? had : null; } catch { return null; } };
 function asks(): string | null { try { const own = askedNow()?.with ?? btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); window.localStorage.setItem(ASKED, JSON.stringify({ with: own, at: Date.now() } satisfies Asks)); return own; } catch { return null; } }
 
+const letters = (raw: Uint8Array) => { let text = ''; for (const one of raw) text += String.fromCharCode(one); return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+/** What goes along, in letters every version of the app lets through: a place as one reads it, or a claim as it is, one part behind the other: whose, where, when, and the proof. */
+export const placeIn = ({ x, y }: Place) => `-x${saidOf(x)}y${saidOf(y)}`;
+export function claimIn({ address, x, y, at, proof }: Claim): string | null { const signed = Uint8Array.from(atob(proof), (one) => one.charCodeAt(0)); if (signed.length !== 7380) return null; const all = new Uint8Array(48 + signed.length); const view = new DataView(all.buffer); for (let i = 0; i < 32; i++) all[i] = Number.parseInt(address.slice(i * 2, i * 2 + 2), 16); view.setInt32(32, x); view.setInt32(36, y); view.setBigUint64(40, BigInt(at)); all.set(signed, 48); return `-c${letters(all)}`; }
+/** The game, on the lot of this wallet and with a chat with its owner open. */
+export const talkTo = (address: Address) => sameLook(`${PAGE}#invite=budlum-com-plays-talk-a${address}`);
+
 const page = () => { window.open(sameLook(PAGE), '_blank', 'noopener'); };
 /** Garden opens; where the app is not there, its page does. */
-export function openGarden() {
-  const device = thisDevice(); const link = linkOf(device, sameLook(PAGE), device === 'iphone' ? null : asks()); if (!link) { page(); return; } if (link.startsWith('intent:')) { window.location.href = link; return; }
+export function openGarden({ place, claim }: { place?: Place | null; claim?: Claim | null } = {}) {
+  const device = thisDevice(); const link = linkOf(device, sameLook(PAGE), device === 'iphone' ? null : asks(), (claim ? claimIn(claim) : place ? placeIn(place) : null) ?? ''); if (!link) { page(); return; } if (link.startsWith('intent:')) { window.location.href = link; return; }
   // Whoever has the app is asked by the browser now, and this page is not looked at any more. When nothing of that happens there is no app.
   let left = false; const leaves = () => { left = true; }; window.addEventListener('blur', leaves, { once: true }); const way = document.createElement('a'); way.href = link; way.click(); window.setTimeout(() => { window.removeEventListener('blur', leaves); if (!left && document.visibilityState === 'visible') page(); }, 1100);
 }

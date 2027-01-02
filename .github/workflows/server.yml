@@ -1,0 +1,39 @@
+name: Server
+
+# The one line of deploy/install.sh, on a machine with systemd that is thrown
+# away afterwards: whoever runs it has nobody beside them.
+on:
+  push:
+    branches: [main]
+    paths: ['deploy/**', 'server/**', 'shared/**', 'tests/deploy/**', 'tests/fixtures/**', '.github/workflows/server.yml']
+  pull_request:
+    paths: ['deploy/**', 'server/**', 'shared/**', 'tests/deploy/**', 'tests/fixtures/**', '.github/workflows/server.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  line:
+    name: One line sets it up, renews it and takes it away
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: A machine that is new has nobody at its door, and one of GitHub's may have
+        run: |
+          for pid in $(sudo ss -H -ltnp '( sport = :80 or sport = :443 )' | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u); do
+            unit=$(ps -o unit= -p "$pid" | tr -d ' ')
+            echo "$(ps -o comm= -p "$pid") of $unit"
+            case "$unit" in *.service) sudo systemctl disable --now "$unit" ;; *) sudo kill "$pid" ;; esac
+          done
+          sudo ss -ltnp '( sport = :80 or sport = :443 )'
+      - run: sudo sh tests/deploy/line.sh
+      - name: What the programs said
+        if: failure()
+        run: sudo journalctl -u garden-node -u budlumxyz -u caddy --no-pager | tail -n 200

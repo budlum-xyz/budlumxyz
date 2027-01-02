@@ -26,7 +26,7 @@ type Back = Extract<View, { at: 'map' | 'token' }>;
 const isBack = (view: View): view is Back => view.at === 'map' || view.at === 'token';
 /** One stone for each person, whatever it was that went between the two. */
 function people(ties: readonly Tie[], me: string): { who: Cube; much: number; sum: bigint }[] { const all = new Map<string, { who: Cube; much: number; sum: bigint }>(); for (const { who, app, sent, got, out, in: in_ } of ties) { if (app || who.address === me) continue; const had = all.get(who.address) ?? { who, much: 0, sum: 0n }; had.sum += BigInt(sent) + BigInt(got); had.much += out + in_; all.set(who.address, had); } return [...all.values()].sort((a, b) => Number(b.sum - a.sum) || b.much - a.much); }
-const same = (who: Pick<Cube, 'address' | 'name'>, said: string | null) => said !== null && (who.address === said || who.name === said || who.name === `${said}.bud`);
+const same = (who: Pick<Cube, 'address' | 'name'>, said: string | null) => said !== null && (who.address === said || who.name === said || (who.name !== null && plain(who.name) === plain(said)));
 
 /** Whoever a stone dealt with itself, as many as have room round it; who is on the way already is in sight there. A press on the open stone shows the next ones. */
 const manyOf = (phone: boolean) => (phone ? 4 : 6);

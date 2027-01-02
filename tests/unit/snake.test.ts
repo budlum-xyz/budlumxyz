@@ -79,7 +79,7 @@ test('few gaps where the snake is new, more where it stays, and few again once i
 /** A land with nothing on it but what is put there. */
 function bare(way: Way, gaps: readonly (readonly [number, number])[], foods: readonly (readonly [number, number])[] = []) {
   const none: Reach = { left: 0, right: 0, up: 0, down: 0 }; const world: World = { wallet: () => null, near: none, sees: none }; const snake = new Snake(1); Object.assign(snake, { feeds: () => undefined, opens: () => undefined, forgets: () => undefined }); const clock = { t: 1 }; snake.step(1, 0, world); snake.steer(way);
-  for (const [x, y] of gaps) snake.pits.set(keyOf(x, y), { x, y, from: 0 }); for (const [x, y] of foods) snake.foods.set(keyOf(x, y), { x, y, role: 'person', from: 0 }); const to = (x: number, y = 0) => { while (snake.now === 'goes' && (snake.body[0].x !== x || snake.body[0].y !== y)) on(snake, clock, world); }; return { snake, clock, world, to };
+  for (const [x, y] of gaps) snake.pits.set(keyOf(x, y), { x, y, from: 0 }); for (const [x, y] of foods) snake.foods.set(keyOf(x, y), { x, y, from: 0 }); const to = (x: number, y = 0) => { while (snake.now === 'goes' && (snake.body[0].x !== x || snake.body[0].y !== y)) on(snake, clock, world); }; return { snake, clock, world, to };
 }
 const line = (x: number, wide = 1) => Array.from({ length: 11 * wide }, (_, i) => [x + (i % wide), Math.floor(i / wide) - 5] as const);
 test('it jumps over a line: one cube after the other is up there once, and comes down beyond it', () => {
@@ -104,7 +104,7 @@ test('with each wallet it is one cube longer, at its end; whoever it jumps over 
 });
 test('the mouth is the side where it goes: black lies lowest, whoever is eaten on it, and the head over them', () => {
   for (const [way, turn] of [[[1, 0], 0], [[0, 1], -Math.PI / 2], [[-1, 0], -Math.PI], [[0, -1], Math.PI / 2]] as const) {
-    const { snake, clock, world, to } = bare(way, [], [[way[0] * 9, way[1] * 9]]); while (!snake.eaten) on(snake, clock, world); clock.t += 0.03; snake.step(clock.t, 0.03, world); const last = snake.seen().slice(-3); assert.deepEqual(last.map(({ name }) => name), ['mouth', 'cube', 'head']); assert.ok(Math.abs((last[2].turn ?? 0) - turn) < 1e-9 && last[0].turn === last[2].turn); assert.ok((last[1].size ?? 1) < 1); to(way[0] * 14, way[1] * 14); assert.equal(snake.seen().length, 5 + 1);
+    const { snake, clock, world, to } = bare(way, [], [[way[0] * 9, way[1] * 9]]); while (!snake.eaten) on(snake, clock, world); clock.t += 0.03; snake.step(clock.t, 0.03, world); const last = snake.seen().slice(-3); assert.deepEqual(last.map(({ name }) => name), ['mouth', 'sparkle', 'head']); assert.ok(Math.abs((last[2].turn ?? 0) - turn) < 1e-9 && last[0].turn === last[2].turn); assert.ok((last[1].size ?? 1) < 1); to(way[0] * 14, way[1] * 14); assert.equal(snake.seen().length, 5 + 1);
   }
   const waits = new Snake(1); waits.step(2, 0, worldOf(false)); assert.deepEqual(waits.seen().filter(({ stands }) => !stands).map(({ name }) => name), Array(4).fill('cube'));
 });

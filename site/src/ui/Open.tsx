@@ -6,13 +6,13 @@
  * address, and nothing else.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
-import { canTake } from '../../../shared/land.ts';
-import type { Cube, Taken } from '../../../shared/types.ts';
+import { LAND } from '../../../shared/land.ts';
+import type { Claim, Cube, Place, Taken } from '../../../shared/types.ts';
 import { learn } from '../net/known.ts';
-import { network, useAsk, useSource } from '../net/network.ts';
+import { network, useSource } from '../net/network.ts';
 import { calm } from '../own/paint.ts';
-import { back, go, keepWallet, nextFree, now, useKept } from '../store.ts';
-import { placeText, useWords } from '../words.ts';
+import { back, go, keepWallet, kept, nextFree, now, useKept } from '../store.ts';
+import { useWords } from '../words.ts';
 import { Opening } from '../wallet/open.ts';
 import { addressIn, connect, openGarden, thisDevice } from './garden.ts';
 import { stage } from '../world/stage.ts';
@@ -21,20 +21,6 @@ import { pointOf } from '../world/frame.ts';
 import { letters, Mark, Petals, place, Press, Put, useEmpty, useFrame, useHoles, useLeaving, useLight, useRaised } from './bits.tsx';
 
 const late = (s: number) => ({ '--late': `${s}s` }) as CSSProperties;
-/** The cube somebody pressed: where it is, and what can be done with it. */
-export function PlaceSheet({ x, y }: { x: number; y: number }) {
-  const frame = useFrame(); const leaving = useLeaving(); const { t } = useWords(); const phone = frame?.phone ?? false; const here = useAsk(`place ${x} ${y}`, (source) => source.land({ left: x, right: x, low: y, high: y })); const cube = here.value?.cubes.find((one) => one.address); const free = here.value !== undefined && !cube && canTake({ x, y });
-  useLayoutEffect(() => { if (leaving || !frame) return; stage.mark({ x, y }); const [px, py] = stage.cornerOf({ x, y }); const c = frame.cell; if (phone || px < c * 3 || px > frame.width - c * 13 || py < c * 6 || py > frame.height - c * 7 || stage.now().z !== 1) stage.centre({ x, y }); return () => stage.mark(null); }, [x, y, leaving]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (cube) go({ at: 'wallet', who: cube.name ?? cube.address, part: 'all' }, { instead: true }); }, [cube]);
-  /** Beside the cube, wherever on the page that is. */
-  const [at, setAt] = useState<[number, number] | null>(null); useLayoutEffect(() => { if (!frame) return; let asked = 0; const look = () => { asked = 0; const [px, py] = stage.cornerOf({ x, y }); setAt((had) => { const next: [number, number] = [Math.round((px - frame.x0) / frame.cell), Math.round((py - frame.y0) / frame.cell)]; return had && had[0] === next[0] && had[1] === next[1] ? had : next; }); }; const soon = () => { if (!asked) asked = requestAnimationFrame(look); }; look(); const stop = stage.watch(soon); return () => { stop(); cancelAnimationFrame(asked); }; }, [x, y, frame]);
-  const moves = stage.now().moves; const holes: Hole[] = !at || !frame ? [] : phone ? [[at[0] - 3, at[1] + 3, 8, 1], ...(free ? [[at[0] - 4, at[1] + 4, 9, 3] as Hole] : [])] : [[at[0] + 2, at[1] - 1, 6, 1], ...(free ? [[at[0] + 2, at[1], 8, 1], [at[0] + 2, at[1] + 1, 7, 1]] as Hole[] : [])]; const own = JSON.stringify(holes); useLayoutEffect(() => { if (leaving || moves || !holes.length) { stage.need('place', null); return; } stage.need('place', holes); return () => stage.need('place', null); }, [own, leaving, moves]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!frame || !at) return null; const u = frame.unit; const c = frame.cell; const left = frame.x0 + at[0] * c; const top = frame.y0 + at[1] * c; const mid = left + c / 2; const said = letters(frame, phone ? 42 : 34); /** On a small page its letters are larger than drawn: they grow upwards, away from the button. */ const over = phone ? 230 * u : -13 * u - 1.2 * said;
-  return <div className="place-at" key={`${at[0]} ${at[1]}`}><span className={`put say tone-2 comes${phone ? ' is-middle' : ''}`} style={{ left: phone ? mid : left + 144 * u, top: top + over, fontSize: said }}>{placeText(x, y)}</span>
-    {free && <><Press className={`button comes${phone ? ' is-centred' : ''}`} style={{ left: phone ? mid : left + 140 * u, top: phone ? top + 304 * u : top, height: (phone ? 88 : 60) * u, padding: `0 ${(phone ? 38 : 30) * u}px`, fontSize: letters(frame, phone ? 40 : 30), ...late(0.06) }} onClick={() => go({ at: 'open', x, y })}>{t('openHere')}</Press>
-      <Press className={`say tone-2 comes${phone ? ' is-centred' : ''}`} style={{ left: phone ? mid : left + 148 * u, top: phone ? top + 420 * u : top + 76 * u, fontSize: letters(frame, phone ? 36 : 28), ...late(0.12) }} onClick={() => go({ at: 'known', x, y })}><span>{t('haveOne')}</span></Press></>}</div>;
-}
-
 /** Where the words stand: column and row of the drawing, six along each petal. */
 const WIDE = [[13, 6], [14, 7], [15, 8], [16, 9], [17, 10], [18, 11], [44, 6], [43, 7], [42, 8], [41, 9], [40, 10], [39, 11], [18, 23], [17, 24], [16, 25], [15, 26], [14, 27], [13, 28], [39, 23], [40, 24], [41, 25], [42, 26], [43, 27], [44, 28]] as const;
 const PHONE = [[1, 4], [1, 5], [2, 6], [2, 7], [3, 8], [3, 9], [10, 4], [10, 5], [9, 6], [9, 7], [8, 8], [8, 9], [3, 14], [3, 15], [2, 16], [2, 17], [1, 18], [1, 19], [8, 14], [8, 15], [9, 16], [9, 17], [10, 18], [10, 19]] as const;
@@ -63,8 +49,9 @@ function useFlies(sheet: 'open' | 'known', words: unknown): (i: number, from: HT
 function useOverPlace(x: number | null, y: number | null) { const leaving = useLeaving(); const frame = useFrame(); useLayoutEffect(() => { if (leaving) return; stage.alone('open', true); if (x !== null && y !== null) stage.centre({ x, y }); return () => stage.alone('open', false); }, [x, y, leaving, frame]); }
 /** The proof goes to the network, the wallet onto one's key, and its cube onto the land. */
 async function takePlace(opening: Opening, address: string, x: number, y: number): Promise<Taken> {
-  const { source, status } = network(); if (!source || !status) return { ok: false, why: 'away' }; const at = Date.now(); const proof = await opening.place(status.chain, x, y, at); if (!proof) return { ok: false, why: 'proof' };
-  const taken = await source.take({ address, x, y, at, proof }); if (taken.ok) { const { cube } = taken; learn([cube]); keepWallet({ address, name: cube.name, x: cube.x, y: cube.y, role: cube.role, mine: true }); } return taken;
+  const { source } = network(); const at = Date.now(); const proof = await opening.place(LAND, x, y, at); if (!proof) return { ok: false, why: 'proof' }; const claim: Claim = { address, x, y, at, proof };
+  const taken = await (network().reach === 'here' && source ? source.take(claim).catch((): Taken => ({ ok: false, why: 'away' })) : Promise.resolve<Taken>({ ok: false, why: 'away' })); if (taken.ok) { const { cube } = taken; learn([cube]); keepWallet({ address, name: cube.name, x: cube.x, y: cube.y, role: cube.role, mine: true, claim: undefined }); return taken; } if (taken.why !== 'away') return taken;
+  /** Nobody brings it there now. The wallet is theirs all the same, and what it signed waits on this page until somebody does. */ keepWallet({ address, name: null, x, y, role: 'person', mine: true, claim }); return { ok: true, cube: { address, name: null, x, y, role: 'person', empty: true, claimed: true } };
 }
 /** Whether this page is still the one that is open. */
 function useHere() { const leaving = useLeaving(); const here = useRef(true); useLayoutEffect(() => { here.current = !leaving; return () => { here.current = false; }; }, [leaving]); return here; }
@@ -107,7 +94,7 @@ export function KnownSheet({ x, y }: { x: number | null; y: number | null }) {
   const fails = () => { setBusy(false); setWrong((n) => n + 1); again(); };
   const check = async (all: readonly string[]) => {
     setBusy(true); opening.current?.close(); const one = new Opening(); opening.current = one; const found = await one.known(all.join(' ')); if (!found) { one.close(); fails(); return; } const had = await network().source?.wallet(found) ?? null;
-    if (had) { one.close(); const { address, name, x: hx, y: hy, role } = had.cube; learn([had.cube]); keepWallet({ address, name, x: hx, y: hy, role, mine: true }); setDone(true); born(had.cube, here.current); return; } const taken = await takePlace(one, found, spot.x, spot.y); one.close(); if (!taken.ok) { fails(); return; } if (x === null && here.current) stage.centre(taken.cube); setDone(true); born(taken.cube, here.current);
+    if (had) { one.close(); const { address, name, x: hx, y: hy, role } = had.cube; learn([had.cube]); keepWallet({ address, name, x: hx, y: hy, role, mine: true }); setDone(true); born(had.cube, here.current); return; } /** One that was opened on this page before, and is not on the network, stands where it stood: a cube of its own is not asked for twice. */ const stood = kept().wallets.find((all) => all.mine && all.address === found); let taken = await takePlace(one, found, (stood ?? spot).x, (stood ?? spot).y); if (!taken.ok && stood) taken = await takePlace(one, found, spot.x, spot.y); one.close(); if (!taken.ok) { fails(); return; } if (x === null && here.current) stage.centre(taken.cube); setDone(true); born(taken.cube, here.current);
   };
   /** On to a word that is none, then to the next empty place after `from`, and when there is none, to the wallet itself. */
   const settle = (next: readonly string[], from: number) => {
@@ -130,17 +117,17 @@ export function KnownSheet({ x, y }: { x: number | null; y: number | null }) {
       {over && <Press hold="bl" x={972} y={1944} w={72} h={72} aria-label={t('send')} onMouseDown={stays} onClick={() => put(text)}><Mark name="send" /></Press>}
     </div>
     {near.length > 0 && <ul className="pool" aria-label={t('words')} style={raised}>{near.map((word, i) => <li key={word}><Press className="button is-quiet is-centred comes" style={{ ...place(frame, 'bl', 196 + i * 344, 1748, 320, 96), fontSize: letters(frame, 40), ...late(i * 0.03) }} onMouseDown={stays} onClick={(event) => { flies(at, event.currentTarget); put(word); }}>{word}</Press></li>)}</ul>}
-    {!over && !busy && !done && <Connects phone={phone} frame={frame} />}
+    {!over && !busy && !done && <Connects phone={phone} frame={frame} place={x !== null && y !== null ? spot : null} />}
     <span className="hush" role="status">{wrong ? t('wrong') : busy ? t('waits') : ''}</span></>;
 }
 /** Whoever has a wallet in Garden does not write its words: under them is one row, and a press on it opens Garden, from where the wallet comes by itself. Its address is written only where the app is not: on an iPhone, or when it is on another device. */
-function Connects({ phone, frame }: { phone: boolean; frame: Frame }) {
+function Connects({ phone, frame, place: spot }: { phone: boolean; frame: Frame; /** The cube that was chosen for it. */ place: Place | null }) {
   const { t } = useWords(); const source = useSource(); const here = useHere(); const [how, setHow] = useState<'rests' | 'waits' | 'writes'>('rests'); const { wallets } = useKept(); const [text, setText] = useState(''); const [wrong, setWrong] = useState(false); const field = useRef<HTMLInputElement>(null); const writes = how === 'writes'; const open = how !== 'rests'; /** On a phone it goes over the keyboard, as far as that hides it. */ const up = useRaised(writes && phone); const row = Math.round((pointOf(frame, 'mc', 0, phone ? 1512 : 1440)[1] - frame.y0) / frame.cell); const lift = up ? Math.max(0, up - (frame.rows - 4 - row) + 1) : 0; useHoles('connects', [['mc', [phone ? [2, 21 - lift, 12, 1] : [open ? 25 : 27, 24, open ? 15 : 11, 1]]]]); useEffect(() => { if (writes) field.current?.focus({ preventScroll: true }); }, [writes]); useEffect(() => { if (!wrong) return; const timer = window.setTimeout(() => setWrong(false), 420); return () => window.clearTimeout(timer); }, [wrong]);
   /** It came, in the tab Garden opened: then it is here as well. */ const heard = JSON.stringify(wallets.filter((one) => one.garden).map((one) => [one.address, one.told?.at ?? 0])); const before = useRef(heard); useEffect(() => { if (how === 'waits' && heard !== before.current) go({ at: 'own' }, { instead: true }); }, [heard, how]);
   const u = frame.unit; const [x, y, w, h] = phone ? [108, 1512 - lift * 72, 864, 72] : open ? [1500, 1440, 900, 60] : [1620, 1440, 660, 60]; const size = letters(frame, phone ? 38 : 30); const sign = <i className="connects-sign" style={{ width: h * 0.7 * u, height: h * 0.7 * u }} />;
   const take = (said: string) => { const address = addressIn(said); if (!address) return false; void connect(address, source).then(() => { if (here.current) go({ at: 'own' }, { instead: true }); }); return true; };
   const paste = () => { void (navigator.clipboard?.readText?.() ?? Promise.reject(new Error('none'))).then((said) => { if (!take(said)) { setWrong(true); field.current?.focus(); } }, () => field.current?.focus()); };
-  const asks = () => { before.current = heard; if (thisDevice() === 'iphone') { setHow('writes'); return; } setHow('waits'); openGarden(); };
+  const asks = () => { before.current = heard; if (thisDevice() === 'iphone') { setHow('writes'); return; } setHow('waits'); openGarden({ place: spot }); };
   if (!open) return <Press hold="mc" x={x} y={y} w={w} h={h} className="connects comes" style={{ fontSize: size, ...late(0.4) }} onClick={asks}>{sign}<span className="say">{t('connect')}</span></Press>;
   if (!writes) return <div className="put connects is-open" style={{ ...place(frame, 'mc', x, y, w, h), fontSize: size }}>{sign}<button type="button" className="press say connects-waits" onClick={asks}>{t('gardenWaits')}</button><button type="button" className="press say tone-0" onClick={() => setHow('writes')}>{t('byAddress')}</button></div>;
   return <div className={`put connects is-open${wrong ? ' shakes' : ''}`} style={{ ...place(frame, 'mc', x, y, w, h), fontSize: size }}>{sign}<input ref={field} type="text" value={text} placeholder={t('address')} aria-label={t('address')} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} style={{ fontSize: phone ? Math.max(16, size) : size }} data-testid="address" onChange={(event) => { const { value } = event.target; setText(value); take(value); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); if (!take(text)) setWrong(true); } }} /><button type="button" className="press say tone-0" onClick={paste}>{t('paste')}</button></div>;

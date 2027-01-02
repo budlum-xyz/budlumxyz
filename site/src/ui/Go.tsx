@@ -17,7 +17,7 @@ import { stage } from '../world/stage.ts';
 import { moved, pointOf, type Frame, type Hole } from '../world/frame.ts';
 import { useParts } from './flies.ts';
 import { Picture } from './Picture.tsx';
-import { letters, Press, Say, useEmpty, useFrame, useHoles, useLeaving, useLight, Who } from './bits.tsx';
+import { letters, place, Press, useEmpty, useFrame, useHoles, useLeaving, useLight, Who } from './bits.tsx';
 
 const late = (s: number) => ({ '--late': `${s}s` }) as CSSProperties;
 /** So many hands have room; of a longer way one sees the first and the last ones. */
@@ -48,7 +48,7 @@ export function GoSheet({ id }: { id: string | null }) {
 /** What it is, and who has it now. A press on it sends it on its way once more. */
 function What({ nft, owner, phone, frame, onAgain }: { nft: Nft; owner: (Pick<Cube, 'address' | 'name'> & Partial<Cube>) | null; phone: boolean; frame: Frame; onAgain: () => void }) {
   const { t } = useWords(); const { box, flown } = useParts<HTMLDivElement>(`nft ${nft.id}`); const u = frame.unit; const [x, y, s, tx, ty] = phone ? [36, 360, 360, 432, 384] : [2820, 240, 420, 2820, 680];
-  return <div ref={box}><Press hold="tr" x={x} y={y} w={s} h={s} data-part={`nft ${nft.id}`} className={flown ? 'flown' : 'comes'} aria-label={`${nft.title}, ${t('way')}`} style={late(0.06)} onClick={onAgain}><Picture /></Press><Say hold="tr" x={tx} y={ty} size={phone ? 48 : 42} most={phone ? 520 : 760} bold className="comes" style={late(0.16)}>{nft.title}</Say>{owner && <Press hold="tr" x={tx} y={ty + (phone ? 74 : 56)} className="say tone-0 comes" style={{ fontSize: letters(frame, phone ? 36 : 30), ...late(0.22) }} onClick={() => go({ at: 'wallet', who: owner.name ?? owner.address, part: 'all' })}><span className="go-owner"><i style={{ width: 44 * u, height: 44 * u }}><Who cube={{ role: 'person', empty: false, ...owner }} className="fills" /></i><span className="cuts" style={{ maxWidth: (phone ? 530 : 690) * u }}>{nameOf(owner, 4)}</span></span></Press>}</div>;
+  return <div ref={box}><Press hold="tr" x={x} y={y} w={s} h={s} data-part={`nft ${nft.id}`} className={flown ? 'flown' : 'comes'} aria-label={`${nft.title}, ${t('way')}`} style={late(0.06)} onClick={onAgain}><Picture /></Press><div className="put with-it comes" style={{ ...place(frame, 'tr', tx, ty), gap: (phone ? 16 : 15) * u, maxWidth: (phone ? 560 : 780) * u, ...late(0.16) }}><span className="say is-bold cuts" style={{ fontSize: letters(frame, phone ? 48 : 42) }}>{nft.title}</span>{nft.example && <span className="say tone-2" style={{ fontSize: letters(frame, phone ? 34 : 30) }}>{`(${t('example')})`}</span>}</div>{owner && <Press hold="tr" x={tx} y={ty + (phone ? 74 : 56)} className="say tone-0 comes" style={{ fontSize: letters(frame, phone ? 36 : 30), ...late(0.22) }} onClick={() => go({ at: 'wallet', who: owner.name ?? owner.address, part: 'all' })}><span className="go-owner"><i style={{ width: 44 * u, height: 44 * u }}><Who cube={{ role: 'person', empty: false, ...owner }} className="fills" /></i><span className="cuts" style={{ maxWidth: (phone ? 530 : 690) * u }}>{nameOf(owner, 4)}</span></span></Press>}</div>;
 }
 /** What else is on its way, small and beside each other. */
 function Others({ all, here, phone, frame }: { all: readonly Nft[]; here: string | null; phone: boolean; frame: Frame }) {

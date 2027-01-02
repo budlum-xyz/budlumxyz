@@ -5,18 +5,22 @@ import react from '@vitejs/plugin-react';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 /**
- * The first thing the page asks for is config.json, and as long as no server
- * is named there, the example comes next. Both begin together with the page:
- * otherwise the land would wait for one after the other.
+ * The first thing the page asks for is config.json, and the example wallets
+ * come next: they stand on the land whatever network answers. Both begin
+ * together with the page: otherwise the land would wait for one after the
+ * other. And whoever runs a server under a name of their own is asked as soon
+ * as config.json names it: the page's own rule about whom it may ask is
+ * written from there.
  */
 const early = (): Plugin => ({
   name: 'early',
   transformIndexHtml: {
     order: 'post',
-    handler: (_, { bundle }) => {
+    handler: (page, { bundle }) => {
       const { api } = JSON.parse(readFileSync(here('./public/config.json'), 'utf8')) as { api: string[] };
       const example = Object.values(bundle ?? {}).find((one) => one.type === 'chunk' && one.facadeModuleId?.endsWith('/shared/example/network.ts'));
-      return [{ tag: 'link', attrs: { rel: 'preload', as: 'fetch', href: '/config.json', crossorigin: true }, injectTo: 'head' }, ...(example && !api.length ? [{ tag: 'link', attrs: { rel: 'modulepreload', href: `/${example.fileName}`, crossorigin: true }, injectTo: 'head' as const }] : [])];
+      const others = api.filter((one) => one.startsWith('https://')).map((one) => new URL(one).origin).filter((one) => !/^https:\/\/([a-z0-9-]+\.)+budlum\.(xyz|com)$/.test(one));
+      return { html: page.replace(/connect-src ([^;]*);/, (_, had: string) => `connect-src ${[had, ...new Set(others)].join(' ')};`), tags: [{ tag: 'link', attrs: { rel: 'preload', as: 'fetch', href: '/config.json', crossorigin: true }, injectTo: 'head' }, ...(example ? [{ tag: 'link', attrs: { rel: 'modulepreload', href: `/${example.fileName}`, crossorigin: true }, injectTo: 'head' as const }] : [])] };
     },
   },
 });

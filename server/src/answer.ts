@@ -1,5 +1,5 @@
 /** Answers the page out of what is kept, in the words of shared/types.ts. Nothing here asks the node. */
-import { readAsked } from '../../shared/asked.ts';
+import { calledOf, plainOf, readAsked } from '../../shared/asked.ts';
 import { BUD, BUD_DECIMALS } from '../../shared/amounts.ts';
 import { HOME, inside, keyOf } from '../../shared/land.ts';
 import type { App, Block, Box, Cube, Found, Holders, Land, Nft, Page, Site, Status, Step, Tie, Token, Transfer, Wallet, Way } from '../../shared/types.ts';
@@ -15,8 +15,9 @@ const like = (text: string) => text.replace(/[\\%_]/g, (one) => `\\${one}`);
 const after = (before: string | undefined) => { const n = Number(before); return before !== undefined && /^\d{1,15}$/.test(before) && Number.isSafeInteger(n) ? n : null; };
 
 export class Answers {
-  private readonly store: Store; private readonly supply: string; private readonly gateway: string | null;
-  constructor(store: Store, { supply, gateway = null }: { supply: string; gateway?: string | null }) { this.store = store; this.supply = supply; this.gateway = gateway; }
+  private readonly store: Store; private readonly supply: string | null; private readonly gateway: string | null;
+  /** Without a `supply` what everybody has and has put up is all there is. */
+  constructor(store: Store, { supply = null, gateway = null }: { supply?: string | null; gateway?: string | null }) { this.store = store; this.supply = supply; this.gateway = gateway; }
 
   private readonly known = new Map<string, unknown>(); private written = -1;
   /** What is counted out of everything there is, is counted once, however many ask, until something else is written down. */
@@ -35,8 +36,8 @@ export class Answers {
   cubes(who: readonly string[]): Cube[] { if (!who.length) return []; return this.store.all<CubeRow>(`SELECT ${CUBE} FROM wallets w WHERE w.address IN (SELECT value FROM json_each(?))`, JSON.stringify(who)).map(cubeOf); }
 
   status(): Status {
-    const last = this.store.one<{ height: number; at: number }>('SELECT height, at FROM blocks ORDER BY height DESC LIMIT 1'); const final = this.store.one<{ height: number | null }>(`SELECT max(height) AS height FROM blocks WHERE grade <> 'block'`)?.height ?? 0; const chain = Number(this.store.note('chain') ?? 0);
-    return { network: networkOf(chain), chain, example: false, block: last?.height ?? 0, final, at: last?.at ?? 0, slot: SLOT, wallets: this.count('SELECT count(*) AS n FROM wallets'), validators: this.count(`SELECT count(*) AS n FROM wallets WHERE role = 'validator'`), transfers: this.count(ALL) };
+    const last = this.store.one<{ height: number; at: number }>('SELECT height, at FROM blocks ORDER BY height DESC LIMIT 1'); const final = this.store.one<{ height: number | null }>(`SELECT max(height) AS height FROM blocks WHERE grade <> 'block'`)?.height ?? 0; const chain = this.store.note('chain') ?? ''; /** As the app says it: to the last digit. */ const id = this.store.note('id'); const month = this.store.note('month');
+    return { network: month ? 'testnet' : networkOf(Number(chain)), chain: id ?? chain, month, block: last?.height ?? 0, final, at: last?.at ?? 0, slot: SLOT, wallets: this.count('SELECT count(*) AS n FROM wallets'), validators: this.count(`SELECT count(*) AS n FROM wallets WHERE role = 'validator'`), transfers: this.count(ALL) };
   }
   land(box: Box): Land {
     const cubes = this.store.all<CubeRow>(`SELECT ${CUBE} FROM wallets w WHERE w.x BETWEEN ? AND ? AND w.y BETWEEN ? AND ? LIMIT 20000`, box.left, box.right, box.low, box.high).map(cubeOf);
@@ -80,7 +81,7 @@ export class Answers {
     const list = [...found.values()].sort((a, b) => b.out + b.in - a.out - a.in || b.last - a.last).slice(0, 200); const cubes = new Map(this.cubes(list.map((it) => it.address)).map((cube) => [cube.address, cube])); return list.flatMap(({ address, ...rest }) => { const cube = cubes.get(address); return cube ? [{ who: cube, ...rest }] : []; });
   }
 
-  tokens(): Token[] { const holders = this.count('SELECT count(*) AS n FROM wallets WHERE balance > 0'); return [{ id: BUD, symbol: BUD, name: 'Budlum', network: 'budlum', consensus: 'own', decimals: BUD_DECIMALS, supply: this.supply, holders, price: 1, week: null }]; }
+  tokens(): Token[] { const holders = this.count('SELECT count(*) AS n FROM wallets WHERE balance > 0'); const supply = this.supply ?? this.once('supply', () => this.store.one<{ much: string }>('SELECT CAST(coalesce(sum(balance + stake), 0) AS TEXT) AS much FROM wallets')?.much ?? '0'); /** Nobody has swapped it yet, and what is on a testnet is worth nothing: there is no price. */ return [{ id: BUD, symbol: BUD, name: 'Budlum', network: 'budlum', consensus: 'own', decimals: BUD_DECIMALS, supply, holders, price: null, week: null }]; }
   holders(token: string): Holders | null {
     const found = this.tokens().find((one) => one.id.toLowerCase() === token.toLowerCase()); if (!found) return null; const supply = BigInt(found.supply) || 1n;
     const rows = this.store.all<CubeRow & { much: string }>(`SELECT ${CUBE}, CAST(w.balance AS TEXT) AS much FROM wallets w WHERE w.balance > 0 ORDER BY w.balance DESC LIMIT ?`, MOST); const place = new Map(rows.map((one, i) => [one.address, i]));
@@ -112,11 +113,12 @@ export class Answers {
     if (place) { const who = this.find(words); return [{ kind: 'place', place, who }]; }
     for (const token of this.tokens()) if (token.symbol.toLowerCase().startsWith(plain) || (plain.length > 2 && token.name.toLowerCase().includes(plain))) out.push({ kind: 'token', token });
     for (const app of this.apps()) if (readAsked(app.name).plain.includes(plain)) out.push({ kind: 'app', app });
-    const bare = plain.replace(/\.bud$/, ''); const form = bare.length > 2 ? `%${like(bare)}%` : `${like(bare)}%`;
+    const bare = calledOf(plain); const form = bare.length > 2 ? `%${like(bare)}%` : `${like(bare)}%`;
     const named = store.all<CubeRow & { said: string; site: number; since: number }>(`SELECT ${CUBE}, n.name AS said, n.site, n.at AS since FROM names n JOIN wallets w ON w.address = n.address WHERE n.name LIKE ? ESCAPE '\\' ORDER BY n.name <> ?, length(n.name), n.name LIMIT 8`, form, `${bare}.bud`);
-    for (const row of named) out.push({ kind: 'wallet', who: { ...cubeOf(row), name: row.said } }); for (const row of named) if (row.site === 1) out.push({ kind: 'site', site: this.site(row.said, row.address, row.since), who: cubeOf(row) });
+    for (const row of named) out.push({ kind: 'wallet', who: { ...cubeOf(row), name: row.said } });
+    /** What somebody is called in the game is no name of theirs on the chain: whoever has one comes first. */ for (const row of this.once('called', () => store.all<CubeRow>(`SELECT ${CUBE} FROM wallets w WHERE w.called IS NOT NULL`)).filter(({ address, called }) => { const said = plainOf(called ?? ''); return !named.some((one) => one.address === address) && (said.startsWith(bare) || (bare.length > 2 && said.includes(bare))); }).slice(0, 8 - named.length)) out.push({ kind: 'wallet', who: cubeOf(row) }); for (const row of named) if (row.site === 1) out.push({ kind: 'site', site: this.site(row.said, row.address, row.since), who: cubeOf(row) });
     if (plain === 'nft' || plain.length > 2) for (const nft of this.nfts({ words: plain === 'nft' ? undefined : words }).list.slice(0, 12)) out.push({ kind: 'nft', nft });
-    const hex = plain.replace(/^0x/, ''); if (/^[0-9a-f]{6,63}$/.test(hex)) for (const row of store.all<CubeRow>(`SELECT ${CUBE} FROM wallets w WHERE w.address >= ? AND w.address < ? LIMIT 8`, hex, `${hex}g`)) if (!named.some(({ address }) => address === row.address)) out.push({ kind: 'wallet', who: cubeOf(row) });
+    const hex = plain.replace(/^0x/, ''); if (/^[0-9a-f]{6,63}$/.test(hex)) for (const row of store.all<CubeRow>(`SELECT ${CUBE} FROM wallets w WHERE w.address >= ? AND w.address < ? LIMIT 8`, hex, `${hex}g`)) if (!out.some((one) => one.kind === 'wallet' && one.who.address === row.address)) out.push({ kind: 'wallet', who: cubeOf(row) });
     if (block !== null) { const row = store.one<{ at: number }>('SELECT at FROM blocks WHERE height = ?', block); if (row) out.push({ kind: 'block', block, at: row.at }); } return out;
   }
 }

@@ -21,6 +21,6 @@ for (const [width, height, touch] of [[360, 640, true], [430, 932, true], [820, 
   test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
   test('every word has its place', async ({ page }) => {
     test.setTimeout(90_000); await long(page); await open(page); const lies: string[] = [];
-    for (const place of [...PLACES, `wallet/${LONG}.bud`, `wallet/${LONG}.bud/transfers`, `map/beyza.bud/${LONG}.bud`, `map/beyza.bud/${LONG}.bud/ayaz.bud`, 'search/merve']) { await page.evaluate((to) => { location.hash = to; }, place); await page.waitForTimeout(700); lies.push(...(await covered(page)).map((said) => `#${place}: ${said}`)); } expect(lies).toEqual([]);
+    for (const place of [...PLACES, `wallet/${LONG}.bud`, `wallet/${LONG}.bud/transfers`, `map/beyza.example/${LONG}.bud`, `map/beyza.example/${LONG}.bud/ayaz.example`, 'search/merve']) { await page.evaluate((to) => { location.hash = to; }, place); await page.waitForTimeout(700); lies.push(...(await covered(page)).map((said) => `#${place}: ${said}`)); } expect(lies).toEqual([]);
   });
 });

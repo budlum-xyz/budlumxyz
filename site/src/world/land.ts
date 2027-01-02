@@ -10,6 +10,7 @@
  */
 import { curve, Track, type Curve } from '../own/time.ts';
 import { chance } from '../own/shapes.ts';
+import { calledOf } from '../../../shared/asked.ts';
 import { keyOf } from '../../../shared/land.ts';
 import type { Address, Box, Cube, Place } from '../../../shared/types.ts';
 import type { Name, Sprites } from '../art/sprites.ts';
@@ -112,7 +113,7 @@ export class LandPainter {
   cubeAt({ x, y }: Place): Cube | null { if (this.away?.on) return null; const one = this.stands.get(keyOf(x, y)); return one && one.b > 0 ? one.cube : null; }
   find(address: Address): Cube | null { const key = this.byAddress.get(address); const one = key === undefined ? undefined : this.stands.get(key); return one && one.b > 0 ? one.cube : null; }
   /** The same by whatever somebody is called. */
-  seek(who: string): Cube | null { const had = this.find(who); if (had) return had; for (const { cube, b } of this.order) if (b > 0 && cube.name !== null && (cube.name === who || cube.name === `${who}.bud`)) return cube; return null; }
+  seek(who: string): Cube | null { const had = this.find(who); if (had) return had; let near: Cube | null = null; for (const { cube, b } of this.order) if (b > 0 && cube.name !== null) { if (cube.name === who || cube.name === `${who}.bud`) return cube; if (calledOf(cube.name) === calledOf(who)) near ??= cube; } return near; }
   free(place: Place) { return !this.cubeAt(place); }
   /** Something of the page stands on these cubes: they stay, but the flower keeps off them. */
   keepOff(name: string, cells: ReadonlySet<number> | null) { if (cells) this.kept.set(name, cells); else this.kept.delete(name); if (name === 'marks') { this.groundKey = ''; this.again(); } } private readonly kept = new Map<string, ReadonlySet<number>>();

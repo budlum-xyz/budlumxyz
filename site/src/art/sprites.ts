@@ -5,6 +5,7 @@
  */
 import { inkOf } from '../own/colour.ts';
 import { CELL, CROSS, CUBE_LIT, CUBE_SHADED, DIGITS, FLOWER_LIT, SPOT, TRACE } from './drawings.ts';
+import { SIGNS } from './signs.ts';
 
 type Ink = readonly [colour: string, part: number];
 /** What has a colour of its own on each ground. */
@@ -29,11 +30,13 @@ const TILE = CUBE_LIT.replace('<svg width="180" height="180" viewBox="0 0 180 18
 /** The flag of the minefield: a line, and at it the left one of the four sides between his petals. On a cube of 60, in the middle of it. */
 export const FLAG = { side: SIDE, turned: 'translate(66.6 1.6) scale(-.78 .78)', pole: 'M19.8 5.2V54.8', wide: 3.9 } as const;
 const flagOf = (colour: string) => `<svg width="60" height="60" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="${FLAG.side}" transform="${FLAG.turned}" fill="${colour}"/><path d="${FLAG.pole}" stroke="${colour}" stroke-width="${FLAG.wide}" stroke-linecap="round"/></svg>`;
+/** The sparkle, as large as a cube, with the light or the shadow every cube there has. It is nobody: whoever sees it does not take it for a wallet. */
+const sparkleOf = (colour: string, glows: boolean, shade: number) => `<svg width="180" height="180" viewBox="-60 -60 180 180" fill="none" xmlns="http://www.w3.org/2000/svg"><filter id="light" x="-60" y="-60" width="180" height="180" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="${glows ? 11 : 6}"/></filter><path d="${SIGNS.sparkle}" transform="scale(.6)" fill="${glows ? colour : 'black'}" opacity="${glows ? 0.8 : shade}" filter="url(#light)"/><path d="${SIGNS.sparkle}" transform="scale(.6)" fill="${colour}"/></svg>`;
 /** One of his numbers in the middle of a cube. */
 const numberOf = (one: string, colour: string) => { const { box: [, , wide, high], svg } = DIGITS[one]; const k = 33 / high; return `<svg width="60" height="60" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><g style="color:${colour}" transform="translate(${30 - (wide * k) / 2} ${30 - (high * k) / 2}) scale(${k})">${svg}</g></svg>`; };
 
 type Stone = 0 | 1 | 2 | 3 | 4 | 5 | 6; /** What only the games need. */ export type Toy = 'tile' | 'flag' | `tile${Stone}` | `trace${Stone}` | `n${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
-export type Name = 'cell' | 'lit' | 'cross' | 'spot' | 'opened' | 'full' | 'cube' | 'flower' | 'head' | 'mouth' | Toy;
+export type Name = 'cell' | 'lit' | 'cross' | 'spot' | 'opened' | 'full' | 'cube' | 'flower' | 'head' | 'mouth' | 'sparkle' | Toy;
 export type Sprite = { image: HTMLCanvasElement; /** How much paper is round the cube, on each side, and how large the cube is on it. */ room: number; side: number };
 /** `near` is a size that is there already, or the next larger one of a few: for whatever changes its size while it is seen. */
 export type Sprites = { /** Nothing where it was not asked for. */ get: (name: Name, side: number, near?: boolean) => Sprite | null; inks: Inks; /** Another look is worn: what was painted for this one goes, and is painted again if it comes back. */ drops: () => void };
@@ -57,7 +60,7 @@ async function spritesOf(inks: Inks, toys: boolean): Promise<Sprites> {
   const made: Partial<Record<Name, readonly [svg: string, room: number]>> = {
     cell: [inked(CELL, '#DDE6D5', inks.line), 0], lit: [inked(CELL, '#DDE6D5', inks.lit), 0], cross: [inked(CROSS, '#FBFCFA', inks.cross), 0], spot: [inked(spot, GREEN, inks.spot), 58.75 / 60], opened: [inked(TRACE, GREEN, inks.opened), 0], full: [inked(TRACE, GREEN, inks.cube), 0],
     cube: [cube.replaceAll(GREEN, inks.cube[0]), glows ? 1 : 0.5], flower: [flower.replaceAll(GREEN, inks.cube[0]), 70.625 / 60],
-    head: [bitten(cube.replaceAll(GREEN, inks.cube[0]), glows ? 60 : 30), glows ? 1 : 0.5], mouth: [MOUTH, 0],
+    head: [bitten(cube.replaceAll(GREEN, inks.cube[0]), glows ? 60 : 30), glows ? 1 : 0.5], mouth: [MOUTH, 0], sparkle: [sparkleOf(inks.cube[0], glows, shade), 1],
     ...(toys ? { tile: [TILE.replaceAll(GREEN, inks.cube[0]), 0], flag: [flagOf(inks.edge[0]), 0], ...Object.fromEntries([...inks.stones.flatMap((colour, i) => [[`tile${i}`, [TILE.replaceAll(GREEN, colour), 0]], [`trace${i}`, [TRACE.replaceAll(GREEN, colour).replace(/fill-opacity="[^"]*"/g, ''), 0]]]), ...Array.from({ length: 8 }, (_, i) => [`n${i + 1}`, [numberOf(String(i + 1), inks.on[0]), 0]])]) } : {}),
   };
   const sheets = new Map(await Promise.all((Object.entries(made) as [Name, readonly [string, number]][]).map(async ([name, [svg, room]]) => [name, { image: await pictureOf(svg), room }] as const)));

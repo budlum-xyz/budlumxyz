@@ -7,6 +7,8 @@ export type Asked = { words: string; /** Without what does not matter: small let
 const PLAIN: Record<string, string> = { ı: 'i', ğ: 'g', ü: 'u', ş: 's', ö: 'o', ç: 'c', â: 'a', î: 'i', û: 'u' };
 export const plainOf = (text: string) => text.trim().toLocaleLowerCase('en').replace(/i̇/g, 'i').replace(/[ığüşöçâîû]/g, (one) => PLAIN[one] ?? one);
 const NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)?\.bud$/;
+/** What somebody is called without what stands behind the point: `.bud` is a name on the chain, and `.example` is what an example wallet has instead of one. */
+export const calledOf = (name: string) => name.replace(/\.(bud|example)$/, '');
 const NUMBER = '[-−+]?\\d{1,7}';
 const PLACE = new RegExp(`^(?:x\\s*[:=]?\\s*)?(${NUMBER})\\s*[,;/\\s]\\s*(?:y\\s*[:=]?\\s*)?(${NUMBER})$|^x\\s*[:=]?\\s*(${NUMBER})\\s*y\\s*[:=]?\\s*(${NUMBER})$`, 'i');
 const numberOf = (text = '') => Number(text.replace('−', '-'));
