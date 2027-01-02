@@ -43,8 +43,8 @@ export const writeLook = ({ ground, ink, hue }: Look) => `${ground}${hue === GRE
 const FIRST: Look = { ground: 'dark', ink: 'light', hue: GREEN }; let look = FIRST; /** What is seen, which is a moment later. */ let worn = FIRST; const watchers = new Set<() => void>();
 /** Whatever has the colours of the ground painted into it puts on the new ones before the page is seen again. */
 const dressers = new Set<() => Promise<unknown> | undefined>(); export const onWear = (one: () => Promise<unknown> | undefined) => { dressers.add(one); return () => { dressers.delete(one); }; };
-/** Told that the ground changes: whoever has eyes blinks. */
-let blinks: () => void = () => undefined; export const onChange = (one: () => void) => { blinks = one; return () => { blinks = () => undefined; }; };
+/** Told that the ground is about to change. */
+let changes: () => void = () => undefined; export const onChange = (one: () => void) => { changes = one; return () => { changes = () => undefined; }; };
 /** The hue goes the short way round the ring, also over its end: there it counts on. */ let turned = 0;
 /** What the browser puts round the page has the colour of the ground. */
 export function edges() { document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colourOf('ground')); }
@@ -60,7 +60,7 @@ export function putOn(next: Partial<Look>) {
   // What the address asked for counts only until somebody chooses.
   const address = new URL(window.location.href); if (address.searchParams.has('look')) { address.searchParams.set('look', writeLook(look)); try { window.history.replaceState(window.history.state, '', address); } catch { /* A browser lets the address change only so often, and the ring turns fast. */ } }
   const same = before.ground === look.ground && before.ink === look.ink; if (same || !navigator.userActivation?.isActive || !('startViewTransition' in document) || calm()) { void wear(look); return; }
-  blinks(); const goes = document.startViewTransition(() => wear(look)); for (const end of [goes.ready, goes.updateCallbackDone, goes.finished]) end.catch(() => undefined);
+  changes(); const goes = document.startViewTransition(() => wear(look)); for (const end of [goes.ready, goes.updateCallbackDone, goes.finished]) end.catch(() => undefined);
 }
 /** An address of Garden that opens in the colours of this page. */
 export function sameLook(address: string): string { const url = new URL(address); if (/(^|\.)budlum\.(com|xyz)$/.test(url.hostname)) url.searchParams.set('look', writeLook(look)); return url.href; }

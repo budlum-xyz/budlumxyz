@@ -13,9 +13,10 @@ const real = (all: readonly Seen[]) => all.every(({ x, y, size = 1, part = 1, tu
 const room = (wide: number, high: number) => { const game = new Tetris(5, wide, high); game.lies = { room: { x: -14, y: 12 }, next: [{ x: 2, y: 10, size: 1 }, { x: 2, y: 6, size: 0.72 }] }; return game; };
 const at = ({ x, y }: { x: number; y: number }) => `${Math.round(x * 50)} ${Math.round(y * 50)}`;
 
-test('the face comes with closed eyes, opens them, and every cube of it goes where the game needs one', () => {
-  const goals = TEAM.map((_, i) => ({ x: 20 + i, y: 9, name: 'tile' as const })); const one = new Arrival(0, goals); assert.equal(one.seen(0).length, 0); const shut = one.seen(COMES.open); assert.equal(shut.length, TEAM.length); assert.ok(shut.filter(({ x }) => x < -2 || x > 2).every(({ y }) => Math.abs(y) < 0.05));
-  const open = one.seen(COMES.leaves); assert.deepEqual(new Set(open.map(at)), new Set(TEAM.map(at))); for (let t = 0; t < one.last; t += STEP) assert.ok(real(one.seen(t))); assert.ok(!one.over(one.last - 0.01) && one.over(one.last)); assert.deepEqual(new Set(one.seen(one.last).map(at)), new Set(goals.map(at)));
+test('the face comes one cube after the other, stands, and every cube of it goes where the game needs one', () => {
+  const goals = TEAM.map((_, i) => ({ x: 20 + i, y: 9, name: 'tile' as const })); const one = new Arrival(0, goals); assert.equal(one.seen(0).length, 0); const some = one.seen(0.2); assert.ok(some.length > 0 && some.length < TEAM.length);
+  /** Its eyes are open from the first moment and look nowhere: no cube of it is ever anywhere but over its own place. */ const places = new Set(TEAM.map(({ x }) => x)); for (let t = 0; t <= COMES.leaves; t += STEP) for (const { x, y } of one.seen(t)) { assert.ok(places.has(x), `${x}`); assert.ok(TEAM.some((cube) => cube.x === x && y >= cube.y - 1e-6 && y <= cube.y + 0.45), `${x} ${y}`); }
+  assert.deepEqual(new Set(one.seen(COMES.leaves).map(at)), new Set(TEAM.map(at))); for (let t = 0; t < one.last; t += STEP) assert.ok(real(one.seen(t))); assert.ok(!one.over(one.last - 0.01) && one.over(one.last)); assert.deepEqual(new Set(one.seen(one.last).map(at)), new Set(goals.map(at)));
 });
 test('whoever presses something is not made to wait: what is on its way is gone at once', () => { const one = new Arrival(0, [{ x: 0, y: 0, name: 'cube' }]); one.hurries(1.2); assert.ok(one.seen(1.21).length && !one.over(1.21)); assert.ok(one.over(1.2 + COMES.off + 0.01)); assert.equal(one.seen(1.2 + COMES.off + 0.01).length, 0); });
 test('in Tetris the face fills the lowest rows, they go, and the first stone is there', () => {

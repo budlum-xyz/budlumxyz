@@ -79,7 +79,7 @@ export class Tetris implements Guest {
     if (this.plain || this.now !== 'waits') return;
     const { wide, high, lies: { room } } = this; const rows = Array.from({ length: wide * 2 }, (_, i): Goal => ({ x: room.x + (i % wide), y: room.y - (high - 1 - Math.floor(i / wide)), name: `tile${this.hue(i % wide, high - 1 - Math.floor(i / wide))}` as Goal['name'] })); const all = [...rows, ...this.ahead(1).map(({ x, y, name, size }): Goal => ({ x, y, name, size })), ...this.cubes().map(([x, y]): Goal => ({ x: room.x + x, y: room.y - Math.max(0, y), name: `tile${this.stone.kind}` as Goal['name'] }))].slice(0, TEAM.length);
     /** Whoever is lowest falls lowest, and nobody crosses the way of anybody. */ const order = TEAM.map((one, i) => ({ i, one })).sort((a, b) => a.one.y - b.one.y || a.one.x - b.one.x); const low = order.slice(0, rows.length).sort((a, b) => a.one.x - b.one.x || a.one.y - b.one.y); const goals: Goal[] = []; low.forEach(({ i }, n) => { goals[i] = rows[Math.floor(n / 2) + (n % 2) * wide]; }); order.slice(rows.length).forEach(({ i }, n) => { goals[i] = all[rows.length + n] ?? rows[n % rows.length]; });
-    this.arrival = new Arrival(this.t, goals, { middle: at, there, how: 'falls', looks: this.wide < 12 ? [0, -1] : [-1, 0] }); this.came = this.arrival.last + 0.1; this.first = true;
+    this.arrival = new Arrival(this.t, goals, { middle: at, there, how: 'falls' }); this.came = this.arrival.last + 0.1; this.first = true;
   }
   private readonly hue = (x: number, y: number) => (x + (this.high - y) * 3) % STONES.length;
   private hurries() { if (!this.arrival?.on) return; this.arrival.hurries(this.t); this.first = false; this.came = Math.min(this.came, this.t); }

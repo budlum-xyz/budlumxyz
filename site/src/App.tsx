@@ -23,7 +23,7 @@ import { stage } from './world/stage.ts';
 function Land() {
   const host = useRef<HTMLDivElement>(null); const canvas = useRef<HTMLCanvasElement>(null); const ground = useRef<HTMLCanvasElement>(null); const source = useSource(); const side = useStage((shown) => shown.side);
   useEffect(() => (host.current && canvas.current && ground.current ? stage.open(host.current, canvas.current, ground.current, now().at === 'land') : undefined), []);
-  useEffect(() => { const ends = [onWear(() => stage.dress()), onChange(() => stage.closes())]; return () => ends.forEach((end) => end()); }, []); useEffect(() => { stage.source_(source); }, [source]); const { t, language } = useWords(); const tokens = useTokens(); useEffect(() => onLive((live) => stage.happen(live, (one) => brief(one.amount, tokens.find((had) => had.id === one.token)?.decimals ?? 6, language))), [tokens, language]);
+  useEffect(() => { const ends = [onWear(() => stage.dress()), onChange(() => stage.changes())]; return () => ends.forEach((end) => end()); }, []); useEffect(() => { stage.source_(source); }, [source]); const { t, language } = useWords(); const tokens = useTokens(); useEffect(() => onLive((live) => stage.happen(live, (one) => brief(one.amount, tokens.find((had) => had.id === one.token)?.decimals ?? 6, language))), [tokens, language]);
   return <div ref={host} className="land" data-side={side} role="application" aria-label={t('land')} tabIndex={side === 'front' ? 0 : -1} data-testid="land"><canvas ref={ground} className="land-ground" /><canvas ref={canvas} className="land-life" /></div>;
 }
 /** A wallet that is pressed from far away opens when one is close; whatever is done meanwhile counts more. */

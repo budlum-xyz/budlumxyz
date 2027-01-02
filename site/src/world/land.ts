@@ -34,7 +34,6 @@ type Petal = { x: number; y: number; from: number; hold: number; part: number; k
 type Run = { until: number; to: Address };
 /** What a cube goes through where it stands: its first money fills its petals, or somebody becomes a validator and they open. */
 type Change = { how: 'fills' | 'opens'; from: number };
-export type Mood = 'calm' | 'sad';
 /** Something of the drawings that is on the land and is no wallet of it: `x`, `y` is its corner, in cubes. */
 export type Seen = Place & { name: Name; size?: number; part?: number; turn?: number; /** It is behind the ground, and seen through its lines. */ under?: boolean; /** It stands there, and makes room for what is written as everybody does. */ stands?: boolean };
 /** Something else has the land for a while: it says who is not there meanwhile, which cubes of the ground are gone and what is seen besides. */
@@ -58,19 +57,17 @@ const LEAVES: Readonly<Record<Leaves, { out: number; back: number }>> = { gather
 /** When all of them are gone, and when they are all back. */
 const ALL_GONE = 0.95;
 
-/** The face: which of its cubes are an eye, and the four of the mouth, on the land. */
-const inEye = ({ x, y }: Place) => (y >= -3 && y <= 3 && ((x >= -6 && x <= -4) || (x >= 3 && x <= 5)) ? 0 - y : null);
-const MOUTH: Readonly<Record<string, number>> = { '-2 -2': -1, '-1 -3': 1, '0 -3': 1, '1 -2': -1 };
-type Step = readonly [right: number, up: number]; const NOWHERE: Step = [0, 0]; const isFace = (one: Place) => one.x > -8 && one.x < 8 && (inEye(one) !== null || MOUTH[`${one.x} ${one.y}`] !== undefined);
+/** The face: which of its cubes are an eye, and the four of the mouth, on the land. They are cubes as all others are: they stand where they stand, look at nobody and never close. What lives on them are the flowers. */
+const inEye = ({ x, y }: Place) => y >= -3 && y <= 3 && ((x >= -6 && x <= -4) || (x >= 3 && x <= 5)); const MOUTH: ReadonlySet<string> = new Set(['-2 -2', '-1 -3', '0 -3', '1 -2']);
+const isFace = (one: Place) => one.x > -8 && one.x < 8 && (inEye(one) || MOUTH.has(`${one.x} ${one.y}`));
 /** So long after the last step the land counts as still. */ const SWELLS = 0.16; /** From so many points on a page is a large one. */ const LARGE = 2_600_000; /** Paper for a light is cut in these steps, so that it is not cut anew for every point more. */ const STEP = 128;
-/** How long the eyes are closed when they blink. */
-const BLINK = 0.05; /** What is further away than this goes out of sight and is seen again where it arrives. */ const SEEN = 64; const PART = 14;
+/** What is further away than this goes out of sight and is seen again where it arrives. */ const SEEN = 64; const PART = 14;
 /** A cube that goes shrinks into its middle; one that comes back grows out of it. */
 const GOES = 0.26; const COMES = 0.3;
 /** The petals fill one after the other: across, and across again. Then they are a cube. */
 const QUARTERS = [[0, 0], [1, 1], [1, 0], [0, 1]] as const; const FILLS = { cross: 0.1, first: 0.12, apart: 0.26, long: 0.24, cube: 1.3, all: 2.6 }; const OPENS = 1.1;
-/** The land wakes: the eyes are there first and still closed, then the mouth, then they open. */
-const WAKES = { eyes: 0.02, mouth: 0.36, open: 0.86, light: 0.8 };
+/** The land wakes: the eyes are there first, then the mouth, and then everybody else. */
+const WAKES = { eyes: 0.02, mouth: 0.36, light: 0.8, all: 1.3 };
 /** How light gets less from its middle on: it is the same for all of them, only larger or smaller. */
 let falls_: HTMLCanvasElement | null = null;
 function falls(): HTMLCanvasElement { if (falls_) return falls_; const made = document.createElement('canvas'); made.width = made.height = 128; const pen = made.getContext('2d'); if (pen) { const wash = pen.createRadialGradient(64, 64, 0, 64, 64, 64); for (const [at, a] of [[0, 1], [0.45, 0.55], [1, 0]] as const) wash.addColorStop(at, `rgb(0 0 0 / ${a})`); pen.fillStyle = wash; pen.fillRect(0, 0, 128, 128); } falls_ = made; return made; }
@@ -83,8 +80,8 @@ export class LandPainter {
   private readonly stands = new Map<number, Stand>(); private order: Stand[] = []; private readonly byAddress = new Map<Address, number>();
   private readonly gone = new Map<number, Gone>(); private readonly petals = new Map<number, Petal>(); private readonly lights = new Map<string, Lit>(); private runs: Run[] = [];
   private under = NaN; private stood: { key: number; from: number } | null = null; private lifted: { key: number; from: number; up: boolean } | null = null; private spot: { place: Place; from: number; on: boolean } | null = null;
-  private readonly dim = new Track(0); private bright: ReadonlySet<string> | null = null; private readonly sad = new Track(0);
-  /** Where the eyes look, across and up; the mouth goes along, a little later. */ private readonly look = { x: new Track(0), y: new Track(0) }; private readonly turnsTo = { x: new Track(0), y: new Track(0) }; private looks: readonly [number, number] = [0, 0]; private glances = 6; private pointed = -99; private winkAt = 3; private shakes = -9; private readonly turns = new Map<Address, number>();
+  private readonly dim = new Track(0); private bright: ReadonlySet<string> | null = null;
+  private readonly turns = new Map<Address, number>();
   private away: Away | null = null; private readonly next = chance(20_261_228); private stale = true; private wasBusy = false; /** Told when money reached somebody. */ arrived: (who: Address) => void = () => undefined; private readonly changes = new Map<number, Change>(); /** Told when somebody became something else: light falls on them. */ changed: (cube: Cube, how: Change['how']) => void = () => undefined; private wokeAt = -9;
   /** One's own wallets are cubes from the moment they are opened, also while there is nothing in them. */ own: ReadonlySet<Address> = new Set();
   /** Whoever stands in front of everybody: the flower. It is painted with them, so that it is never larger or somewhere else than the land under it. */ front: { box: () => Laid | null; lay: (brush: CanvasRenderingContext2D, box: Laid) => void } | null = null; /** Where it was painted last. */ private stoodAt: Laid | null = null;
@@ -138,13 +135,9 @@ export class LandPainter {
   }
   /** It is still the same wallet, but no longer what it was. */
   private become(was: Cube, is: Cube, key: number, t: number) { if (this.quiet || this.own.has(is.address)) return; const how = was.empty && !is.empty ? 'fills' : was.role === 'person' && is.role !== 'person' && !is.empty ? 'opens' : null; if (!how) return; this.changes.set(key, { how, from: t }); this.changed(is, how); if (how !== 'fills') return; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) this.bloom(is.x + dx, is.y + dy, t + FILLS.cube + (dx && dy ? 0.15 : 0.06), 1, 0.5, true); }
-  /** The first time the land is seen it wakes: from now on the face comes as it does in the morning. */
+  /** The first time the land is seen it wakes: whoever comes now comes one after the other, the face first. */
   wakes(t: number) { if (this.quiet) return; this.wokeAt = t; this.again(); }
-  /** Somebody is there already: its eyes open at once. */
-  hurries(t: number) { if (t - this.wokeAt < WAKES.open) { this.wokeAt = t - WAKES.open; this.again(); } }
-  private wakesIn(cube: Place, t: number): number | null { if (t - this.wokeAt > 1.2) return null; const eye = inEye(cube) !== null; const at = eye ? WAKES.eyes + (cube.x < 0 ? cube.x + 6 : cube.x - 1) * 0.045 : MOUTH[`${cube.x} ${cube.y}`] === undefined ? WAKES.light + Math.min(0.7, Math.hypot(cube.x, cube.y) * 0.014) : WAKES.mouth + (cube.x + 2) * 0.045; return Math.max(0, this.wokeAt + at - t); }
-  /** Its eyes close and open once. */
-  winks(t: number, holds = BLINK) { if (this.quiet) return; this.winkAt = t; this.holds = holds; this.again(); } /** How long the eyes stay closed. */ private holds = BLINK;
+  private wakesIn(cube: Place, t: number): number | null { if (t - this.wokeAt > 1.2) return null; const eye = inEye(cube); const at = eye ? WAKES.eyes + (cube.x < 0 ? cube.x + 6 : cube.x - 1) * 0.045 : !MOUTH.has(`${cube.x} ${cube.y}`) ? WAKES.light + Math.min(0.7, Math.hypot(cube.x, cube.y) * 0.014) : WAKES.mouth + (cube.x + 2) * 0.045; return Math.max(0, this.wokeAt + at - t); }
   private leave_(key: number, t: number, wait: number, now = false) { const one = this.stands.get(key); if (!one) return; Object.assign(one, { from: now ? -9 : t + wait, long: 0.24, a: this.level(one, t), b: 0, e: 'dn' as Curve, drop: false }); if (this.byAddress.get(one.cube.address) === key) this.byAddress.delete(one.cube.address); }
   /** Whoever stands outside is not needed any more. One's own stay: the network may not know them yet. */
   forget({ left, right, low, high }: Box) { for (const [key, { cube }] of this.stands) if (cube.x < left || cube.x > right || cube.y < low || cube.y > high) { if (this.own.has(cube.address)) continue; this.stands.delete(key); if (this.byAddress.get(cube.address) === key) this.byAddress.delete(cube.address); } this.sort(); }
@@ -156,7 +149,6 @@ export class LandPainter {
   lay({ x, y }: Place, t: number) { if (this.lifted?.up && this.lifted.key === keyOf(x, y)) this.lifted = { ...this.lifted, from: t, up: false }; this.again(); }
   /** Only these are seen as they are; the others step back into the ground. */
   only(names: ReadonlySet<string> | null, t: number) { if (names) this.bright = names; this.dim.to(t, 0.26, names ? 1 : 0, 'o'); this.again(); }
-  mood(mood: Mood, t: number) { const aim = mood === 'sad' ? 1 : 0; if (this.sad.end === aim) return; this.sad.to(t, 0.34, aim, 'b'); if (aim) this.shakes = t + 0.2; this.again(); }
   mark(place: Place | null, t: number) { if (place) this.spot = { place, from: t, on: true }; else if (this.spot?.on) this.spot = { ...this.spot, from: t, on: false }; this.again(); }
   /** The petals of whoever made a block turn once. */
   turn(who: Address, t: number) { if (!this.quiet && this.find(who)) { this.turns.set(who, t); this.again(); } }
@@ -235,9 +227,9 @@ export class LandPainter {
 
   // Every picture.
   /** Paints when something changed; `fresh` says that whoever stands in front did. Whether there will be more. */
-  draw(t: number, pointer: { x: number; y: number } | null, fresh = false): boolean {
+  draw(t: number, fresh = false): boolean {
     this.eases(t);
-    const { frame, brush, pen, sprites, camera } = this; if (!frame || !brush || !pen || !sprites) return false; const { guest } = this; const moves = camera.step(t) || t < this.swelling; this.near = moves; this.watch(t, pointer); this.hears(guest?.stirs, t); const plays = guest !== null && !guest.rests?.(); const busy = this.busy(t) || moves || plays; const seen = guest && (busy || fresh || this.stale || this.wasBusy) ? guest.seen() : []; if (!busy && !fresh && !this.stale && !this.wasBusy) return false; /** Nobody else has changed: then only so much is painted as the flower needs. */ const only = !busy && !this.stale && !this.wasBusy; this.wasBusy = busy; this.stale = false; const box = this.front?.box() ?? null;
+    const { frame, brush, pen, sprites, camera } = this; if (!frame || !brush || !pen || !sprites) return false; const { guest } = this; const moves = camera.step(t) || t < this.swelling; this.near = moves; this.hears(guest?.stirs, t); const plays = guest !== null && !guest.rests?.(); const busy = this.busy(t) || moves || plays; const seen = guest && (busy || fresh || this.stale || this.wasBusy) ? guest.seen() : []; if (!busy && !fresh && !this.stale && !this.wasBusy) return false; /** Nobody else has changed: then only so much is painted as the flower needs. */ const only = !busy && !this.stale && !this.wasBusy; this.wasBusy = busy; this.stale = false; const box = this.front?.box() ?? null;
     const { ratio } = frame; const { width, height } = this.canvas; const u = frame.cell * camera.z * ratio; const ox = frame.cx * ratio - camera.x * u; const oy = frame.cy * ratio - camera.v * u; this.under_ground(pen, t, ox, oy, u, moves, seen.filter(({ under }) => under));
     brush.setTransform(1, 0, 0, 1, 0, 0); brush.globalAlpha = 1; let part: Part = [0, 0, width, height]; if (only) { const all = [this.stoodAt, box].filter((one) => one !== null); part = all.length ? [Math.floor(Math.min(...all.map(([x]) => x))) - 1, Math.floor(Math.min(...all.map(([, y]) => y))) - 1, Math.ceil(Math.max(...all.map(([x, , w]) => x + w))) + 1, Math.ceil(Math.max(...all.map(([, y, , h]) => y + h))) + 1] : [0, 0, 0, 0]; brush.save(); brush.beginPath(); brush.rect(part[0], part[1], part[2] - part[0], part[3] - part[1]); brush.clip(); } brush.clearRect(0, 0, width, height); if (this.floor.now(t) > 0.5) this.opened(brush, t, ox, oy, u); this.people(brush, t, ox, oy, u, part); if (this.parting) this.gone_(brush, this.parting, ox, oy, u, t); this.guests(brush, seen.filter(({ under }) => !under), ox, oy, u, t); if (guest?.edges) this.edges(brush, guest.edges(), ox, oy, u); this.place(brush, t, ox, oy, u); if (box) this.front?.lay(brush, box); this.stoodAt = box; if (only) brush.restore(); return busy;
   }
@@ -252,23 +244,13 @@ export class LandPainter {
   private turned = false; /** Whether something was gone or under the ground in the last picture. */ private dug = false;
   private busy(t: number): boolean {
     if (this.parting) { if (t - this.parting.from < PARTS.all + PARTS.long + 0.05) return true; this.parting = null; } if (this.guest && t - this.came < HIDES + 0.05) return true;
-    if (this.dim.busy(t) || this.floor.busy(t) || this.sad.busy(t) || this.look.x.busy(t) || this.look.y.busy(t) || this.turnsTo.x.busy(t) || this.turnsTo.y.busy(t) || this.runs.length || this.petals.size > (this.petals.has(this.under) ? 1 : 0) + (this.stood && this.stood.key !== this.under ? 1 : 0) || t - this.shakes < 0.9 || (t > this.winkAt && t < this.winkAt + this.holds + 0.25)) { this.tidy(t); return true; }
-    for (const [key, one] of this.trails) { if (one.gone !== null && t - one.gone > 0.32) this.trails.delete(key); else if (t < one.from + 0.32 || one.gone !== null) return true; } if (t - this.wokeAt < WAKES.open + 0.4) return true; if (this.changes.size) { for (const [key, one] of this.changes) if (t - one.from > FILLS.all) this.changes.delete(key); if (this.changes.size) return true; }
+    if (this.dim.busy(t) || this.floor.busy(t) || this.runs.length || this.petals.size > (this.petals.has(this.under) ? 1 : 0) + (this.stood && this.stood.key !== this.under ? 1 : 0)) { this.tidy(t); return true; }
+    for (const [key, one] of this.trails) { if (one.gone !== null && t - one.gone > 0.32) this.trails.delete(key); else if (t < one.from + 0.32 || one.gone !== null) return true; } if (t - this.wokeAt < WAKES.all) return true; if (this.changes.size) { for (const [key, one] of this.changes) if (t - one.from > FILLS.all) this.changes.delete(key); if (this.changes.size) return true; }
     if (this.away) { if (t - this.away.from < ALL_GONE + 0.1) return true; this.away.before = null; if (!this.away.on) this.away = null; } if (this.lifted && t - this.lifted.from < 0.5) return true; if (this.spot && t - this.spot.from < 0.5) return true; for (const one of this.stands.values()) if (t < one.from + one.long) return true; else if (one.b === 0) this.stands.delete(keyOf(one.cube.x, one.cube.y));
     for (const [key, one] of this.gone) if (t < one.from + COMES || one.again < Infinity) return true; else if (one.b === 0) this.gone.delete(key); for (const [name, one] of this.lights) if (one.lines_.busy(t) || one.glow_.busy(t)) return true; else if (one.gone) this.forgets(name, one); for (const from of this.turns.values()) if (t - from < 1.2) return true;
     for (const one of this.petals.values()) if (one.kept && t - one.from < 0.5) return true; if (this.order.length !== this.stands.size) this.sort(); this.turns.clear(); return false;
   }
   private tidy(t: number) { for (const [key, one] of this.petals) if (!one.kept && t > one.from + one.hold + 0.9) this.petals.delete(key); this.runs = this.runs.filter(({ until, to }) => { if (t < until) return true; this.arrived(to); return false; }); for (const [name, one] of this.lights) if (one.gone && !one.lines_.busy(t) && !one.glow_.busy(t)) this.forgets(name, one); if (this.spot && !this.spot.on && t - this.spot.from > 0.5) this.spot = null; }
-  /** The eyes look to where one points: to either side, up and down, and into the corners. When nobody points they look round by themselves now and then, and they blink. */
-  private watch(t: number, pointer: { x: number; y: number } | null) {
-    if (this.quiet) return; if (t > this.winkAt + this.holds + 0.25) { this.winkAt = t + 3.4 + this.next() * 5; this.holds = BLINK; } const [x, y] = this.cornerOf(0, 0); const cell = (this.frame?.cell ?? 30) * this.camera.z; if (pointer) this.pointed = t;
-    /** Whoever is on the edge of it does not make them go to and fro. */ const aim = (v: number, had: number, far: number) => (v > (had > 0 ? far - 1.4 : far) ? 1 : v < -(had < 0 ? far - 1.4 : far) ? -1 : 0); let next = this.looks;
-    if (pointer) next = [aim((pointer.x - x) / cell, this.looks[0], 7.5), aim((y - pointer.y) / cell, this.looks[1], 5.6)]; else if (t - this.pointed > 1.2 && t > this.glances) { const away = next[0] !== 0 || next[1] !== 0; next = away ? [0, 0] : ([[1, 0], [-1, 0], [1, 1], [-1, 1], [0, 1], [-1, 0]] as const)[Math.floor(this.next() * 6)]; this.glances = t + (away ? 5 + this.next() * 7 : 1.1 + this.next() * 1.3); } else if (t - this.pointed <= 1.2 && !pointer) this.glances = Math.max(this.glances, t + 2.4);
-    if (next[0] === this.looks[0] && next[1] === this.looks[1]) return; const far = Math.abs(next[0] - this.looks[0]) + Math.abs(next[1] - this.looks[1]); /** From one side to the other they close on the way, as eyes do. */ if (far > 1 && t < this.winkAt) { this.winkAt = t; this.holds = 0.02; } this.looks = next; const long = 0.2 + far * 0.05; for (const [track, to] of [[this.look.x, next[0]], [this.look.y, next[1]]] as const) if (track.end !== to) track.to(t + 0.04, long, to, 'io'); for (const [track, to] of [[this.turnsTo.x, next[0]], [this.turnsTo.y, next[1]]] as const) if (track.end !== to) track.to(t + 0.13, long + 0.06, to, 'd');
-  }
-  /** When something happens by itself the next time. As long as one points at something the eyes stay there. */
-  wakesAt(pointed: boolean) { return pointed ? this.winkAt : Math.min(this.winkAt, this.glances); }
-
   private lines(brush: CanvasRenderingContext2D, name: 'cell' | 'lit', ox: number, oy: number, u: number, left: number, top: number, wide: number, high: number, near = false) { const { sprites } = this; const sprite = sprites?.get(name, Math.max(4, u), near); if (!sprite) return; const { image, side } = sprite; const paper = brush.createPattern(image, 'repeat'); if (!paper) return; const k = u / side; paper.setTransform(new DOMMatrix([k, 0, 0, k, (ox % u) - left, (oy % u) - top])); brush.fillStyle = paper; brush.fillRect(0, 0, wide, high); }
   private spotOf({ on, x, y, rx, ry }: Light, ox: number, oy: number, u: number): [number, number, number, number] { const { frame } = this; if (!frame) return [0, 0, 1, 1]; const c = frame.cell * frame.ratio; return on === 'land' ? [ox + x * u, oy + y * u, rx * u, ry * u] : [frame.x0 * frame.ratio + x * c, frame.y0 * frame.ratio + y * c, rx * c, ry * c]; }
   /**
@@ -321,24 +303,21 @@ export class LandPainter {
   /** Cubes of the land that are gone for the guest: they go as those of the page do. */
   private gaps(brush: CanvasRenderingContext2D, all: Iterable<Place & { part: number }>, ox: number, oy: number, u: number) { const { width, height } = this.ground; for (const { x, y, part } of all) { const [a, b] = [Math.round(ox + x * u), Math.round(oy + (-y - 1) * u)]; if (a < -u || b < -u || a > width || b > height) continue; brush.clearRect(a, b, Math.round(u), Math.round(u)); if (part < 1) this.sprite(brush, 'cell', a, b, u, 1 - 0.9 * part, 1 - part); } }
   private people(brush: CanvasRenderingContext2D, t: number, ox: number, oy: number, u: number, [left, top, right, bottom]: Part) {
-    const { gone, bright, away, guest } = this; const { ratio = 1 } = this.frame ?? {}; const dim = this.dim.now(t); const sad = this.sad.now(t); const [lookX, lookY, mouthX, mouthY] = [this.look.x.now(t), this.look.y.now(t), this.turnsTo.x.now(t), this.turnsTo.y.now(t)]; const age = t - this.shakes; const shake = age > 0 && age < 0.9 ? Math.sin(age * 22) * Math.exp(-age * 4.6) * 0.42 : 0; const blink = t - this.winkAt; const shut = Math.max(this.wokeAt < 0 ? 0 : 1 - curve('io', (t - this.wokeAt - WAKES.open) / 0.34), this.quiet || blink < 0 || blink > this.holds + 0.22 ? 0 : blink < 0.09 ? curve('io', blink / 0.09) : blink < 0.09 + this.holds ? 1 : 1 - curve('o', (blink - 0.09 - this.holds) / 0.13));
+    const { gone, bright, away, guest } = this; const { ratio = 1 } = this.frame ?? {}; const dim = this.dim.now(t);
     for (const one of this.order) {
       const { cube } = one; let hides = 1; if (guest?.hides(cube)) { if (away || isFace(cube)) continue; hides = 1 - curve('o', (t - this.came) / HIDES); if (hides <= 0) continue; } let x = ox + cube.x * u; let y = oy + (-cube.y - 1) * u; if (x < left - 2 * u || y < top - 2 * u || x > right + u || y > bottom + u) continue; const level = this.level(one, t); if (level <= 0.002 && one.b === 0) continue; let part = Math.min(1, level * 1.4) * hides;
-      /** Whoever may be eaten holds still. */ const [lx, ly] = !guest && cube.x > -8 && cube.x < 8 ? this.looking(cube, shut, sad, lookX, lookY, mouthX, mouthY) : NOWHERE; const key = keyOf(cube.x, cube.y); const bare = cube.empty && !this.own.has(cube.address); let shrink = 1; let turned_ = 0; part *= this.clearOf(x, y);
+      const key = keyOf(cube.x, cube.y); const bare = cube.empty && !this.own.has(cube.address); let shrink = 1; let turned_ = 0; part *= this.clearOf(x, y);
       if (away) {
         const px = (x + u / 2) / ratio; const py = (y + u / 2) / ratio; const q = this.far(away, t, px, py, Math.abs(key * 7) % 97); if (q >= 1) continue;
         if (q > 0) { if (bare) part *= Math.max(0, 1 - q * 2.4); else if (away.how === 'sweep') { const [kx, ky] = away.to[0]; const d = Math.hypot(px - kx, py - ky) || 1; const k = q * q; x += ((px - kx) / d) * k * u * 9; y += ((py - ky) / d) * k * u * 9; shrink = 1 - 0.94 * k; part *= Math.min(1, (1 - q) * 2); turned_ = (away.on ? -1 : 1) * k * Math.PI * 0.5; } else { let [kx, ky] = away.to[0]; for (const one_ of away.to) if (Math.hypot(one_[0] - px, one_[1] - py) < Math.hypot(kx - px, ky - py)) [kx, ky] = one_; const k = curve('w', q); x += (kx - px) * ratio * k; y += (ky - py) * ratio * k; shrink = q < 0.68 ? 1 - 0.3 * (q / 0.68) : 0.7 - 0.62 * ((q - 0.68) / 0.32); part *= Math.min(1, (1 - q) * 8); } }
-      } else if (gone.size) part *= 1 - this.covered(x + lx * u, y - ly * u, t); if (dim > 0 && !bright?.has(cube.address)) part *= 1 - 0.86 * dim; const lifted = this.lifted?.key === key ? this.lifted : null;
+      } else if (gone.size) part *= 1 - this.covered(x, y, t); if (dim > 0 && !bright?.has(cube.address)) part *= 1 - 0.86 * dim; const lifted = this.lifted?.key === key ? this.lifted : null;
       if (one.drop && one.b > 0 && t < one.from + one.long) y -= (1 - curve('o', (t - one.from) / one.long)) * u * 0.44; const size = (one.b > 0 ? 0.6 + 0.4 * level : 0.4 + 0.6 * level) * shrink;
-      x += lx * u; y -= ly * u; if (sad > 0 && isFace(cube)) { x += shake * u; y += sad * u * 0.12; }
       if (lifted) { const gone_ = lifted.up ? 1 : 1 - curve('o', (t - lifted.from) / 0.2); this.sprite(brush, 'opened', x, y, u, 1, part * gone_); part *= 1 - gone_; }
       const change = lifted ? undefined : this.changes.get(key); if (change && this.changing(brush, change, x, y, u, size, part, t)) continue;
       if (bare) { this.sprite(brush, 'cross', x, y, u, size, part); continue; } const turned = this.turns.get(cube.address); this.sprite(brush, cube.role === 'person' ? 'cube' : 'flower', x, y, u, size, part, turned_ + (turned === undefined ? 0 : curve('io', (t - turned) / 1.1) * Math.PI * 0.5));
     }
   }
-  /** How far a cube of the face is from its own place, while the eyes look or close and the mouth follows. */
-  private looking(cube: Place, shut: number, sad: number, lookX: number, lookY: number, mouthX: number, mouthY: number): Step { const eye = inEye(cube); if (eye !== null) return [lookX, lookY + eye * shut]; const mouth = MOUTH[`${cube.x} ${cube.y}`]; return mouth === undefined ? NOWHERE : [mouthX, mouthY + mouth * sad]; }
-  /** How much of what is seen here lies where cubes of the page are gone: something is written there, and nobody stands in front of it, not even an eye that looks up. */
+  /** How much of what is seen here lies where cubes of the page are gone: something is written there, and nobody stands in front of it. */
   private covered(x: number, y: number, t: number): number {
     const { frame, gone } = this; if (!frame) return 0; const c = frame.cell * frame.ratio; const fx = (x - frame.x0 * frame.ratio) / c; const fy = (y - frame.y0 * frame.ratio) / c; if (Math.abs(this.camera.z - 1) > 0.001) { const hole = gone.get(spotKey(Math.round(fx), Math.round(fy))); return hole ? this.missing(hole, t) : 0; }
     let most = 0; const [c0, r0] = [Math.floor(fx + 0.02), Math.floor(fy + 0.02)]; for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const over = Math.max(0, 1 - Math.abs(fx - c0 - i)) * Math.max(0, 1 - Math.abs(fy - r0 - j)); if (over < 0.04) continue; const hole = gone.get(spotKey(c0 + i, r0 + j)); if (hole) most = Math.max(most, this.missing(hole, t) * Math.min(1, over * 2.4)); } return most;

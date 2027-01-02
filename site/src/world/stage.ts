@@ -13,7 +13,7 @@ import { Camera } from './camera.ts';
 import { Follower } from './follower.ts';
 import { cellsOf, frameOf, sayFrame, spotKey, type Frame, type Hole } from './frame.ts';
 import type { Snake, Reach, World } from './snake.ts';
-import { LandPainter, type Guest, type Leaves, type Light, type Mood } from './land.ts';
+import { LandPainter, type Guest, type Leaves, type Light } from './land.ts';
 
 export type Hit = { place: Place; cube: Cube | null };
 /** So much went from here, or came: it is written beside whoever sent or got it. */
@@ -26,7 +26,7 @@ export type Play = Guest & { /** Its own time, where it goes on with a game that
 export type Side = 'front' | 'behind' | 'room';
 export type Shown = { frame: Frame | null; /** The cube in the middle. */ at: Place; z: number; /** Whether it is on its way. */ moves: boolean; /** The cube under the pointer, once it rests there. */ over: Hit | null; which: Which; side: Side; ready: boolean; /** Something was found and is listed. */ finds: boolean; /** On a phone the words of a wallet are being written. */ writes: boolean; /** On a phone the land is moved by hand, or leads home: whatever can be pressed makes room for it until it rests. */ gives: boolean; /** What went over the land just now. */ sums: readonly Sum[]; /** The land wakes: what stands on every screen comes after the face. */ wakes: boolean; /** Somebody looks over the land from far away: only the name of the page is still there. */ roams: boolean };
 /** Pieces the land is asked for in, and how long nothing has to happen until it rests. */
-const PIECE = 48; const REST = 45; const CLICK = { mouse: 5, touch: 10 };
+const PIECE = 48; const REST = 45; const NAPS = 4000; const CLICK = { mouse: 5, touch: 10 };
 /** So long a finger rests on a cube of a game, in milliseconds, until a flag is meant. */ const LONG = 360;
 /** From so far away one looks over the land, and until so near; and how long nobody has to move it until it comes back to its size. */
 const FAR = { goes: 0.8, comes: 0.92 }; const LOOKS = 1.5;
@@ -65,8 +65,8 @@ class Stage {
     if (!this.host) return; this.follower?.dress(); this.wishes = true; if (this.dresses) return; this.dresses = true;
     try { while (this.wishes) { this.wishes = false; const sprites = await spritesFor(inksOf(), this.game !== null && !isSnake(this.game)); this.painter?.dress(sprites); this.go(); } } catch { window.setTimeout(() => void this.dress(), 1000); } finally { this.dresses = false; }
   }
-  /** The ground changes: the face blinks, and the flower waits until it is over. */
-  closes() { const { painter } = this; if (!painter || this.quiet || !this.seesFace()) return; const t = seconds(); painter.winks(t, 0.12); this.follower?.waits(t + 0.4); this.go(); }
+  /** The ground changes: the flower waits until it is over. */
+  changes() { if (this.quiet || !this.seesFace()) return; this.follower?.waits(seconds() + 0.4); this.go(); }
   private seesFace(): boolean { const { painter } = this; const { frame, which, side } = this.state; if (!painter || !frame || which !== 'land' || side !== 'front' || this.others.size) return false; const [x, y] = painter.cornerOf(0, 0); const far = frame.cell * 6 * painter.camera.z; return x > -far && x < frame.width + far && y > -far && y < frame.height + far; }
   flower(kind: Kind) { this.follower?.be(kind); this.go(); }
 
@@ -86,7 +86,7 @@ class Stage {
   private shy = false; /** Nobody has seen the land yet: it wakes when it is there. */ private asleep = false;
   /** The page begins with the land. Whoever does something meanwhile finds everything where it belongs. */
   private sleeps() { this.asleep = true; this.alone('wakes', true); this.say({ wakes: true }); window.clearTimeout(this.waking); this.waking = window.setTimeout(() => this.wake(), 4000); }
-  wake() { if (!this.state.wakes) return; window.clearTimeout(this.waking); this.asleep = false; this.painter?.hurries(seconds()); this.say({ wakes: false }); this.alone('wakes', false); this.faceLight(); } private waking = 0;
+  wake() { if (!this.state.wakes) return; window.clearTimeout(this.waking); this.asleep = false; this.say({ wakes: false }); this.alone('wakes', false); this.faceLight(); } private waking = 0;
   /** The page goes through the ground, or into the room. */
   goTo(side: Side) { if (side !== this.state.side) { this.hush(); /** Whoever is behind the ground does not see the flower on it; it comes again when the land lies still. */ this.alone('behind', side === 'behind'); this.painter?.bare(side === 'room', seconds()); this.say({ side, over: null }); this.touched = seconds(); this.go(); } }
   private readonly others = new Map<string, { how: Leaves; to: readonly (readonly [number, number])[] }>();
@@ -145,19 +145,12 @@ class Stage {
   nears(place: Place, side = 0): number { const { painter } = this; if (!painter || painter.camera.end.z >= 0.96) return 0; this.fly(place, { side }); return this.quiet ? 0 : 430; }
   /** Nobody moves the land any more: it comes back to its size, and what one looks at stays under the pointer. */
   private returns(t: number) { const { painter, pointer } = this; const { frame } = this.state; if (!painter || !frame) return; const [dx, dv] = pointer ? [(pointer.x - frame.cx) / frame.cell, (pointer.y - frame.cy) / frame.cell] : [0, 0]; const { x, v, z } = painter.camera; if (this.quiet) painter.camera.set(...painter.camera.rest(x + dx / z - dx, v + dv / z - dv), 1); else painter.camera.close(t, 1, dx, dv, 0.5 + Math.abs(Math.log(z)) * 0.3); this.touched = t; this.ask(); this.go(); }
-  /** Somebody was kept, there on the page: the light of the key falls on the ground, and the face winks. */
-  keepsAt(x: number, y: number) { const { frame } = this.state; if (!frame) return; const c = frame.cell; this.light('kept', { on: 'page', x: (x - frame.x0) / c, y: (y - frame.y0) / c, rx: 8.6, ry: 7, lines: 1, glow: 0.14 }, 0.2); window.setTimeout(() => this.light('kept', null, undefined, 0), 700); this.painter?.winks(seconds()); this.go(); }
+  /** Somebody was kept, there on the page: the light of the key falls on the ground. */
+  keepsAt(x: number, y: number) { const { frame } = this.state; if (!frame) return; const c = frame.cell; this.light('kept', { on: 'page', x: (x - frame.x0) / c, y: (y - frame.y0) / c, rx: 8.6, ry: 7, lines: 1, glow: 0.14 }, 0.2); window.setTimeout(() => this.light('kept', null, undefined, 0), 700); this.go(); }
   lift(place: Place) { this.painter?.lift(place, seconds()); this.go(); }
   /** It is back on its place, unless another one was taken up since. */
   lay(place: Place) { this.painter?.lay(place, seconds()); this.go(); }
   only(names: readonly string[] | null) { this.shy = names !== null; this.painter?.only(names && new Set(names), seconds()); this.faceLight(); this.go(); }
-  /** It is the face that says it, so it has to be seen: from far away the land goes there first, and back again when it is over. */
-  mood(mood: Mood) {
-    const { painter } = this; if (!painter) return; painter.mood(mood, seconds()); this.go(); window.clearTimeout(this.sadly);
-    if (mood === 'sad') { this.sadly = window.setTimeout(() => { const { frame, which, side } = this.state; if (!frame || which !== 'land' || side !== 'front' || this.others.size) return; const [x, y] = painter.cornerOf(0, 0); const far = frame.cell * 6 * painter.camera.z; if (x > far && x < frame.width - far && y > far && y < frame.height - far) return; this.left = { ...painter.camera.end }; this.home(); this.led = false; painter.mood('calm', seconds()); painter.mood('sad', seconds() + 0.5); }, 420); return; }
-    const { left } = this; this.left = null; const { end } = painter.camera; if (!left || end.x !== 0 || end.v !== 0) return; if (this.quiet) painter.camera.set(left.x, left.v, left.z); else painter.camera.fly(seconds(), left.x, left.v, left.z); this.touched = seconds(); this.ask();
-  }
-  private sadly = 0; private left: { x: number; v: number; z: number } | null = null;
   mark(place: Place | null) { this.painter?.mark(place, seconds()); this.go(); }
   cornerOf(place: Place): [number, number] { return this.painter?.cornerOf(place.x, place.y) ?? [0, 0]; }
   cubeAt(place: Place) { return this.painter?.cubeAt(place) ?? null; }
@@ -230,8 +223,8 @@ class Stage {
   private go() { if (!this.frame && !this.gone) this.frame = requestAnimationFrame(this.draw); }
   private readonly draw = () => {
     this.frame = 0; const { painter, follower } = this; if (!painter || document.visibilityState === 'hidden') return; const t = seconds(); this.plays(t); if (!this.game && painter.camera.end.z < 1 && !painter.camera.moving && !this.held.size && !follower?.held && t - this.roamed > LOOKS && this.state.side === 'front') this.returns(t);
-    if (follower) follower.calms = t - this.touched > REST - 4; const walks = follower?.step(t) ?? false; const fresh = follower?.paint(t, walks) ?? false; const more = painter.draw(t, this.pointer, fresh); this.tell(t); this.rests(t); for (const tell of this.goers) tell(); if (this.host && follower) { const { seen } = follower; const said = seen ? `${Math.round(seen.x)} ${Math.round(seen.y)}` : ''; if (this.host.dataset.flower !== said) this.host.dataset.flower = said; }
-    if (more || walks || (this.game && !this.game.rests?.()) || this.held.size || (!this.game && painter.camera.end.z < 1)) this.go(); else if (!this.quiet && t - this.touched < REST) this.frame = requestAnimationFrame(this.draw); else if (!this.quiet) { /** It rests until the face blinks or looks round. */ window.clearTimeout(this.naps); this.naps = window.setTimeout(() => this.go(), Math.max(50, (painter.wakesAt(this.pointer !== null) - t) * 1000)); }
+    if (follower) follower.calms = t - this.touched > REST - 4; const walks = follower?.step(t) ?? false; const fresh = follower?.paint(t, walks) ?? false; const more = painter.draw(t, fresh); this.tell(t); this.rests(t); for (const tell of this.goers) tell(); if (this.host && follower) { const { seen } = follower; const said = seen ? `${Math.round(seen.x)} ${Math.round(seen.y)}` : ''; if (this.host.dataset.flower !== said) this.host.dataset.flower = said; }
+    if (more || walks || (this.game && !this.game.rests?.()) || this.held.size || (!this.game && painter.camera.end.z < 1)) this.go(); else if (!this.quiet && t - this.touched < REST) this.frame = requestAnimationFrame(this.draw); else if (!this.quiet) { /** It rests. Now and then the flower still wants to go somewhere. */ window.clearTimeout(this.naps); this.naps = window.setTimeout(() => this.go(), NAPS); }
   };
   private readonly said = { x: NaN, y: NaN, z: NaN };
   /** The place in the middle, and how close one is, when either changes. */

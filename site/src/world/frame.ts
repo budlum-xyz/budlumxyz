@@ -21,13 +21,22 @@ const LARGEST = 34;
 const MOST = 24_000_000;
 const NONE: Edges = { top: 0, right: 0, bottom: 0, left: 0 };
 
+/**
+ * How many points of the screen a cube is wide. As many as it would like, or a
+ * few more or less, so that whole cubes fill the page from one side to the
+ * other: what would be left over at the sides is what one sees as a grid that
+ * lies a little off.
+ */
+function sized(wish: number, wide: number, high: number, most: number): number {
+  const own = Math.max(1, Math.floor(wish + 0.02)); let best = own; let least = Infinity; for (let n = Math.ceil(wish * 0.915); n <= Math.min(most, Math.max(own, Math.min(Math.floor(high / 35.5), Math.floor(wish * 1.07)))); n++) { const rest = wide - 2 * Math.floor(wide / n / 2 + 0.001) * n; const cost = rest / n + Math.abs(n / wish - 1) * 4; if (cost <= least) { least = cost; best = n; } } return best;
+}
 export function frameOf(width: number, height: number, dense: number, edges: Edges = NONE): Frame {
   const ratio = Math.min(2, Math.max(0.25, dense || 1), Math.sqrt(MOST / Math.max(1, width * height))); const wide = width - edges.left - edges.right; const high = height - edges.top - edges.bottom;
   const phone = (wide < 900 && high >= wide * 0.9) || (wide < 640 && high >= 480);
   const wish = phone ? between(Math.min(wide / 15, high / 32), 15, LARGEST) : between(Math.min(wide / 66, high / 37), Math.max(14, Math.min(22.5, high / 26, wide / 54)), LARGEST);
-  const cell = Math.max(1, Math.floor(wish * ratio + 0.02)) / ratio; const columns = 2 * Math.floor(wide / cell / 2 + 0.01); const rows = Math.max(12, Math.floor(high / cell + 0.02));
-  const snap = (v: number) => Math.round(v * ratio) / ratio; const x0 = edges.left + snap((wide - columns * cell) / 2); const y0 = edges.top + (phone ? 0 : snap((high - rows * cell) / 2));
-  const mid = phone ? Math.ceil((4 + rows - 9) / 2) : Math.floor(rows / 2);
+  const cell = (phone ? Math.max(1, Math.floor(wish * ratio + 0.02)) : sized(wish * ratio, Math.round(wide * ratio), high * ratio, LARGEST * ratio)) / ratio; const columns = 2 * Math.floor(wide / cell / 2 + 0.01); const rows = Math.max(12, Math.floor(high / cell + 0.02));
+  const snap = (v: number) => Math.round(v * ratio) / ratio; const x0 = edges.left + snap((wide - columns * cell) / 2); /** The first line of cubes is whole: the grid begins at the upper edge. */ const y0 = edges.top;
+  /** The line that is nearest to the middle of the page. */ const mid = phone ? Math.ceil((4 + rows - 9) / 2) : Math.round(high / 2 / cell);
   return { width, height, ratio, cell, unit: cell / (phone ? DRAWN.phone.unit : DRAWN.wide.unit), columns, rows, x0, y0, mid, cx: x0 + (columns / 2) * cell, cy: y0 + mid * cell, phone };
 }
 /** Written on the root, for everything of the page that stands on the cubes. */

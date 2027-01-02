@@ -14,6 +14,10 @@ test('the flower gets where it wants without setting its foot on anybody', () =>
     let at: Place = { x: 0, y: 0 }; for (const hop of hops(at, way, free)) { assert.ok(between(at, hop).every(free)); at = hop; } assert.deepEqual(at, to); const beside = near(to, at, free, () => true); if (beside) { assert.ok(free(beside)); assert.ok(Math.hypot(beside.x - to.x, beside.y - to.y) > 2); }
   } assert.equal(wayTo({ x: 0, y: 0 }, { x: 5, y: 0 }, ({ x }) => x !== 3 || false, 4), null);
 });
+test('the grid begins at the upper edge with whole cubes, and where it can be it ends whole at both sides', () => {
+  for (const [w, h] of WINDOWS) for (const ratio of [1, 1.25, 1.5, 2, 3]) { const frame = frameOf(w, h, ratio); assert.equal(frame.y0, 0, `${w}x${h} at ${ratio}`); assert.ok(Math.abs(w - 2 * frame.x0 - frame.columns * frame.cell) < 1.01, `${w}x${h} at ${ratio}`); if (!frame.phone) assert.ok(Math.abs(frame.cy - h / 2) <= frame.cell / 2 + 1e-6, `${w}x${h} at ${ratio}: ${frame.cy}`); }
+  for (const [w, h, ratio] of [[1440, 900, 1], [1440, 900, 2], [1536, 864, 1], [1536, 864, 1.25], [1920, 1080, 1], [1600, 900, 1], [1680, 1050, 1], [1728, 1117, 2], [1512, 982, 2], [2560, 1440, 1]] as const) assert.equal(frameOf(w, h, ratio).x0, 0, `${w}x${h} at ${ratio}`);
+});
 const WINDOWS = [[360, 640], [390, 844], [430, 932], [768, 1024], [820, 1180], [844, 390], [932, 430], [1024, 768], [1280, 720], [1366, 657], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440]] as const;
 test('every window is divided into whole cubes on whole points, and the land begins on their lines', () => {
   for (const [w, h] of WINDOWS) for (const ratio of [1, 1.5, 2, 3]) {
