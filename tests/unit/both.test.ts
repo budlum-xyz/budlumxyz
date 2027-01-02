@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import { BUD } from '../../shared/amounts.ts';
 import { Example } from '../../shared/example/network.ts';
 import { HOME, inside, keyOf, TEAM } from '../../shared/land.ts';
-import { Both, isElsewhere } from '../../site/src/net/both.ts';
+import { Both } from '../../site/src/net/both.ts';
 import { Own } from '../../site/src/net/own.ts';
 import { ONE, town, who, type FakeApp } from '../fixtures/app.ts';
 
@@ -14,6 +14,7 @@ beforeEach(async () => {
   const one = await Own.open(async () => ({ ok: false, why: 'away' })); assert.ok(one); own = one; await (own as unknown as { rest: Promise<void> }).rest; made = new Example(() => NOW); land = new Both(made, own);
 });
 afterEach(() => { globalThis.fetch = real; });
+const found = async (words: string, on = land) => (await on.search(words)).flatMap((one) => (one.kind === 'token' ? [[one.token.id, one.token.example ?? false]] : []));
 const again = async () => { const one = await Own.open(async () => ({ ok: false, why: 'away' })); assert.ok(one); await (one as unknown as { rest: Promise<void> }).rest; return new Both(made, one); };
 
 describe('the network and the examples on one land', () => {
@@ -24,8 +25,11 @@ describe('the network and the examples on one land', () => {
   });
   test('a name on the chain belongs to whoever has it, and an example never stands for them', async () => { assert.equal((await land.wallet('ayaz.bud'))?.cube.example, true, 'as long as nobody has it'); app.names.set(who('rosa'), 'ayaz.bud'); const now = await again(); assert.equal((await now.wallet('ayaz.bud'))?.cube.address, who('rosa')); assert.equal((await now.wallet('ayaz.example'))?.cube.example, true); const found = (await now.search('ayaz')).flatMap((one) => (one.kind === 'wallet' ? [one.who.example ?? false] : [])); assert.deepEqual(found, [false, true], 'whoever is real comes first'); });
   test('nothing of an example is among what happens, what is counted or what there is', async () => {
-    const { list } = await land.transfers({}); const people = new Set(app.lots.keys()); assert.ok(list.length && list.every(({ from, to }) => people.has(to) || people.has(from))); assert.deepEqual(await land.status(), await own.status()); const holders = await land.holders(BUD); assert.ok(holders?.holders.every(({ who: one }) => !one.example)); assert.equal(await land.holders('BTC'), null);
-    const tokens = await land.tokens(); assert.deepEqual(tokens.filter((one) => !one.example).map(({ id, price }) => [id, price]), [[BUD, null]]); assert.deepEqual(tokens.filter(isElsewhere).map(({ id }) => id), ['BTC', 'ETH']); assert.deepEqual((await land.search('btc')).filter((one) => one.kind === 'token'), []); assert.ok((await land.search('bud')).some((one) => one.kind === 'token' && !one.token.example));
+    const { list } = await land.transfers({}); const people = new Set(app.lots.keys()); assert.ok(list.length && list.every(({ from, to }) => people.has(to) || people.has(from))); assert.deepEqual(await land.status(), await own.status()); const holders = await land.holders(BUD); assert.ok(holders?.holders.length && !holders.token.example && holders.holders.every(({ who: one }) => !one.example));
+    const tokens = await land.tokens(); assert.deepEqual(tokens.filter((one) => !one.example).map(({ id, price }) => [id, price]), [[BUD, null]]); assert.deepEqual(tokens.filter((one) => one.example).map(({ id }) => id), ['BTC', 'ETH']); assert.deepEqual(await found('bud'), [[BUD, false]], 'BUD is the network’s own, and there once');
+  });
+  test('a token that is not on the network is held by examples, is found, and says that it is an example', async () => {
+    assert.deepEqual(await found('btc'), [['BTC', true]]); const btc = await land.holders('btc'); assert.ok(btc?.token.example && btc.holders.length > 5 && btc.holders.every(({ who: one, amount }) => one.example && BigInt(amount) > 0n)); assert.ok(btc.holders.some(({ who: one }) => one.name === 'merve.example')); assert.equal(await land.holders('nothing'), null);
   });
   test('an example has its own books, and the names and ties in them are examples too', async () => { const beyza = await land.wallet('beyza.example'); assert.deepEqual(beyza?.holdings.map(({ token }) => token), ['BUD', 'ETH', 'BTC']); const { list } = await land.transfers({ who: 'beyza.example' }); assert.ok(list.length > 5); const all = [...new Set(list.flatMap(({ from, to }) => [from, to]))]; assert.ok((await land.cubes(all)).every((one) => one.example)); assert.ok((await land.ties('beyza.example')).every(({ who: one }) => one.example)); });
   test('goods and pictures of both are there, and no number of one is that of another', async () => {
@@ -38,8 +42,8 @@ describe('the network and the examples on one land', () => {
     assert.equal(cubes.length, TEAM.length); assert.ok(!(await named.land(WIDE)).cubes.some(({ address, x, y }) => address === who('rosa') && x === 43 && y === 19), 'and nowhere else');
   });
   test('without a network the land, the team’s cubes and the examples are there, and nothing that is real', async () => {
-    const alone = new Both(made, null); const { cubes } = await alone.land(WIDE); assert.equal(cubes.length, 112); assert.ok(cubes.every((one) => one.example)); assert.equal(await alone.wallet(who('rosa')), null); assert.deepEqual((await alone.transfers({})).list, []); assert.equal(await alone.holders(BUD), null); assert.ok((await alone.tokens()).every((one) => one.example)); assert.deepEqual(await alone.take({ address: 'a'.repeat(64), x: 90, y: 90, at: 1, proof: '' }), { ok: false, why: 'away' }); assert.equal((await alone.apps())[0]?.name, 'Garden');
+    const alone = new Both(made, null); const { cubes } = await alone.land(WIDE); assert.equal(cubes.length, 112); assert.ok(cubes.every((one) => one.example)); assert.equal(await alone.wallet(who('rosa')), null); assert.deepEqual((await alone.transfers({})).list, []); const bud = await alone.holders(BUD); assert.ok(bud?.token.example && bud.holders.length > 50 && bud.holders.every(({ who: one }) => one.example), 'whoever goes behind the ground finds somebody there'); assert.deepEqual(await found('bud', alone), [[BUD, true]]); assert.ok((await alone.tokens()).every((one) => one.example)); assert.deepEqual(await alone.take({ address: 'a'.repeat(64), x: 90, y: 90, at: 1, proof: '' }), { ok: false, why: 'away' }); assert.equal((await alone.apps())[0]?.name, 'Garden');
   });
-  test('while a network is looked for the examples are there, and whatever is asked of it waits for the answer', async () => { let come: (real: Own) => void = () => undefined; const looks = new Both(made, new Promise<Own>((go) => { come = go; })); assert.equal((await looks.land(WIDE)).cubes.length, 112); assert.equal((await looks.wallet('beyza.example'))?.cube.example, true); let said: unknown; const asks = looks.wallet(who('rosa')).then((one) => { said = one?.cube.called; }); await new Promise((later) => { setTimeout(later, 20); }); assert.equal(said, undefined); come(own); await asks; assert.equal(said, 'Rosa'); assert.equal((await own.wallet(who('rosa')))?.holdings[0]?.amount, String(900.5 * ONE)); });
+  test('while a network is looked for the examples are there, and whatever is asked of it waits for the answer', async () => { let come: (real: Own) => void = () => undefined; const looks = new Both(made, new Promise<Own>((go) => { come = go; })); assert.equal((await looks.land(WIDE)).cubes.length, 112); assert.equal((await looks.wallet('beyza.example'))?.cube.example, true); let said: unknown; const asks = looks.wallet(who('rosa')).then((one) => { said = one?.cube.called; }); await new Promise((later) => { setTimeout(later, 20); }); assert.equal(said, undefined); const tokens = await looks.holders(BUD); assert.ok(tokens?.token.example, 'nobody stands before an empty page as long as that takes'); come(own); await asks; assert.equal((await looks.holders(BUD))?.token.example, undefined); assert.equal(said, 'Rosa'); assert.equal((await own.wallet(who('rosa')))?.holdings[0]?.amount, String(900.5 * ONE)); });
 });
 const keyOf_ = ({ x, y }: { x: number; y: number }) => keyOf(x, y);
