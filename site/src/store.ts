@@ -19,7 +19,7 @@ export type View =
   | { at: 'land' } | { at: 'wallet'; who: string; part: Part } | { at: 'transfer'; hash: string; who: string | null } | ({ at: 'map'; who: string } & Went) | ({ at: 'token'; token: string } & Went)
   | { at: 'found'; words: string }
   | { at: 'place'; x: number; y: number } | { at: 'open'; x: number; y: number } | { at: 'known'; x: number | null; y: number | null }
-  | { at: 'go'; /** Whose way is shown. */ id: string | null } | { at: 'market'; price: boolean } | { at: 'ecosystem' } | { at: 'participation' } | { at: 'own' } | { at: Played };
+  | { at: 'go'; /** Whose way is shown. */ id: string | null } | { at: 'market' } | { at: 'ecosystem'; /** Which app stands in the opening; without one, ours. */ id: string | null } | { at: 'participation' } | { at: 'own' } | { at: Played };
 
 const safe = encodeURIComponent; /** Behind the end of the land there is no place. */ const whole = (word: string | undefined) => { const n = word !== undefined && /^-?\d{1,7}$/.test(word) ? heardOf(Number(word)) : null; return n !== null && Math.abs(n) <= FAR ? n : null; }; const spot = (x: number, y: number) => `${saidOf(x)},${saidOf(y)}`;
 /** The way in an address: one after the other, `2:` before whoever did not come from the last one but from the second, and `@1` when it is not the last one that is open. */
@@ -35,8 +35,8 @@ export function onTo({ near, way }: Went, who: string): Went { const all = wayOf
 export function addressOf(view: View): string {
   switch (view.at) {
     case 'land': return ''; case 'wallet': return `wallet/${safe(view.who)}${view.part === 'all' ? '' : `/${view.part}`}`; case 'transfer': return `transfer/${safe(view.hash)}${view.who ? `/${safe(view.who)}` : ''}`; case 'map': return `map/${safe(view.who)}${saidWay(view)}`; case 'token': return `token/${safe(view.token)}${saidWay(view)}`;
-    case 'found': return `search/${safe(view.words)}`; case 'go': return view.id ? `go/${safe(view.id)}` : 'go';
-    case 'place': return `at/${spot(view.x, view.y)}`; case 'open': return `open/${spot(view.x, view.y)}`; case 'known': return view.x === null || view.y === null ? 'known' : `known/${spot(view.x, view.y)}`; case 'market': return view.price ? 'market/price' : 'market'; default: return view.at;
+    case 'found': return `search/${safe(view.words)}`; case 'go': case 'ecosystem': return view.id ? `${view.at}/${safe(view.id)}` : view.at;
+    case 'place': return `at/${spot(view.x, view.y)}`; case 'open': return `open/${spot(view.x, view.y)}`; case 'known': return view.x === null || view.y === null ? 'known' : `known/${spot(view.x, view.y)}`; default: return view.at;
   }
 }
 /** Nothing that has a name is longer than this, and the server is asked for nothing longer. */ const LONG = 120;
@@ -49,7 +49,7 @@ export function readAddress(hash: string): View {
     case 'transfers': return one ? { at: 'wallet', who: one, part: 'transfers' } : land; case 'nfts': return one ? { at: 'wallet', who: one, part: 'nfts' } : { at: 'go', id: null }; case 'nft': return { at: 'go', id: one || null };
     case 'search': return one ? { at: 'found', words: one } : land;
     case 'at': return x !== null && y !== null && x !== undefined && y !== undefined ? { at: 'place', x, y } : land; case 'open': return x !== null && y !== null && x !== undefined && y !== undefined ? { at, x, y } : land; case 'known': return x !== null && y !== null && x !== undefined && y !== undefined ? { at, x, y } : { at, x: null, y: null };
-    case 'go': return { at, id: one || null }; case 'participation': case 'own': case 'game': case 'tetris': case 'mines': case 'ecosystem': return { at }; case 'market': return { at, price: one === 'price' }; default: return land;
+    case 'go': return { at, id: one || null }; case 'participation': case 'own': case 'game': case 'tetris': case 'mines': case 'market': return { at }; case 'ecosystem': return { at, id: one && one !== 'garden' ? one : null }; default: return land;
   }
 }
 /** Back to whoever led to the open one; the way stays. From the first of them to what all of it hangs on. */
@@ -58,7 +58,7 @@ function stepOut({ near, way }: Went): Went { const all = wayOf({ near, way }); 
 export function outOf(view: View): View {
   switch (view.at) {
     case 'wallet': return view.part === 'all' ? { at: 'land' } : { ...view, part: 'all' }; case 'transfer': return view.who ? { at: 'wallet', who: view.who, part: 'transfers' } : { at: 'land' }; case 'map': return view.near ? { ...view, ...stepOut(view) } : { at: 'wallet', who: view.who, part: 'all' }; case 'token': return view.near ? { ...view, ...stepOut(view) } : { at: 'land' };
-    case 'open': return { at: 'place', x: view.x, y: view.y }; case 'known': return view.x === null || view.y === null ? { at: 'own' } : { at: 'place', x: view.x, y: view.y }; case 'market': return view.price ? { at: 'market', price: false } : { at: 'land' }; default: return { at: 'land' };
+    case 'open': return { at: 'place', x: view.x, y: view.y }; case 'known': return view.x === null || view.y === null ? { at: 'own' } : { at: 'place', x: view.x, y: view.y }; default: return { at: 'land' };
   }
 }
 /** `budlum.xyz/papatya.bud` is a wallet as well: whatever stands there is looked for. */

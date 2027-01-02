@@ -1,0 +1,29 @@
+# /etc/systemd/system/garden-node.service, put there by install.sh
+[Unit]
+Description=A validator of the Budlum testnet, beside the server of budlum.xyz
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=budlumxyz
+ExecStart=/opt/budlumxyz/now/garden-node --dir /var/lib/budlumxyz/garden --places /var/lib/budlumxyz/places
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+StateDirectory=budlumxyz budlumxyz/garden budlumxyz/places
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# It looks which addresses this machine has (netlink), and meets the others.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+LockPersonality=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

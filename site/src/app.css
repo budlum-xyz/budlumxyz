@@ -142,6 +142,7 @@ body { background: var(--ground); color: var(--ink); font: 400 15px/1.2 'Bricola
 
 /* Go: whoever had it stands on the way, and is lit when it is there. */
 .stop > .who { transition: opacity .3s var(--out), scale .42s var(--over), box-shadow .3s var(--out); opacity: .2; scale: .86; } .stop.is-passed > .who { opacity: 1; scale: 1; } .stop.is-last.is-passed > .who { box-shadow: 0 0 calc(var(--u) * 60) var(--halo); } .stop-said { position: absolute; left: 50%; translate: -50% 0; display: grid; justify-items: center; opacity: 0; transition: opacity .3s var(--out) .08s; } .stop.is-passed .stop-said { opacity: 1; } .sheet[data-leaves] .stop { animation: goes .18s var(--out) both; }
+.apps-others { display: flex; align-items: center; } .apps-others > div { display: grid; justify-items: center; } .press.apps-other { position: relative; display: grid; justify-items: center; align-content: start; text-align: center; } .apps-other > .app-icon { transition: scale .24s var(--out); } .apps-other:is(:hover, :focus-visible) > .app-icon { scale: 1.05; }
 .go-owner { display: flex; align-items: center; gap: .5em; } .go-owner > i { position: relative; display: block; flex: none; } .go-others { display: flex; } .go-others .picture { inset: 0; } .press:is(:hover, :focus-visible) > .picture { scale: 1.03; }
 
 /* An app stands in an opening of the ground. */

@@ -9,7 +9,7 @@ import type { Found } from '../../../shared/types.ts';
 import { useAsk } from '../net/network.ts';
 import { WORDS } from '../art/drawings.ts';
 import { Picture } from './Picture.tsx';
-import { nameOf, plain, signOf } from '../pictures.ts';
+import { GARDEN, leadsTo, nameOf, plain, signOf } from '../pictures.ts';
 import { back, go, now, useView, type View } from '../store.ts';
 import { placeText, useWords } from '../words.ts';
 import { stage } from '../world/stage.ts';
@@ -20,7 +20,7 @@ import { letters, Mark, Press, Put, tightOf, TokenSign, useFrame, useHoles, useR
 /** Where a found thing leads. */
 export function wayOf(found: Found): View {
   switch (found.kind) {
-    case 'wallet': return { at: 'wallet', who: found.who.name ?? found.who.address, part: 'all' }; case 'token': return { at: 'token', token: found.token.id, near: null }; case 'app': return { at: 'ecosystem' }; case 'nft': return { at: 'go', id: found.nft.id }; case 'transfer': return { at: 'transfer', hash: found.transfer.hash, who: null };
+    case 'wallet': return { at: 'wallet', who: found.who.name ?? found.who.address, part: 'all' }; case 'token': return { at: 'token', token: found.token.id, near: null }; case 'app': return { at: 'ecosystem', id: found.app.id === GARDEN.id ? null : found.app.id }; case 'nft': return { at: 'go', id: found.nft.id }; case 'transfer': return { at: 'transfer', hash: found.transfer.hash, who: null };
     case 'site': return found.who ? { at: 'wallet', who: found.who.name ?? found.who.address, part: 'all' } : { at: 'land' }; case 'place': return found.who ? { at: 'wallet', who: found.who.name ?? found.who.address, part: 'all' } : { at: 'place', ...found.place }; default: return { at: 'land' };
   }
 }
@@ -82,9 +82,9 @@ const isExample = (one: Found) => (one.kind === 'wallet' || one.kind === 'place'
 export function titleOf(one: Found): string { switch (one.kind) { case 'wallet': return nameOf(one.who); case 'token': return one.token.symbol; case 'nft': return one.nft.title; case 'app': return one.app.name; case 'place': return one.who ? nameOf(one.who) : placeText(one.place.x, one.place.y); case 'transfer': return `${one.transfer.hash.slice(0, 8)}…${one.transfer.hash.slice(-8)}`; case 'site': return one.site.title; default: return String(one.block); } }
 function Row({ one, i, phone, row, chosen, onTake }: { one: Found; i: number; phone: boolean; row: number; chosen: boolean; onTake: () => void }) {
   const { t } = useWords(); const frame = useFrame(); if (!frame) return null; const tight = tightOf(frame) * 60; const [x, y, s, tx, ty, big, small, w] = phone ? [48, (row - 3 - i * 2) * 72 + 20, 104, 184, 2, 42, 30, 960] : [1398 + tight, 300 + i * 120 + 18, 84, 1512 + tight, 0, 34, 25, 1020 - tight * 2]; const hold = phone ? 'bl' : 'tc';
-  const who = one.kind === 'wallet' ? one.who : one.kind === 'place' ? one.who : null; const picture = one.kind === 'app' ? signOf(one.app) : null; const under = one.kind === 'wallet' ? placeText(one.who.x, one.who.y) : one.kind === 'place' ? (one.who ? placeText(one.place.x, one.place.y) : t('place')) : t(one.kind === 'token' ? 'token' : one.kind === 'nft' ? 'nft' : one.kind === 'app' ? 'app' : 'transfer'); const inner: CSSProperties = { left: 0, top: 0, width: s * frame.unit, height: s * frame.unit };
+  const who = one.kind === 'wallet' ? one.who : one.kind === 'place' ? one.who : null; const picture = one.kind === 'app' ? signOf(one.app) : null; const under = one.kind === 'wallet' ? placeText(one.who.x, one.who.y) : one.kind === 'place' ? (one.who ? placeText(one.place.x, one.place.y) : t('place')) : one.kind === 'app' ? leadsTo(one.app) ?? t('app') : t(one.kind === 'token' ? 'token' : one.kind === 'nft' ? 'nft' : 'transfer'); const inner: CSSProperties = { left: 0, top: 0, width: s * frame.unit, height: s * frame.unit };
   return <Press hold={hold} x={x} y={y} w={w} h={s} id={`found-${i}`} role="option" aria-selected={chosen} className={`comes${chosen ? ' is-chosen' : ''}`} style={{ '--late': `${0.08 + i * 0.05}s` } as CSSProperties} onClick={onTake}>
-    {one.kind === 'token' || one.kind === 'transfer' ? <span className="found-picture" style={inner}><TokenSign token={one.kind === 'token' ? one.token.id : one.transfer.token} className="fills" /></span> : one.kind === 'nft' ? <span className="found-picture" style={inner}><Picture /></span> : picture ? <span className="found-picture" style={{ ...inner, backgroundImage: `url(${picture})` }} /> : <span className="found-picture" style={inner}><Who cube={who ?? { name: null, empty: one.kind === 'place' }} className="fills" /></span>}
+    {one.kind === 'token' || one.kind === 'transfer' ? <span className="found-picture" style={inner}><TokenSign token={one.kind === 'token' ? one.token.id : one.transfer.token} className="fills" /></span> : one.kind === 'nft' ? <span className="found-picture" style={inner}><Picture /></span> : picture ? <span className="found-picture" style={{ ...inner, backgroundImage: `url(${picture})` }} /> : <span className="found-picture" style={inner}><Who cube={who ?? { name: null, empty: one.kind === 'place', ...(one.kind === 'app' ? { role: 'developer' } : {}) }} className="fills" /></span>}
     <span className="put with-it" style={{ left: (tx - x) * frame.unit, top: ty * frame.unit, gap: big * 0.34 * frame.unit, maxWidth: (w - tx + x) * frame.unit }}><span className="say is-bold cuts" style={{ fontSize: letters(frame, big) }}>{titleOf(one)}</span>{isExample(one) && <span className="say tone-2" style={{ fontSize: letters(frame, small) }}>{`(${t(one.kind === 'nft' ? 'example' : 'exampleWallet')})`}</span>}</span><span className={`put say ${who || one.kind === 'place' ? 'tone-0' : 'tone-2'}`} style={{ left: (tx - x) * frame.unit, top: (ty + (phone ? 58 : 46)) * frame.unit, fontSize: letters(frame, small) }}>{under}</span>
   </Press>;
 }

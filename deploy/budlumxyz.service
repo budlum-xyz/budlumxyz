@@ -1,29 +1,34 @@
-# /etc/systemd/system/budlumxyz.service
+# /etc/systemd/system/budlumxyz.service, put there by install.sh
 [Unit]
 Description=The server of budlum.xyz
-After=network-online.target
-Wants=network-online.target
+After=network-online.target garden-node.service
+Wants=network-online.target garden-node.service
 
 [Service]
 User=budlumxyz
-WorkingDirectory=/opt/budlumxyz
-ExecStart=/usr/bin/node server/src/main.ts
-Environment=BUDLUM_RPC=http://127.0.0.1:8545
+WorkingDirectory=/opt/budlumxyz/now/site
+ExecStart=/opt/budlumxyz/now/node/bin/node --disable-warning=ExperimentalWarning server/src/main.ts
+# The app beside it, and the folder in which it hands on what somebody took on the page.
+Environment=GARDEN=http://127.0.0.1:47613
+Environment=PLACES=/var/lib/budlumxyz/places
 Environment=DATA=/var/lib/budlumxyz/land.sqlite
+# Caddy stands in front: whoever asks is counted, and not Caddy.
 Environment=PROXIES=1
-# Environment=CHAIN_ID=45261
-# Environment=BUDLUM_RPC_KEY_FILE=/etc/budlumxyz/key
 Restart=always
 RestartSec=3
-StateDirectory=budlumxyz
+StateDirectory=budlumxyz budlumxyz/places
+StateDirectoryMode=0700
+# The wallet of the validator is nothing for it.
+InaccessiblePaths=-/var/lib/budlumxyz/garden
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectKernelTunables=yes
+ProtectKernelModules=yes
 ProtectControlGroups=yes
-RestrictAddressFamilies=AF_INET AF_INET6
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 LockPersonality=yes
 CapabilityBoundingSet=
 

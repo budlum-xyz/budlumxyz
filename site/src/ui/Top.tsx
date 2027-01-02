@@ -17,7 +17,7 @@ import { openGarden, thisDevice } from './garden.ts';
 import { holesOf, type Hole } from '../world/frame.ts';
 import { letters, Mark, Press, Put, Say, useFrame, useHoles, useStage, wideOf, Written } from './bits.tsx';
 
-const PLACES = [['go', { at: 'go', id: null }], ['market', { at: 'market', price: false }], ['ecosystem', { at: 'ecosystem' }], ['participation', { at: 'participation' }]] as const satisfies readonly (readonly [string, View])[];
+const PLACES = [['go', { at: 'go', id: null }], ['market', { at: 'market' }], ['ecosystem', { at: 'ecosystem', id: null }], ['participation', { at: 'participation' }]] as const satisfies readonly (readonly [string, View])[];
 type Box = readonly [x: number, y: number, w: number, h: number];
 /** The sparkle, and what comes out of it: everything beside it has the same middle as itself, half a cube above the lines. The words end where it ends. */
 type Menu = { sparkle: Box; cubes: Box; ring: Box; /** Each word: its row, and how wide it can be pressed. */ words: Readonly<Record<(typeof PLACES)[number][0], Box>>; /** How high they are written. */ high: number; holes: readonly Hole[] };

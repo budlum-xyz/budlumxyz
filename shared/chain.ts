@@ -18,7 +18,7 @@ export const kindOf = (type: string): Kind => { const word = /^[A-Za-z]+/.exec(t
 export const gradeOf = (receipt: { finality: string | null; grade: string | null } | null): Grade => { const said = `${receipt?.grade ?? ''} ${receipt?.finality ?? ''}`.toLowerCase(); return /triple/.test(said) ? 'triple' : /dual/.test(said) ? 'dual' : /final/.test(said) ? 'final' : 'block'; };
 
 /** Only pages of the open web are linked to, and nothing that could run in the page. */
-export function linkOf(said: unknown): string | null { if (typeof said !== 'string' || said.length > 400) return null; try { const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(said) ? said : `https://${said}`); return url.protocol === 'https:' && url.hostname.includes('.') && !url.username ? url.href : null; } catch { return null; } }
+export function linkOf(said: unknown): string | null { if (typeof said !== 'string' || said.length > 400) return null; try { const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(said) ? said : `https://${said}`); return url.protocol === 'https:' && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(url.hostname) && !url.username ? url.href : null; } catch { return null; } }
 export const textOf = (said: unknown, most: number) => (typeof said === 'string' ? said.replace(/[\p{C}\u2028\u2029]/gu, '').trim().slice(0, most) : '');
 
 /** `{"budlum":1,"places":` */ const BRINGS = '7b226275646c756d223a312c22706c61636573223a';

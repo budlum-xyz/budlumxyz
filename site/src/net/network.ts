@@ -14,7 +14,6 @@ import { Both } from './both.ts';
 import { hasMet, mayAsk, meets } from './garden.ts';
 import { Http } from './http.ts';
 import { forget, learn } from './known.ts';
-import { Own } from './own.ts';
 
 /** `looks` while nobody knows yet whether a network answers; `none` where none does. */
 export type Reach = 'looks' | 'here' | 'none';
@@ -40,7 +39,7 @@ const server = async (): Promise<Found | null> => Promise.any((await config()).a
 /** What somebody takes goes to the chain by whichever server brings it there. An app only tells. */
 async function pass(claim: Claim): Promise<Taken> { let said: Taken = { ok: false, why: 'away' }; for (const base of (await config()).api) { said = await new Http(base).take(claim); if (said.ok || said.why !== 'away') return said; } return said; }
 /** The Garden on this device, as long as it may be asked. */
-async function near(long: number): Promise<Found | null> { const source = await Own.open(pass, long); return source && { source, status: await source.status() }; }
+async function near(long: number): Promise<Found | null> { const { Own } = await import('./own.ts'); const source = await Own.open(pass, long); return source && { source, status: await source.status() }; }
 const mine = async (): Promise<Found | null> => { const may = await mayAsk(); return may === 'granted' || (may === 'unsupported' && hasMet()) ? near(3000).catch(() => null) : null; };
 /** One's own goes before a server, as long as it does not keep anybody waiting. */
 async function find(): Promise<Found | null> { const own = mine(); const theirs = server(); return await Promise.race([own, new Promise<null>((late) => { window.setTimeout(() => late(null), 1500); })]) ?? await theirs ?? own; }

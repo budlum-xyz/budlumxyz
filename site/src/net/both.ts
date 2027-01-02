@@ -59,11 +59,11 @@ export class Both implements Source {
   }
   async way(nft: string) { return await this.made.way(nft) ?? this.ask((real) => real.way(nft), null); }
   async ways() { return [...await this.ask((real) => real.ways(), []), ...await this.made.ways()]; }
-  /** Garden is there whether the chain counts its uses or not. */
-  async apps(): Promise<App[]> { const real = await this.ask((one) => one.apps(), []); const [made] = await this.made.apps(); return real.some(({ id, name }) => id === GARDEN.id || name === GARDEN.name) || !made ? real : [{ ...made, uses: 0, people: 0 }, ...real]; }
+  /** Garden is there whether the chain counts its uses or not. Whoever registers another one under that name is not it: ours comes first. */
+  async apps(): Promise<App[]> { const real = await this.ask((one) => one.apps(), []); const [made] = await this.made.apps(); return real.some(({ id }) => id === GARDEN.id) || !made ? real : [{ ...made, uses: 0, people: 0 }, ...real]; }
   async search(words: string): Promise<Found[]> {
     const made = (await this.made.search(words)).filter((one) => one.kind !== 'token' && one.kind !== 'app' && !(one.kind === 'wallet' && this.gone.has(one.who.address))); const real = await this.ask((one) => one.search(words), []).catch(() => [] as Found[]); const place = real.find((one) => one.kind === 'place') ?? made.find((one) => one.kind === 'place');
-    if (place?.kind === 'place') { const who = await this.wallet(words).catch(() => null); return [{ ...place, who: who?.cube ?? null }]; } const garden = (await this.apps().catch(() => [] as App[])).filter((app) => app.id === GARDEN.id && !real.some((one) => one.kind === 'app' && one.app.name === app.name) && readAsked(words).plain !== '' && readAsked(app.name).plain.includes(readAsked(words).plain));
+    if (place?.kind === 'place') { const who = await this.wallet(words).catch(() => null); return [{ ...place, who: who?.cube ?? null }]; } const garden = (await this.apps().catch(() => [] as App[])).filter((app) => app.id === GARDEN.id && !real.some((one) => one.kind === 'app' && one.app.id === app.id) && readAsked(words).plain !== '' && readAsked(app.name).plain.includes(readAsked(words).plain));
     return [...garden.map((app): Found => ({ kind: 'app', app })), ...real.map((one): Found => (one.kind === 'wallet' ? { ...one, who: this.ours(one.who) } : one)), ...made];
   }
   block = (height: number) => this.ask((real) => real.block(height), null);
