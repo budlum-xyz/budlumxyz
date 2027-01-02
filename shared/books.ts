@@ -85,7 +85,7 @@ export abstract class Books implements Source {
     const { plain, address, place, block } = readAsked(words); if (!plain) return []; const out: Found[] = [];
     if (address) { const one = this.byAddress.get(address); if (one) return [{ kind: 'wallet', who: one.cube }]; const went = await this.transfer(address); return went ? [{ kind: 'transfer', transfer: went }] : []; }
     if (place) return [{ kind: 'place', place, who: this.byPlace.get(keyOf(place.x, place.y))?.cube ?? null }];
-    for (const token of await this.tokens()) if (!token.example && (token.symbol.toLowerCase().startsWith(plain) || (plain.length > 2 && token.name.toLowerCase().includes(plain)))) out.push({ kind: 'token', token });
+    for (const token of await this.tokens()) if (token.symbol.toLowerCase().startsWith(plain) || (plain.length > 2 && token.name.toLowerCase().includes(plain))) out.push({ kind: 'token', token });
     for (const app of await this.apps()) if (readAsked(app.name).plain.includes(plain)) out.push({ kind: 'app', app });
     const bare = calledOf(plain); const says = (said: string | null | undefined) => { const name = said ? readAsked(said).plain : ''; return name !== '' && (name.startsWith(bare) || (bare.length > 2 && name.includes(bare))); }; const first = ({ cube: { name, called } }: Person) => Number((name ? calledOf(name) === bare : false) || (called ? readAsked(called).plain === bare : false));
     const named = this.people.filter(({ cube }) => says(cube.name) || says(cube.called)).sort((a, b) => first(b) - first(a) || (a.cube.name ?? a.cube.called ?? '').length - (b.cube.name ?? b.cube.called ?? '').length);

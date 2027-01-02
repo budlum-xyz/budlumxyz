@@ -10,7 +10,6 @@ import { brief, BUD, count, parted } from '../../../shared/amounts.ts';
 import type { Cube, Nft, Place, Token, Transfer, Wallet } from '../../../shared/types.ts';
 import { DOTS } from '../art/signs.ts';
 import { learn, useApps, useCubes, useTokens } from '../net/known.ts';
-import { isElsewhere } from '../net/both.ts';
 import { useAsk, useNetwork, useNews, usePages, useReach, useSource } from '../net/network.ts';
 import { calm } from '../own/paint.ts';
 import { GARDEN, nameOf, personOf, plain } from '../pictures.ts';
@@ -166,8 +165,7 @@ function Tokens({ wallet, phone, rows }: { wallet: Shown; phone: boolean; rows: 
 function Held({ token, amount, of, i, phone, step }: { token: Token; amount: string; of: string; i: number; phone: boolean; step: number }) {
   const frame = useFrame(); const { language } = useWords(); const part = `${of} ${token.id}`; const { box, flown } = useParts<HTMLDivElement>(part); const [n, rest] = parted(brief(amount, token.decimals, language)); const s = phone ? 96 : 76; const turn = Math.min(i, 9) * 0.05; if (!frame) return null;
   const line = <span className="token-row"><span className={`${flown ? 'rolls-in' : 'comes'} token-big`} style={{ width: `calc(var(--u) * ${s})`, height: `calc(var(--u) * ${s})`, ...late(0.06 + turn) }}><TokenSign token={token.id} /></span><span data-part={part} className={flown ? 'amount' : 'amount rises'} style={{ ...late(0.12 + turn), gap: `calc(var(--u) * ${phone ? 22 : 18})` }}><Digits value={n} high={phone ? 72 : 48} /><span className="say tone-2" style={{ fontSize: letters(frame, phone ? 36 : 28) }}>{`${rest}${rest ? ' ' : ''}${token.symbol}`}</span></span></span>; const said = `${n} ${rest} ${token.symbol}`;
-  /** What is not on the network yet has no page: it is only seen here, in an example. */
-  return <div ref={box} role="listitem" className="line-row" style={{ height: step * frame.unit }}>{isElsewhere(token) ? <div className="put token-line fills" role="img" aria-label={said}>{line}</div> : <Press className="token-line fills" aria-label={said} onClick={() => go({ at: 'token', token: token.id, near: null })}>{line}</Press>}</div>;
+  return <div ref={box} role="listitem" className="line-row" style={{ height: step * frame.unit }}><Press className="token-line fills" aria-label={said} onClick={() => go({ at: 'token', token: token.id, near: null })}>{line}</Press></div>;
 }
 /** The pictures somebody has, two beside each other under the head, as on his page 42:22500. One that is pressed shows the way it went. */
 function Nfts({ owner, phone, rows }: { owner: string; phone: boolean; rows: number }) {
