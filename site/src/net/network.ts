@@ -38,9 +38,11 @@ async function answers(base: string): Promise<Found> { const source = new Http(b
 const server = async (): Promise<Found | null> => Promise.any((await config()).api.map(answers)).catch(() => null);
 /** What somebody takes goes to the chain by whichever server brings it there. An app only tells. */
 async function pass(claim: Claim): Promise<Taken> { let said: Taken = { ok: false, why: 'away' }; for (const base of (await config()).api) { said = await new Http(base).take(claim); if (said.ok || said.why !== 'away') return said; } return said; }
+/** The Garden on this device answered while this page is open: then it is asked again without another word, when the month is over or it was away. */
+let answered = false;
 /** The Garden on this device, as long as it may be asked. */
-async function near(long: number): Promise<Found | null> { const { Own } = await import('./own.ts'); const source = await Own.open(pass, long); return source && { source, status: await source.status() }; }
-const mine = async (): Promise<Found | null> => { const may = await mayAsk(); return may === 'granted' || (may === 'unsupported' && hasMet()) ? near(3000).catch(() => null) : null; };
+async function near(long: number): Promise<Found | null> { const { Own } = await import('./own.ts'); const source = await Own.open(pass, long); answered = true; return source && { source, status: await source.status() }; }
+const mine = async (): Promise<Found | null> => { const may = answered ? 'granted' : await mayAsk(); return may === 'granted' || (may === 'unsupported' && hasMet()) ? near(3000).catch(() => null) : null; };
 /** One's own goes before a server, as long as it does not keep anybody waiting. */
 async function find(): Promise<Found | null> { const own = mine(); const theirs = server(); return await Promise.race([own, new Promise<null>((late) => { window.setTimeout(() => late(null), 1500); })]) ?? await theirs ?? own; }
 
