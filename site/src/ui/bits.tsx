@@ -1,8 +1,9 @@
 /** Small parts that many places of the page are made of. */
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ComponentProps, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import type { Cube } from '../../../shared/types.ts';
 import { DIGITS, PETALS, type Drawing } from '../art/drawings.ts';
 import { RIBBON, SIGNS } from '../art/signs.ts';
+import { Filled, KEY, NAME, type Full } from '../own/Filled.tsx';
 import { calm } from '../own/paint.ts';
 import { personOf, tokenSign } from '../pictures.ts';
 import { useWords } from '../words.ts';
@@ -72,9 +73,15 @@ export const useExample = () => { const { t } = useWords(); return `(${t('exampl
 export function Tells({ cube, size }: { cube: Partial<Pick<Cube, 'example'>> | null | undefined; size: number }) { const frame = useFrame(); const said = useExample(); return cube?.example && frame ? <span className="says-so" style={{ fontSize: letters(frame, size) }}>{said}</span> : null; }
 
 /** A picture of his with its own light or shadow round it, which reaches over its edge. The small signs are his outlines: their line lies outside of them. */
-export type MarkName = 'sparkle' | 'sparkle-open' | 'key' | SignName_;
-type SignName_ = 'plus' | 'cross' | 'send' | 'word'; const SIGNED: Readonly<Record<SignName_, string>> = { plus: SIGNS.sparkle, cross: SIGNS.cross, send: SIGNS.send, word: SIGNS.word };
-export const Mark = ({ name, className = '' }: { name: MarkName; className?: string }) => (name in SIGNED ? <svg className={`mark sign is-${name} ${className}`} viewBox="0 0 100 100" aria-hidden="true"><path d={SIGNED[name as SignName_]} /></svg> : <i className={`mark is-${name} ${className}`} aria-hidden="true" />);
+export const Mark = ({ name }: { name: 'word' }) => <svg className={`mark sign is-${name}`} viewBox="0 0 100 100" aria-hidden="true"><path d={SIGNS[name]} /></svg>;
+/** What is full at rest as well, as his menu is on budlum.com: the plus beside the search and the half of it that sends, the sparkle that is the menu here, his key and his name. Pressed, each is only its edge for a moment and fills again. */
+const star = (d: string): Full => ({ box: [100, 100], all: [d], light: 'light-soft' }); const FULL = { plus: star(SIGNS.sparkle), sparkle: star(SIGNS.sparkle), send: star(SIGNS.send), key: KEY, name: NAME } as const satisfies Record<string, Full>;
+/** `times` counts the presses, or how often it turned. */
+export const Body = ({ name, times = 0 }: { name: keyof typeof FULL; times?: number }) => <Filled name={name} of={FULL[name]} times={times} />;
+/** One that is pressed: its picture is told so. */
+export function Filling({ name, turned, children, onClick, ...rest }: { name: keyof typeof FULL; /** It is another one now, whoever did it. */ turned?: boolean } & ComponentProps<typeof Press>) {
+  const [times, setTimes] = useState(0); const had = useRef(turned); useEffect(() => { if (had.current === turned) return; had.current = turned; setTimes((n) => n + 1); }, [turned]); return <Press {...rest} onClick={(event) => { if (turned === undefined) setTimes((n) => n + 1); onClick?.(event); }}><Body name={name} times={times} />{children}</Press>;
+}
 /** The ribbon that hangs from a book: whoever is kept has a full one. */
 export const Ribbon = ({ full }: { full: boolean }) => <svg className={`ribbon${full ? ' is-full' : ''}`} viewBox="-3 -3 22 40" aria-hidden="true"><path className="ribbon-line" d={RIBBON} /><path className="ribbon-full" d={RIBBON} /></svg>;
 export const Way = ({ out }: { out: boolean }) => <i className={`way ${out ? 'is-out' : 'is-in'}`} aria-hidden="true" />;

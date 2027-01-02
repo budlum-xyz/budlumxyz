@@ -16,7 +16,7 @@ import { placeText, useWords } from '../words.ts';
 import { stage } from '../world/stage.ts';
 import type { Hole } from '../world/frame.ts';
 import { pressed } from './flies.ts';
-import { letters, Mark, Press, Put, Say, tightOf, TokenSign, useFrame, useHoles, useRaised, useStage, wideOf, Who, Written } from './bits.tsx';
+import { Filling, letters, Press, Put, Say, tightOf, TokenSign, useFrame, useHoles, useRaised, useStage, wideOf, Who, Written } from './bits.tsx';
 
 /** Where a found thing leads. */
 export function wayOf(found: Found): View {
@@ -63,13 +63,13 @@ export function Search() {
   const hold = phone ? 'bc' : 'tc'; const [fx, fy, fw, fh] = place.field; const hint = { fontSize: letters(frame, 30) };
   return <div className={`find stands is-down${words ? ' is-written' : ''}${open || writes ? ' is-open' : ''}`} role="search">
     <div style={up ? { translate: `0 ${-up * frame.cell}px` } : undefined} className="find">
-      <Press hold={hold} x={place.plus[0]} y={place.plus[1]} w={place.plus[2]} h={place.plus[2]} className={`turns${steps ? ' is-on' : ''}`} aria-label={t(steps ? 'back' : 'behind')} onClick={step}><Mark name="plus" /><Mark name="cross" /><span className="says is-left" style={hint}>{t(steps ? 'back' : 'behind')}</span></Press>
+      <Filling name="plus" turned={steps} hold={hold} x={place.plus[0]} y={place.plus[1]} w={place.plus[2]} h={place.plus[2]} className={`turns${steps ? ' is-on' : ''}`} aria-label={t(steps ? 'back' : 'behind')} onClick={step}><span className="says is-left" style={hint}>{t(steps ? 'back' : 'behind')}</span></Filling>
       {!words && <Put hold={hold} x={place.word[0]} y={place.word[1]} w={place.word[2]} h={place.word[3]} className="find-word">{phone && view.at === 'land' ? <Here /> : <Written one={WORDS.search} />}</Put>}
       <FieldAt x={fx} y={fy} w={fw} h={fh} hold={hold}><input ref={field} type="text" inputMode="search" enterKeyHint="search" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={120} value={words} style={{ inset: 0, width: '100%', fontSize: Math.max(phone ? 16 : 13, letters(frame, phone ? 40 : 32)) }} aria-label={t('search')} role="combobox" aria-expanded={open} aria-controls="found" aria-activedescendant={at >= 0 ? `found-${at}` : undefined}
         onFocus={(event) => { setWrites(true); const { currentTarget } = event; if (said) requestAnimationFrame(() => currentTarget.select()); }} onBlur={() => setWrites(false)} onChange={(event) => { eager.current = null; setWords(event.target.value); setTyped(true); }}
         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); send(); } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (view.at === 'found') back(); setWords(shownOf(now())); setTyped(false); event.currentTarget.blur(); } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && rows.length) { event.preventDefault(); setAt((had) => (had + (event.key === 'ArrowDown' ? 1 : -1) + rows.length + (had < 0 && event.key === 'ArrowUp' ? 1 : 0)) % rows.length); } }} /></FieldAt>
       {made && <Say hold={hold} x={fx + fw / 2 + wideOf(said, phone ? 40 : 32, frame) / 2 + (phone ? 14 : 12)} y={fy + fh / 2} size={phone ? 30 : 25} tone={2} className="field-says fades">{`(${t('example')})`}</Say>}
-      <Press hold={hold} x={place.send[0]} y={place.send[1]} w={place.send[2]} h={place.send[2]} aria-label={t('send')} onClick={send}><Mark name="send" /><span className="says is-right" style={hint}>{t('send')}</span></Press>
+      <Filling name="send" hold={hold} x={place.send[0]} y={place.send[1]} w={place.send[2]} h={place.send[2]} aria-label={t('send')} onClick={send}><span className="says is-right" style={hint}>{t('send')}</span></Filling>
     </div>
     {turns && <Put hold={phone ? 'bl' : 'tc'} {...(phone ? { x: 48, y: (row - 3) * 72 + 20, w: 104, h: 104 } : { x: 1398 + tight, y: 318, w: 84, h: 84 })} className="turning comes"><i className="who is-cube fills" /></Put>}
     <div id="found" role="listbox" aria-label={t('results')} className="found">{rows.map((one, i) => <Row key={keyOf(one)} one={one} i={i} phone={phone} row={row} chosen={at === i} onTake={() => take(one)} />)}</div>

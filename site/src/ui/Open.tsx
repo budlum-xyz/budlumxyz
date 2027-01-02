@@ -18,7 +18,7 @@ import { addressIn, connect, openGarden, thisDevice } from './garden.ts';
 import { stage } from '../world/stage.ts';
 import type { Frame, Hole } from '../world/frame.ts';
 import { pointOf } from '../world/frame.ts';
-import { letters, Mark, Petals, place, Press, Put, useEmpty, useFrame, useHoles, useLeaving, useLight, useRaised } from './bits.tsx';
+import { Filling, letters, Petals, place, Press, Put, useEmpty, useFrame, useHoles, useLeaving, useLight, useRaised } from './bits.tsx';
 
 const late = (s: number) => ({ '--late': `${s}s` }) as CSSProperties;
 /** Where the words stand: column and row of the drawing, six along each petal. */
@@ -112,9 +112,9 @@ export function KnownSheet({ x, y }: { x: number | null; y: number | null }) {
   return <><Cross words={words.map((_, i) => said(i))} at={writes ? at : -1} full={fullOf(words.map((one, i) => (i === at && writes && text !== one ? null : one || null)))} shakes={wrong > 0} waits={busy} done={done} half={half} lift={lift} />
     <div className="seed-field put" style={phone ? place(frame, 'mc', 36, 288 + lift * 72, 1008, 1224) : place(frame, 'mc', 780, (6 + rowsOf(frame)[0]) * 60, 2340, (23 + rowsOf(frame)[1] - rowsOf(frame)[0]) * 60)} onClick={choose} />
     <div className={`find${over ? ' is-written is-open' : ''}`} style={raised}>
-      {over && <Press hold="bl" x={36} y={1944} w={72} h={72} className="turns is-on" aria-label={t('back')} onClick={back}><Mark name="plus" /><Mark name="cross" /></Press>}
+      {over && <Filling name="plus" hold="bl" x={36} y={1944} w={72} h={72} className="turns is-on" aria-label={t('back')} onClick={back} />}
       <div className={`put${over ? '' : ' seed-hides'}`} style={over ? place(frame, 'bl', 132, 1944, 816, 72) : place(frame, 'mc', phone ? 540 : 1950, phone ? 864 : 1050, 2, 2)}><input ref={field} type="text" value={text} style={{ inset: 0, width: '100%', fontSize: Math.max(16, letters(frame, 40)) }} aria-label={t('words')} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="next" data-testid="known" onFocus={() => setAmong(true)} onBlur={() => setAmong(false)} onChange={(event) => write(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); put(text); } else if (event.key === 'Backspace' && !text && at > 0) { event.preventDefault(); setAt(at - 1); setText(words[at - 1]); } }} /></div>
-      {over && <Press hold="bl" x={972} y={1944} w={72} h={72} aria-label={t('send')} onMouseDown={stays} onClick={() => put(text)}><Mark name="send" /></Press>}
+      {over && <Filling name="send" hold="bl" x={972} y={1944} w={72} h={72} aria-label={t('send')} onMouseDown={stays} onClick={() => put(text)} />}
     </div>
     {near.length > 0 && <ul className="pool" aria-label={t('words')} style={raised}>{near.map((word, i) => <li key={word}><Press className="button is-quiet is-centred comes" style={{ ...place(frame, 'bl', 196 + i * 344, 1748, 320, 96), fontSize: letters(frame, 40), ...late(i * 0.03) }} onMouseDown={stays} onClick={(event) => { flies(at, event.currentTarget); put(word); }}>{word}</Press></li>)}</ul>}
     {!over && !busy && !done && <Connects phone={phone} frame={frame} place={x !== null && y !== null ? spot : null} />}

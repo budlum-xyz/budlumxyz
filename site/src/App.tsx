@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { brief } from '../../shared/amounts.ts';
 import { numberOf } from '../../shared/chance.ts';
 import { edges, onChange, onWear } from './look/look.ts';
+import { Light } from './own/Filled.tsx';
 import { kindOf } from './own/living.ts';
 import { Pointers } from './own/Pointers.tsx';
 import { useTokens } from './net/known.ts';
@@ -38,5 +39,5 @@ export function App() {
   const { language } = useWords(); useEffect(() => { const said = saidOf(view) || (view.at === 'own' || isPlayed(view.at) ? say(view.at) : view.at === 'land' || view.at === 'known' ? '' : view.at); document.title = said ? `${said.length > 40 ? `${said.slice(0, 8)}…${said.slice(-6)}` : said} · Budlum` : say('title'); }, [view, language]);
   useEffect(() => { stage.keep(wallets.filter((one) => one.mine).map(({ address, name, x, y, role }) => ({ address, name, x, y, role: role ?? 'person', empty: true, claimed: true }))); }, [wallets]);
   const first = wallets[0]?.address; const kind = useMemo(() => (first ? kindOf(numberOf(first)) : { n: 8 as const, tint: 'white' as const }), [first]); useEffect(() => { stage.flower(kind); }, [kind]);
-  return <><div className={`sky${wakes ? ' is-waking' : ''}`} data-side={side} /><Land />{frame && <main className={`page is-${view.at}${gives ? ' gives' : ''}${roams ? ' roams' : ''}${wakes ? ' is-waking' : ''}`}><h1 className="hush">Budlum</h1><Sums /><Pointed /><Behind /><Opened /><Top /><Search /></main>}<Pointers /></>;
+  return <><Light /><div className={`sky${wakes ? ' is-waking' : ''}`} data-side={side} /><Land />{frame && <main className={`page is-${view.at}${gives ? ' gives' : ''}${roams ? ' roams' : ''}${wakes ? ' is-waking' : ''}`}><h1 className="hush">Budlum</h1><Sums /><Pointed /><Behind /><Opened /><Top /><Search /></main>}<Pointers /></>;
 }

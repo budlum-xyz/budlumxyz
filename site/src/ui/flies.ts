@@ -47,7 +47,7 @@ export function goesToKey(done: (x: number, y: number) => void) {
   const copy = head.cloneNode(true) as HTMLElement; copy.removeAttribute('data-testid'); copy.setAttribute('aria-hidden', 'true'); puts(copy, from); copy.style.transformOrigin = '50% 50%'; page.append(copy);
   copy.querySelector('.head-body')?.animate([{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(540deg)' }], { duration: 950, easing: 'cubic-bezier(.45,0,.55,1)', fill: 'both' });
   const way = copy.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.9 }, { transform: `translate(${x - from.left - from.width / 2}px, ${y - from.top - from.height / 2}px) scale(.16)`, opacity: 0 }], { duration: 950, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'forwards' });
-  void way.finished.then(() => { copy.remove(); const mark = key.querySelector<HTMLElement>('.mark'); mark?.animate([{ rotate: '0deg', scale: 1 }, { rotate: '-10deg', scale: 1.14, offset: 0.24, easing: 'cubic-bezier(.34,1.45,.5,1)' }, { rotate: '0deg', scale: 1 }], { duration: 640, easing: 'cubic-bezier(.23,1,.32,1)' }); done(x, y); }, () => copy.remove());
+  void way.finished.then(() => { copy.remove(); const mark = key.querySelector<SVGElement>('.filled'); mark?.animate([{ rotate: '0deg', scale: 1 }, { rotate: '-10deg', scale: 1.14, offset: 0.24, easing: 'cubic-bezier(.34,1.45,.5,1)' }, { rotate: '0deg', scale: 1 }], { duration: 640, easing: 'cubic-bezier(.23,1,.32,1)' }); done(x, y); }, () => copy.remove());
 }
 
 /** A second one of the head goes to the middle of the page behind the ground, and what comes round there is the sparkle; or it comes back from there and lies down on the first. */
