@@ -2,18 +2,20 @@
  * What stands on every screen: the name, the sparkle and the key. They lie on
  * the cubes, and none of them needs a place of its own. The sparkle opens the
  * menu: on one side of it are the colours, as Garden 1.2 has them, and under
- * it the four words. As long as the network is an example, it says so.
+ * it the four words. Where no network can be reached the page says so, and a
+ * press connects it with the visitor's own Garden.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { MENU } from '../art/menu.ts';
 import { CubesOf, Ring } from '../look/Choose.tsx';
 import { putOn, useLook } from '../look/look.ts';
-import { useSource } from '../net/network.ts';
+import { connects, useReach } from '../net/network.ts';
 import { go, useView, type View } from '../store.ts';
 import { useWords } from '../words.ts';
 import { stage } from '../world/stage.ts';
+import { openGarden, thisDevice } from './garden.ts';
 import { holesOf, type Hole } from '../world/frame.ts';
-import { letters, Mark, Press, Put, Say, useFrame, useHoles, useStage, Written } from './bits.tsx';
+import { letters, Mark, Press, Put, Say, useFrame, useHoles, useStage, wideOf, Written } from './bits.tsx';
 
 const PLACES = [['go', { at: 'go', id: null }], ['market', { at: 'market', price: false }], ['ecosystem', { at: 'ecosystem' }], ['participation', { at: 'participation' }]] as const satisfies readonly (readonly [string, View])[];
 type Box = readonly [x: number, y: number, w: number, h: number];
@@ -31,12 +33,13 @@ const PHONE: Menu = {
 const UNDER = { wide: { sparkle: [[61, 1, 2, 2]], key: [[30, 32, 4, 3]] }, phone: { sparkle: [[13, 2, 2, 2]], key: [[5, 28, 6, 3]] } } as const;
 
 export function Top() {
-  const source = useSource(); const frame = useFrame(); const view = useView(); const { t } = useWords(); const phone = frame?.phone ?? false; const own = view.at === 'own'; const gives = useStage((shown) => shown.gives); useHoles('top', gives || !phone ? null : [['bl', [[1, 27, 14, 1]]]]);
-  /** That it is an example can be read as well: no petals are open behind it, and nobody stands before it. */ const example = source?.example ? t('example') : '';
-  useEffect(() => { if (!frame) return; const { sparkle, key } = UNDER[phone ? 'phone' : 'wide']; const long = Math.ceil((example.length * letters(frame, phone ? 32 : 26) * 0.52) / frame.cell + 0.2); const said = example ? holesOf(frame, phone ? 'bl' : 'br', phone ? [[1, 29, long, 2]] : [[63 - long, 33, long, 2]]) : []; stage.keepOff('marks', [...holesOf(frame, 'tr', sparkle), ...said]); stage.keepOff('stands', [...holesOf(frame, 'bc', key), ...(phone ? holesOf(frame, 'bl', [[1, 27, 14, 1]]) : []), ...said]); return () => { stage.keepOff('marks', null); stage.keepOff('stands', null); }; }, [frame, phone, example]); if (!frame) return null;
+  const reach = useReach(); const frame = useFrame(); const view = useView(); const { t } = useWords(); const phone = frame?.phone ?? false; const own = view.at === 'own'; const gives = useStage((shown) => shown.gives); useHoles('top', gives || !phone ? null : [['bl', [[1, 27, 14, 1]]]]);
+  /** Nobody stands before what is said there, and no petals are open behind it. On a phone it is on both sides of the key. */ const [waits, setWaits] = useState(false); const none = reach === 'none'; const size = phone ? 32 : 26; const away = none ? t('away') : ''; const link = none ? t(waits ? 'gardenWaits' : 'link') : '';
+  useEffect(() => { if (!frame) return; const { sparkle, key } = UNDER[phone ? 'phone' : 'wide']; const long = (said: string) => Math.ceil((wideOf(said, size, frame) * frame.unit) / frame.cell + 0.2); const said = !away ? [] : phone ? [...holesOf(frame, 'bl', [[1, 29, long(away), 2]]), ...holesOf(frame, 'br', [[15 - long(link), 29, long(link), 2]])] : holesOf(frame, 'br', [[63 - long(`${away}    ${link}`), 33, long(`${away}    ${link}`), 2]]); stage.keepOff('marks', [...holesOf(frame, 'tr', sparkle), ...said]); stage.keepOff('stands', [...holesOf(frame, 'bc', key), ...(phone ? holesOf(frame, 'bl', [[1, 27, 14, 1]]) : []), ...said]); return () => { stage.keepOff('marks', null); stage.keepOff('stands', null); }; }, [frame, phone, away, link]); if (!frame) return null;
+  /** The browser asks whether this page may speak with the device. Where no Garden answers there, it is opened, or its page is. */ const connect = () => { if (waits) return; setWaits(true); void (thisDevice() === 'iphone' ? Promise.resolve(false) : connects()).then((is) => { setWaits(false); if (!is) openGarden(); }); };
   return <><div className="stands is-up is-name"><Press hold="tc" {...(phone ? { x: 342, y: 156, w: 396, h: 48 } : { x: 1710, y: 66, w: 420, h: 51 })} className="name" aria-label={t('home')} onClick={() => { go({ at: 'land' }); stage.home(); }}><i className="logo" /></Press></div>
     <div className="stands is-up"><Sparkle /></div><div className="stands is-down">
-    {source?.example && <Say hold={phone ? 'bl' : 'br'} x={phone ? 48 : 3780} y={phone ? 2160 : 2039} size={phone ? 32 : 26} tone={3} className={`tells${phone ? '' : ' is-right'}`}>{example}</Say>}
+    {none && (phone ? <><Say hold="bl" x={48} y={2160} size={size} tone={2} className="tells">{away}</Say><Press hold="br" x={1032} y={2160} className="say tone-0 tells is-right" style={{ fontSize: letters(frame, size) }} onClick={connect}>{link}</Press></> : <Put hold="br" x={3780} y={2039} className="tells is-right tells-row" style={{ fontSize: letters(frame, size) }}><span className="say tone-2">{away}</span><Press className="say tone-0" onClick={connect}>{link}</Press></Put>)}
     <Press hold="bc" {...(phone ? { x: 456, y: 2119, w: 168, h: 81 } : { x: 1856, y: 2008, w: 128, h: 62 })} className={`lock${own ? ' is-open' : ''}`} aria-label={t('own')} aria-pressed={own} onClick={() => go(own ? { at: 'land' } : { at: 'own' })}><Mark name="key" />{!own && <span className="says is-right" style={{ fontSize: letters(frame, 30) }}>{t('own')}</span>}</Press></div>
   </>;
 }

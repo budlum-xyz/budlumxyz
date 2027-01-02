@@ -1,6 +1,6 @@
 /** The questions of the page, over HTTP: every path, what may stand in it, and how often somebody may ask. */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { Live } from '../../shared/types.ts';
+import type { Live, Taken } from '../../shared/types.ts';
 import { FAR } from '../../shared/land.ts';
 import type { Answers } from './answer.ts';
 import { type Places, readClaim } from './places.ts';
@@ -21,8 +21,10 @@ class Buckets {
   sweep(now = Date.now()): void { for (const [who, { left, at }] of this.all) if (left + ((now - at) / 1000) * this.each >= this.most) this.all.delete(who); }
 }
 
-export type Serves = { answers: Answers; places: Places; watch: (tell: (live: Live) => void) => () => void; /** Whether the node still answers. */ well: () => { ok: boolean; block: number; heard: number }; proxies?: number; say?: (text: string) => void };
-export function serve({ answers, places, watch, well, proxies = 0, say = () => undefined }: Serves): { server: Server; close: () => Promise<void> } {
+/** What is answered out of is read anew for each question: every month it is another. */
+export type Serves = { /** `null` as long as there is no chain to answer out of. */ answers: Answers | null; places: Places | null; watch: (tell: (live: Live) => void) => () => void; /** Whether the node still answers. */ well: () => { ok: boolean; block: number; heard: number }; proxies?: number; say?: (text: string) => void };
+export function serve(now_: Serves): { server: Server; close: () => Promise<void> } {
+  const { watch, well, proxies = 0, say = () => undefined } = now_;
   const asks = new Buckets(BURST, EACH); const claims = new Buckets(CLAIMS, CLAIMS / 3600); const listeners = new Map<ServerResponse, string>();
   // Behind a proxy the last address it wrote is the one that asked; whatever stands before it anybody could have written.
   const whoAsks = (request: IncomingMessage) => { const own = request.socket.remoteAddress ?? ''; if (!proxies) return own; const said = String(request.headers['x-forwarded-for'] ?? '').split(',').map((one) => one.trim()).filter(Boolean); return said.at(-proxies) ?? own; };
@@ -33,7 +35,7 @@ export function serve({ answers, places, watch, well, proxies = 0, say = () => u
     const text = (name: string, most = 120) => { const said = ask.get(name); if (said === null || said === '') return undefined; if (said.length > most) throw new Bad(400, `${name} is too long`); return said; };
     const number = (name: string) => { const said = ask.get(name); if (said === null || !/^-?\d{1,8}$/.test(said)) throw new Bad(400, `${name} has to be a whole number`); return Number(said); };
     const found = (what: unknown, keep = 'public, max-age=2') => { if (what === null) throw new Bad(404, 'there is no such thing'); return { what, keep }; };
-    const [at, one, two] = path; const long = path.length;
+    const [at, one, two] = path; const long = path.length; const { answers } = now_; if (!answers) throw new Bad(503, 'there is no chain yet');
     if (long === 1) switch (at) {
       case 'status': return found(answers.status(), 'public, max-age=1');
       case 'tokens': return found(answers.tokens(), 'public, max-age=5'); case 'apps': return found(answers.apps(), 'public, max-age=15'); case 'ways': return found(answers.ways(), 'public, max-age=5');
@@ -63,7 +65,7 @@ export function serve({ answers, places, watch, well, proxies = 0, say = () => u
       if (path[0] === 'health' && path.length === 1) { const now = well(); tell(response, now.ok ? 200 : 503, now); return; } if (path.shift() !== 'v1') throw new Bad(404, 'there is no such path'); if (!asks.take(who)) throw new Bad(429, 'too often');
       if (request.method === 'POST' && path.length === 1 && path[0] === 'places') {
         if (!/^application\/json\b/.test(request.headers['content-type'] ?? '')) throw new Bad(415, 'JSON is needed'); const claim = readClaim(await bodyOf(request)); if (!claim) throw new Bad(400, 'that is no claim'); if (!claims.take(who)) { tell(response, 429, { ok: false, why: 'often' }); return; }
-        const taken = places.take(claim); tell(response, taken.ok ? 200 : 409, taken); return;
+        const taken: Taken = await (now_.places?.take(claim) ?? { ok: false, why: 'away' }); tell(response, taken.ok ? 200 : 409, taken); return;
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') throw new Bad(405, 'only read'); if (path[0] === 'live' && path.length === 1) { listen(request, response, who); return; } const { what, keep } = look(path, searchParams); tell(response, 200, what, keep);
     })().catch((error: unknown) => {

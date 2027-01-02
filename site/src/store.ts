@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from 'react';
 import { readAsked } from '../../shared/asked.ts';
 import { FAR, heardOf, onLand, saidOf } from '../../shared/land.ts';
-import type { Cube } from '../../shared/types.ts';
+import type { Claim, Cube } from '../../shared/types.ts';
 
 /** The games: each has the land for itself, and its own address. */
 export const PLAYED = ['game', 'tetris', 'mines'] as const; export type Played = (typeof PLAYED)[number]; export const isPlayed = (at: string): at is Played => (PLAYED as readonly string[]).includes(at);
@@ -82,12 +82,12 @@ export const now = () => view;
 export const useView = () => useSyncExternalStore((one) => { watchers.add(one); return () => { watchers.delete(one); }; }, () => view, () => view);
 
 /** A wallet somebody keeps: its address, and where it stood when it was taken along. */
-export type Kept = Pick<Cube, 'address' | 'name' | 'x' | 'y' | 'role'> & { /** It is one's own; everybody else is only kept. */ mine: boolean; /** It lives in Garden: what is in it is known once the network knows it. */ garden?: boolean; /** What Garden said is in it, in the units of BUD, and when. */ told?: { amount: string; at: number } };
+export type Kept = Pick<Cube, 'address' | 'name' | 'x' | 'y' | 'role' | 'example'> & { /** It is one's own; everybody else is only kept. */ mine: boolean; /** It lives in Garden: what is in it is known once the network knows it. */ garden?: boolean; /** What Garden said is in it, in the units of BUD, and when. */ told?: { amount: string; at: number }; /** It was opened while no network could be reached: what it signed for its cube waits here until one can. */ claim?: Claim };
 type Keeps = { wallets: Kept[]; /** Which of one's own is shown first. */ first: string | null; /** What one has on one's own ground, and what of it lies beside the key. */ apps: string[]; dock: string[] };
 const NAME = 'budlum.kept'; const NONE: Keeps = { wallets: [], first: null, apps: [], dock: [] };
 const listed = (all: unknown): unknown[] => (Array.isArray(all) ? all : []); const names = (all: unknown) => listed(all).filter((one): one is string => typeof one === 'string');
 /** One wallet as it was kept, or none where that cannot be read: nobody else goes with it. */
-const readWallet = (said: unknown): Kept[] => { const { told, address, name, x, y, role, mine, garden } = (said ?? {}) as Partial<Kept>; return typeof address === 'string' && /^[0-9a-f]{64}$/.test(address) && x !== undefined && y !== undefined && onLand({ x, y }) ? [{ address, name: typeof name === 'string' ? name : null, x, y, role: role === 'validator' || role === 'developer' ? role : 'person', mine: mine === true, ...(garden === true ? { garden } : {}), ...(told && /^\d{1,20}$/.test(told.amount) && Number.isFinite(told.at) ? { told } : {}) }] : []; };
+const readWallet = (said: unknown): Kept[] => { const { told, address, name, x, y, role, mine, garden, claim, example } = (said ?? {}) as Partial<Kept>; return typeof address === 'string' && /^[0-9a-f]{64}$/.test(address) && x !== undefined && y !== undefined && onLand({ x, y }) ? [{ address, name: typeof name === 'string' ? name : null, x, y, role: role === 'validator' || role === 'developer' ? role : 'person', mine: mine === true, ...(example === true ? { example } : {}), ...(garden === true ? { garden } : {}), ...(told && /^\d{1,20}$/.test(told.amount) && Number.isFinite(told.at) ? { told } : {}), ...(claim && claim.address === address && claim.x === x && claim.y === y && Number.isSafeInteger(claim.at) && typeof claim.proof === 'string' ? { claim } : {}) }] : []; };
 const readKept = (): Keeps => { try { const had = JSON.parse(window.localStorage.getItem(NAME) ?? '{}') as Partial<Keeps>; return { wallets: listed(had.wallets).flatMap(readWallet).filter((one, i, all) => all.findIndex(({ address }) => address === one.address) === i), first: typeof had.first === 'string' ? had.first : null, apps: names(had.apps), dock: names(had.dock) }; } catch { return NONE; } };
 let keeps: Keeps = typeof window === 'undefined' ? NONE : readKept(); const keepers = new Set<() => void>();
 function write(next: Keeps) { keeps = next; try { window.localStorage.setItem(NAME, JSON.stringify(next)); } catch { /* It is kept as long as the page is open. */ } keepers.forEach((one) => one()); }
@@ -95,7 +95,7 @@ if (typeof window !== 'undefined') window.addEventListener('storage', (event) =>
 export const kept = () => keeps;
 export const useKept = () => useSyncExternalStore((one) => { keepers.add(one); return () => { keepers.delete(one); }; }, () => keeps, () => keeps);
 /** Whoever has it already does not lose that it is theirs. One's own that is new is the one that is shown. */
-export const keepWallet = (one: Kept) => { const had = keeps.wallets.find((all) => all.address === one.address); const mine = one.mine || (had?.mine ?? false); write({ ...keeps, first: one.mine && !had?.mine ? one.address : keeps.first, wallets: [...keeps.wallets.filter((all) => all.address !== one.address), { ...one, mine, ...(one.garden || had?.garden ? { garden: true } : {}), .../** Only Garden itself says that nothing is known any more. */ ('told' in one ? {} : had?.told ? { told: had.told } : {}) }] }); };
+export const keepWallet = (one: Kept) => { const had = keeps.wallets.find((all) => all.address === one.address); const mine = one.mine || (had?.mine ?? false); write({ ...keeps, first: one.mine && !had?.mine ? one.address : keeps.first, wallets: [...keeps.wallets.filter((all) => all.address !== one.address), { ...one, mine, ...(one.garden || had?.garden ? { garden: true } : {}), .../** Only Garden itself says that nothing is known any more. */ ('told' in one ? {} : had?.told ? { told: had.told } : {}), ...('claim' in one ? {} : had?.claim ? { claim: had.claim } : {}) }] }); };
 export const dropWallet = (address: string) => write({ ...keeps, first: keeps.first === address ? null : keeps.first, wallets: keeps.wallets.filter((had) => had.address !== address) });
 /** One's own, the one that is shown first before the others. */
 export function mineOf({ wallets, first }: Pick<Keeps, 'wallets' | 'first'>): Kept[] { const mine = wallets.filter((one) => one.mine); const at = mine.findIndex((one) => one.address === first); return at > 0 ? [mine[at], ...mine.filter((_, i) => i !== at)] : mine; }

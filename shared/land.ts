@@ -10,6 +10,8 @@
  */
 import type { Address, Box, Place, Role } from './types.ts';
 
+/** The number a place is signed with, `GLND`. Whoever takes a cube takes it on the land, whichever chain carries it this month. */
+export const LAND = 0x474c_4e44;
 /** How far it goes from its middle, in each direction. The wallet signs no place further out. */
 export const FAR = 999_999;
 /** The first screen, 64 by 36. Nobody else can take a cube here. */
@@ -45,6 +47,8 @@ export function placeFor(address: Address, free: (place: Place) => boolean): Pla
   for (let ring = 0; ring < 400; ring++) for (const [dx, dy] of around(ring)) { const place = { x: from.x + dx, y: from.y + dy }; if (canTake(place) && free(place)) return place; }
   return from;
 }
+/** Where an application stands, two cubes wide and two high: the nearest free ground to where `word`, 64 letters of hex made from its number, says. */
+export const stallFor = (word: string, free: (place: Place) => boolean): Place => placeFor(word, ({ x, y }) => ([[0, 0], [1, 0], [0, 1], [1, 1]] as const).every(([dx, dy]) => canTake({ x: x + dx, y: y + dy }) && free({ x: x + dx, y: y + dy })));
 /** The cubes at a distance, going round. */
 export function around(ring: number): [number, number][] {
   if (!ring) return [[0, 0]]; const out: [number, number][] = [];

@@ -3,9 +3,9 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import type { Cube } from '../../../shared/types.ts';
 import { DIGITS, PETALS, type Drawing } from '../art/drawings.ts';
 import { RIBBON, SIGNS } from '../art/signs.ts';
-import { useSource } from '../net/network.ts';
 import { calm } from '../own/paint.ts';
 import { personOf, tokenSign } from '../pictures.ts';
+import { useWords } from '../words.ts';
 import { stage, type Shown } from '../world/stage.ts';
 import { holesOf, pointOf, type Frame, type Hold, type Hole } from '../world/frame.ts';
 import type { Leaves, Light } from '../world/land.ts';
@@ -64,16 +64,23 @@ export function Digits({ value, high, className = '' }: { value: string; high: n
   const k = high / 80; let i = 0; return <span className={`digits ${className}`} role="img" aria-label={value} style={{ height: `calc(var(--u) * ${high})`, gap: `calc(var(--u) * ${16 * k})` }}>{[...value].map((one, n) => { const drawn = DIGITS[one]; i += 1; if (!drawn) return one.trim() ? <b key={n} style={{ fontSize: `calc(var(--u) * ${high})`, lineHeight: 1 }}>{one}</b> : <i key={n} style={{ width: `calc(var(--u) * ${20 * k})` }} />; return <Drawn key={`${n}${one}`} one={drawn} style={{ height: `calc(var(--u) * ${drawn.box[3] * k})`, '--i': i } as CSSProperties} />; })}</span>;
 }
 
+/** How wide something is written, in the measure of the drawing. */
+let pen: CanvasRenderingContext2D | null = null;
+export function wideOf(text: string, size: number, frame: Frame, bold = false): number { pen ??= document.createElement('canvas').getContext('2d'); if (!pen) return text.length * size * 0.56; pen.font = `${bold ? 500 : 400} ${letters(frame, size)}px ${getComputedStyle(document.body).fontFamily}`; return pen.measureText(text).width / frame.unit; }
+/** An example wallet says that it is one beside its name, wherever that stands by itself: quieter than the name, and never cut off. */
+export const useExample = () => { const { t } = useWords(); return `(${t('exampleWallet')})`; };
+export function Tells({ cube, size }: { cube: Partial<Pick<Cube, 'example'>> | null | undefined; size: number }) { const frame = useFrame(); const said = useExample(); return cube?.example && frame ? <span className="says-so" style={{ fontSize: letters(frame, size) }}>{said}</span> : null; }
+
 /** A picture of his with its own light or shadow round it, which reaches over its edge. The small signs are his outlines: their line lies outside of them. */
 export type MarkName = 'sparkle' | 'sparkle-open' | 'key' | SignName_;
-type SignName_ = 'plus' | 'cross' | 'send'; const SIGNED: Readonly<Record<SignName_, string>> = { plus: SIGNS.sparkle, cross: SIGNS.cross, send: SIGNS.send };
+type SignName_ = 'plus' | 'cross' | 'send' | 'word'; const SIGNED: Readonly<Record<SignName_, string>> = { plus: SIGNS.sparkle, cross: SIGNS.cross, send: SIGNS.send, word: SIGNS.word };
 export const Mark = ({ name, className = '' }: { name: MarkName; className?: string }) => (name in SIGNED ? <svg className={`mark sign is-${name} ${className}`} viewBox="0 0 100 100" aria-hidden="true"><path d={SIGNED[name as SignName_]} /></svg> : <i className={`mark is-${name} ${className}`} aria-hidden="true" />);
 /** The ribbon that hangs from a book: whoever is kept has a full one. */
 export const Ribbon = ({ full }: { full: boolean }) => <svg className={`ribbon${full ? ' is-full' : ''}`} viewBox="-3 -3 22 40" aria-hidden="true"><path className="ribbon-line" d={RIBBON} /><path className="ribbon-full" d={RIBBON} /></svg>;
 export const Way = ({ out }: { out: boolean }) => <i className={`way ${out ? 'is-out' : 'is-in'}`} aria-hidden="true" />;
 export function TokenSign({ token, className = '' }: { token: string; className?: string }) { const sign = tokenSign(token); return <i className={`token ${className}`} style={sign ? { backgroundImage: `url(${sign})` } : undefined} data-token={token} aria-hidden="true">{sign || token === 'BUD' ? null : <b>{token.slice(0, 1)}</b>}</i>; }
 /** Somebody: their picture, or their cube. */
-export function Who({ cube, className = '' }: { cube: Pick<Cube, 'name'> & Partial<Pick<Cube, 'role' | 'empty'>> | null; className?: string }) { const source = useSource(); const picture = personOf(cube, source?.example ?? false); return <i className={`who ${picture ? 'is-picture' : cube?.empty ? 'is-empty' : cube?.role && cube.role !== 'person' ? 'is-flower' : 'is-cube'} ${className}`} style={picture ? { backgroundImage: `url(${picture})` } : undefined} aria-hidden="true" />; }
+export function Who({ cube, className = '' }: { cube: Pick<Cube, 'name'> & Partial<Pick<Cube, 'role' | 'empty' | 'example'>> | null; className?: string }) { const picture = personOf(cube); return <i className={`who ${picture ? 'is-picture' : cube?.empty ? 'is-empty' : cube?.role && cube.role !== 'person' ? 'is-flower' : 'is-cube'} ${className}`} style={picture ? { backgroundImage: `url(${picture})` } : undefined} aria-hidden="true" />; }
 
 const QUARTER = [[0, 0], [30, 0], [0, 30], [30, 30]] as const;
 let petals = 0;

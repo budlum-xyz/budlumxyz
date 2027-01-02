@@ -1,0 +1,48 @@
+/** The network as the visitor's own Garden tells it: everything is reckoned in the page, out of the chain. */
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import type { Claim, Live, Taken } from '../../shared/types.ts';
+import { Own } from '../../site/src/net/own.ts';
+import { ONE, town, who, type FakeApp } from '../fixtures/app.ts';
+
+const WIDE = { left: -999, right: 999, low: -999, high: 999 }; const real = globalThis.fetch; let app: FakeApp; let asks: { url: string; origin: unknown }[] = [];
+const timers: (() => void)[] = []; /** One look at the app, until the page waits for the next one. */ const ticks = async () => { for (const one of timers.splice(0)) one(); for (let i = 0; i < 20_000 && !timers.length; i++) await new Promise((later) => { setImmediate(later); }); };
+beforeEach(() => {
+  app = town(); asks = []; timers.length = 0; Object.assign(globalThis, { document: { visibilityState: 'visible' }, window: { setTimeout: (work: () => void) => timers.push(work), clearTimeout: () => undefined } });
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => { asks.push({ url: String(url), origin: init }); const { method, params } = JSON.parse(String(init?.body)) as { method: string; params?: Record<string, unknown> }; if (app.away) throw new TypeError('no answer'); try { return Response.json({ result: app.answer(method, params) }); } catch (error) { return Response.json({ error: { code: (error as Error).message } }, { status: 422 }); } }) as typeof fetch;
+});
+/** Whatever one of them still reads is read to its end, before the next one has another app. */ const opened: Own[] = []; afterEach(async () => { await Promise.all(opened.splice(0).map((one) => (one as unknown as { rest: Promise<void> }).rest)); globalThis.fetch = real; });
+const pass = async (): Promise<Taken> => ({ ok: false, why: 'away' }); const open = async () => { const own = await Own.open(pass); assert.ok(own); opened.push(own); return own; };
+
+describe('one’s own Garden', () => {
+  test('it is asked on this device, and for nothing but what it tells everybody', async () => {
+    const own = await open(); await own.wallet(who('rosa')); assert.ok(asks.length > 3 && asks.every(({ url }) => url === 'http://127.0.0.1:47613/v1/net')); assert.ok(app.asked.every((one) => one.startsWith('net.'))); assert.equal(own.chain, app.chain, 'to the last digit');
+  });
+  test('everybody stands where the chain has them, with the sign and the name they have there', async () => {
+    const own = await open(); const { cubes } = await own.land(WIDE); assert.equal(cubes.length, app.lots.size); for (const cube of cubes) { const lot = app.lots.get(cube.address); assert.deepEqual([cube.x, cube.y, cube.claimed], [lot?.x, lot?.y, lot?.own]); assert.equal(cube.example, undefined); }
+    const rosa = await own.wallet(who('rosa')); assert.deepEqual([rosa?.cube.x, rosa?.cube.y, rosa?.cube.called, rosa?.cube.name], [43, 19, 'Rosa', null]); assert.equal((await own.wallet(who('omar')))?.cube.role, 'developer'); assert.equal((await own.wallet(who('ada')))?.cube.role, 'validator');
+    /** The key everybody has their first coins from is nobody. */ assert.equal(await own.wallet(app.door), null); assert.equal((await own.wallet('44,20'))?.cube.address, who('rosa')); assert.equal((await own.wallet('ines.bud'))?.cube.address, who('ines')); assert.equal(await own.wallet('rosa.bud'), null, 'what somebody is called in the game is no name on the chain');
+  });
+  test('what a wallet holds and what went are the chain’s, and what moves nothing is not among them', async () => {
+    const own = await open(); const rosa = await own.wallet(who('rosa')); assert.deepEqual(rosa?.holdings, [{ token: 'BUD', amount: String(900.5 * ONE) }]); const { list, total } = await own.transfers({ who: who('rosa') }); assert.deepEqual(list.filter(({ kind }) => kind === 'send').map(({ from, to, amount }) => [from === who('rosa'), Number(amount) / ONE, to === who('rosa')]), [[false, 20.5, true], [true, 120, false], [false, 1000, true]]); assert.equal(total, list.length);
+    const ties = await own.ties(who('rosa')); const milo = ties.find(({ who: one }) => one.address === who('milo')); assert.ok(milo && milo.in === 1 && milo.got === String(20.5 * ONE) && milo.sent === String(120 * ONE));
+    assert.ok(list.every(({ kind }) => kind !== 'place')); const status = await own.status(); assert.equal(status.wallets, app.lots.size); assert.equal(status.network, 'testnet'); assert.equal(status.month, '2027-01');
+  });
+  test('only BUD is there, without a price; and whoever has most of it comes first', async () => { const own = await open(); const tokens = await own.tokens(); assert.deepEqual(tokens.map(({ id, price, week }) => [id, price, week]), [['BUD', null, null]]); const holders = await own.holders('BUD'); const much = holders?.holders.map(({ amount }) => Number(amount)) ?? []; assert.deepEqual(much, [...much].sort((a, b) => b - a)); assert.equal(await own.holders('BTC'), null); });
+  test('an application has ground of its own, and what goes to whoever made it is a use of it', async () => {
+    app.send('rosa', 'omar', 2); const own = await open(); const [kite] = await own.apps(); assert.ok(kite && kite.name === 'Kite' && kite.url === 'https://kite.example.org/' && kite.developer === who('omar')); assert.deepEqual([kite.uses, kite.people], [2, 2]); const { tiles, cubes } = await own.land(WIDE); assert.equal(tiles.length, 1); const [tile] = tiles; assert.ok(tile); assert.ok(!cubes.some(({ x, y }) => x >= tile.x && x <= tile.x + 1 && y >= tile.y && y <= tile.y + 1));
+  });
+  test('a picture has gone through the hands the chain says', async () => { const own = await open(); const { list: [nft] } = await own.nfts({}); assert.ok(nft && nft.title === 'first light' && nft.owner === who('ines') && nft.author === who('rosa') && !nft.example); const way = await own.way(nft.id); assert.deepEqual(way?.steps.map(({ from, to }) => [from, to]), [[null, who('rosa')], [who('rosa'), who('milo')], [who('milo'), who('ines')]]); });
+  test('it is found by name, by what it is called, by place and by the beginning of the address', async () => { const own = await open(); const first = async (words: string) => { const [one] = await own.search(words); return one?.kind === 'wallet' || one?.kind === 'place' ? one.who?.address ?? null : one?.kind; }; for (const [words, name] of [['ros', 'rosa'], ['Milo', 'milo'], ['ines.bud', 'ines'], ['x 44 y 20', 'rosa'], [who('lena').slice(0, 9), 'lena'], [who('lena'), 'lena']] as const) assert.equal(await first(words), who(name), words); assert.equal(await first('kite'), 'app'); assert.equal(await first('first li'), 'nft'); });
+  test('a new block is told once, with whoever is new on the land or stands somewhere else', async () => {
+    const own = await open(); await own.status(); const lives: Live[] = []; const stop = own.watch((live) => lives.push(live)); app.join('nora', 50); await ticks(); assert.equal(lives.length, 1); assert.equal(lives[0]?.transfers[0]?.to, who('nora')); assert.ok(lives[0]?.turned?.includes(who('nora'))); assert.equal((await own.wallet(who('nora')))?.holdings[0]?.amount, String(50 * ONE));
+    app.say('nora', { x: 60, y: -30 }); await ticks(); assert.equal(lives.length, 2); assert.deepEqual(lives[1]?.turned, [who('nora')]); assert.deepEqual(lives[1]?.transfers, []); const { cube } = await own.wallet(who('nora')) ?? {}; assert.deepEqual([cube?.x, cube?.y, cube?.claimed], [60, -30, true]); await ticks(); assert.equal(lives.length, 2); stop();
+  });
+  test('many blocks are read piece by piece, and nobody waits for more than what is theirs', async () => {
+    for (let i = 0; i < 700; i++) app.send('rosa', 'milo', 0.01); const own = await open(); const all: string[] = []; let before: string | undefined; do { const page = await own.transfers({ who: who('milo'), before }); all.push(...page.list.map(({ hash }) => hash)); before = page.next ?? undefined; } while (before); assert.equal(new Set(all).size, all.length); assert.equal(all.length, 1 + 2 + 700 + 2, 'from the door, with Rosa, and the picture that came and went');
+  });
+  test('when the month is over it says so, and never mixes the two', async () => { const own = await open(); const stop = own.watch(() => undefined); app.turns(); app.join('rosa'); await ticks(); await assert.rejects(own.status(), { name: 'Another' }); await assert.rejects(own.status(), { name: 'Another' }); stop(); const next = await open(); assert.equal((await next.status()).month, '2027-02'); assert.equal((await next.wallet(who('rosa')))?.holdings[0]?.amount, String(1000 * ONE)); });
+  test('blocks that were taken back are not kept', async () => { const own = await open(); await own.status(); const stop = own.watch(() => undefined); const gone = app.blocks.pop(); assert.ok(gone); app.join('kim'); app.join('kim'); await ticks(); await assert.rejects(own.status(), { name: 'Another' }); stop(); });
+  test('a phone without the testnet has nothing to tell, and one that is closed is not there', async () => { app.off = true; await assert.rejects(Own.open(pass), { code: 'testnet_off' }); app.off = false; app.away = true; await assert.rejects(Own.open(pass)); });
+  test('it is only read: whoever takes a cube is brought to the chain by somebody else', async () => { const claims: Claim[] = []; const own = await Own.open(async (claim) => { claims.push(claim); return { ok: false, why: 'away' }; }); assert.ok(own); opened.push(own); const claim = { address: 'a'.repeat(64), x: 90, y: 90, at: 1, proof: 'x' }; assert.deepEqual(await own.take(claim), { ok: false, why: 'away' }); assert.deepEqual(claims, [claim]); });
+});

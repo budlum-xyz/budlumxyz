@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { readAsked } from '../../shared/asked.ts';
 import { chance } from '../../shared/chance.ts';
-import { Example } from '../../shared/example/network.ts';
 import { FAR, onLand } from '../../shared/land.ts';
 import type { Cube, Place } from '../../shared/types.ts';
 
@@ -87,14 +86,6 @@ describe('chaos on the page', () => {
         const { view, eye, shown, ghosts, turn, move } = depth as unknown as { view: { x: number; y: number; k: number }; eye: { x: number; y: number; z: number }; shown: { goes: number | null }[]; ghosts: unknown[]; turn: unknown; move: unknown }; for (const n of [view.x, view.y, view.k, eye.x, eye.y, eye.z]) assert.ok(Number.isFinite(n), 'one looks at nothing'); assert.ok(view.k > 0 && eye.z > 0); assert.ok(shown.filter((had) => had.goes === null).length <= 1, 'two scenes at once'); assert.equal(ghosts.length, 0); assert.equal(turn, null); if (shown.length) assert.equal(move, null); assert.ok(frames.length <= 1, `${frames.length} pictures asked for at once`);
       });
     } finally { performance.now = real; }
-  });
-  test('an example that slept has the same books as one that was awake', async () => {
-    await tells(6, async (next) => {
-      let now = Date.UTC(2026, 11, 29, 10, 0, 20) + whole(next, 1000) * 3000; const awake = new Example(() => now); const slept = new Example(() => now); const ticks = (it: Example) => { (it as unknown as { tick: () => void }).tick(); }; let told = 0; (slept as unknown as { watchers: Set<() => void> }).watchers.add(() => { told += 1; });
-      for (let i = 0; i < 300; i++) { now += 3000; ticks(awake); } ticks(slept); assert.equal(told, 1, 'only the last block is told'); assert.deepEqual(await slept.transfers({}), await awake.transfers({})); assert.deepEqual(await slept.tokens(), await awake.tokens());
-      // After a day there is no end to it either.
-      now += 86_400_000 * 9; const from = performance.now(); ticks(slept); assert.ok(performance.now() - from < 1500); assert.equal((await slept.status()).block, (await awake.status()).block);
-    });
   });
 });
 /** Where a stone is on its paper, for one that is nowhere. */

@@ -2,6 +2,8 @@
  * The node, asked over JSON-RPC. It only ever reads: there is no method here
  * that sends something to the chain.
  */
+import type { RawApp, RawNft } from '../../shared/chain.ts';
+
 const LONG = 10_000;
 /** How many questions are on their way at once. */
 export const BESIDE = 6;
@@ -9,11 +11,13 @@ export const BESIDE = 6;
 /** The node said no. `later` where the same question may be answered in a moment. */
 export class NodeError extends Error { readonly later: boolean; constructor(says: string, later: boolean) { super(says); this.name = 'NodeError'; this.later = later; } }
 
-type Reads =
+export type Reads =
   | 'bud_getStatus' | 'bud_getBlockByNumber' | 'bud_getTransactionReceipt' | 'bud_getBalance' | 'bud_validatorList' | 'bud_hubGetApps'
   | 'bud_socialGetFeed' | 'bud_socialGetPost' | 'bud_bnsReverseResolve' | 'bud_bnsListNamesByOwner' | 'bud_bnsResolveFull';
 
-export class Rpc {
+/** Whoever answers these: a node, or the app that has one. */
+export type Asks = { ask<T>(method: Reads, ...params: unknown[]): Promise<T> };
+export class Rpc implements Asks {
   private id = 0; private free = BESIDE; private readonly waiting: (() => void)[] = []; private readonly url: string; private readonly key: string | null;
   constructor(url: string, key: string | null = null) { this.url = url; this.key = key; }
 
@@ -39,18 +43,15 @@ export class Rpc {
 
 // What it answers, and how that is read.
 export type RawStatus = { blockNumber: number; finalizedHeight: number; chainId: number };
-export type RawTransaction = { hash: string; from: string; to: string; amount: string; fee: string; timestamp: string; type: string };
+export type RawTransaction = { hash: string; from: string; to: string; amount: string; fee: string; timestamp: string; type: string; /** What its sender signed with it. */ data?: string | null };
 export type RawBlock = { number: string; hash: string; parentHash: string; producer: string | null; timestamp: string; transactions: RawTransaction[] };
 export type RawReceipt = { finality: string | null; grade: string | null } | null;
 export type RawValidators = { validators: { address: string; active: boolean; registeredValidatorRole?: boolean; stake: number; selfStake?: number }[] };
-export type RawApp = { id: number; name: string; developer: string; category: string; website_url: string; developer_attested: boolean; verified: boolean };
-export type RawNft = { id: number; owner: string; author: string | null; object: string; visibility: string; bud?: { name?: unknown; tags?: unknown } | null };
+export type { RawApp, RawNft };
 export type RawName = { name: string; is_expired?: boolean };
 export type RawSite = { name: string; content?: unknown; is_expired?: boolean } | null;
 
-export const NOBODY = '0'.repeat(64);
-/** Without `0x`, in small letters; `null` when it is no address. */
-export const bare = (text: unknown): string | null => { if (typeof text !== 'string') return null; const hex = text.replace(/^0x/, '').toLowerCase(); return /^[0-9a-f]{64}$/.test(hex) ? hex : null; };
+export { bare, NOBODY } from '../../shared/chain.ts';
 /** Numbers come as hex text or as they are. */
 export function numberOf(said: unknown): bigint {
   if (typeof said === 'number' && Number.isInteger(said) && said >= 0) return BigInt(said);

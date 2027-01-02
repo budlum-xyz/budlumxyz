@@ -14,7 +14,7 @@ async function reach(follower: Follower): Promise<void> { for (let i = 0; i < 60
 describe('what a real node said', () => {
   const node = new FakeNode(); const store = new Store(':memory:'); const answers = new Answers(store, { supply: '100000000000000' }); before(async () => { await node.open(); await reach(new Follower(store, new Rpc(node.url))); }); after(() => node.close());
   test('every block and every transfer is there', () => {
-    const status = answers.status(); assert.equal(status.block, said.blocks.length - 1); assert.equal(status.network, 'devnet'); assert.equal(status.example, false); assert.equal(status.transfers, 8); assert.equal(answers.transfers({}).total, 8);
+    const status = answers.status(); assert.equal(status.block, said.blocks.length - 1); assert.equal(status.network, 'devnet'); assert.equal(status.chain, '45262'); assert.equal(status.month, null); assert.equal(status.transfers, 8); assert.equal(answers.transfers({}).total, 8);
     const block = answers.block(59); assert.equal(block?.transfers.length, 1); assert.equal(block?.transfers[0]?.amount, '12000000'); assert.equal(block?.transfers[0]?.kind, 'send'); assert.equal(answers.block(9999), null);
   });
   test('a wallet holds what the node says, and its stake is told apart', () => {

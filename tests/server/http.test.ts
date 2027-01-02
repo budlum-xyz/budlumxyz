@@ -10,6 +10,7 @@ import { serve } from '../../server/src/http.ts';
 import { Places } from '../../server/src/places.ts';
 import { Rpc } from '../../server/src/rpc.ts';
 import { Store } from '../../server/src/store.ts';
+import { LAND } from '../../shared/land.ts';
 import type { Live, Taken } from '../../shared/types.ts';
 import { initSync, Opened } from '../../site/src/wallet/pkg/wallet.js';
 import { FakeNode } from './node.ts';
@@ -22,7 +23,7 @@ describe('the answers over HTTP', () => {
     await new Promise<void>((go) => { http.server.listen(0, '127.0.0.1', go); }); base = `http://127.0.0.1:${(http.server.address() as AddressInfo).port}`;
   }); after(async () => { await close(); await node.close(); store.close(); });
   let turn = 0; /** Each question from somebody else, but where it matters. */ const get = (path: string, who = `10.0.${Math.floor((turn += 1) / 250)}.${turn % 250}`) => fetch(`${base}${path}`, { headers: { 'x-forwarded-for': who } }); const json = async <T>(path: string) => await (await get(path)).json() as T;
-  const claim = (opened: Opened, x: number, y: number, at = clock, chain = 45262) => ({ address: opened.address(), x, y, at, proof: Buffer.from(opened.place(chain, x, y, at, randomBytes(32))).toString('base64') });
+  /** A place is signed for the land, whichever chain it is on. */ const claim = (opened: Opened, x: number, y: number, at = clock, chain = LAND) => ({ address: opened.address(), x, y, at, proof: Buffer.from(opened.place(chain, x, y, at, randomBytes(32))).toString('base64') });
   const post = async (what: unknown, who = `10.9.${Math.floor((turn += 1) / 250)}.${turn % 250}`) => { const answer = await fetch(`${base}/v1/places`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': who }, body: JSON.stringify(what) }); return { code: answer.status, said: await answer.json() as Taken }; };
 
   test('every path the page asks for answers, and may be read from any page', async () => {
@@ -43,7 +44,7 @@ describe('the answers over HTTP', () => {
   test('a proof that does not hold takes nothing', async () => {
     const [mine, theirs] = [Opened.fresh(randomBytes(32)), Opened.fresh(randomBytes(32))]; const right = claim(mine, 90, -40); const why = async (what: unknown) => (await post(what)).said; const cut = Buffer.from(right.proof, 'base64'); cut[7000] = (cut[7000] ?? 0) ^ 1;
     assert.deepEqual(await why({ ...right, x: 91 }), { ok: false, why: 'proof' }); assert.deepEqual(await why({ ...right, address: theirs.address() }), { ok: false, why: 'proof' }); assert.deepEqual(await why({ ...right, proof: cut.toString('base64') }), { ok: false, why: 'proof' }); assert.deepEqual(await why({ ...right, at: right.at + 1 }), { ok: false, why: 'proof' }); assert.deepEqual(await why(claim(mine, 90, -40, clock, 45261)), { ok: false, why: 'proof' });
-    assert.deepEqual(await why(claim(mine, 0, 0)), { ok: false, why: 'land' }); assert.deepEqual(await why(claim(mine, 90, -40, clock - 20 * 60_000)), { ok: false, why: 'late' });
+    assert.deepEqual(await why(claim(mine, 0, 0)), { ok: false, why: 'land' }); assert.deepEqual(await why(claim(mine, 90, -40, clock + 20 * 60_000)), { ok: false, why: 'late' }, 'signed for a time that has not come');
     for (const bad of [null, [], {}, { ...right, proof: 'x' }, { ...right, x: 1.5 }, { ...right, address: 'A'.repeat(64) }, { ...right, at: '5' }]) assert.equal((await post(bad)).code, 400); assert.equal((await fetch(`${base}/v1/places`, { method: 'POST', headers: { 'content-type': 'text/plain', 'x-forwarded-for': '10.8.0.2' }, body: '{}' })).status, 415);
     const huge = await fetch(`${base}/v1/places`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.8.0.3' }, body: JSON.stringify({ proof: 'x'.repeat(40_000) }) }).then((one) => one.status, () => 413); assert.equal(huge, 413); assert.ok((await post(right)).said.ok);
   });

@@ -6,8 +6,8 @@
  * address, and nothing else.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
-import { canTake } from '../../../shared/land.ts';
-import type { Cube, Taken } from '../../../shared/types.ts';
+import { canTake, LAND } from '../../../shared/land.ts';
+import type { Claim, Cube, Place, Taken } from '../../../shared/types.ts';
 import { learn } from '../net/known.ts';
 import { network, useAsk, useSource } from '../net/network.ts';
 import { calm } from '../own/paint.ts';
@@ -63,8 +63,9 @@ function useFlies(sheet: 'open' | 'known', words: unknown): (i: number, from: HT
 function useOverPlace(x: number | null, y: number | null) { const leaving = useLeaving(); const frame = useFrame(); useLayoutEffect(() => { if (leaving) return; stage.alone('open', true); if (x !== null && y !== null) stage.centre({ x, y }); return () => stage.alone('open', false); }, [x, y, leaving, frame]); }
 /** The proof goes to the network, the wallet onto one's key, and its cube onto the land. */
 async function takePlace(opening: Opening, address: string, x: number, y: number): Promise<Taken> {
-  const { source, status } = network(); if (!source || !status) return { ok: false, why: 'away' }; const at = Date.now(); const proof = await opening.place(status.chain, x, y, at); if (!proof) return { ok: false, why: 'proof' };
-  const taken = await source.take({ address, x, y, at, proof }); if (taken.ok) { const { cube } = taken; learn([cube]); keepWallet({ address, name: cube.name, x: cube.x, y: cube.y, role: cube.role, mine: true }); } return taken;
+  const { source } = network(); const at = Date.now(); const proof = await opening.place(LAND, x, y, at); if (!proof) return { ok: false, why: 'proof' }; const claim: Claim = { address, x, y, at, proof };
+  const taken = await (network().reach === 'here' && source ? source.take(claim).catch((): Taken => ({ ok: false, why: 'away' })) : Promise.resolve<Taken>({ ok: false, why: 'away' })); if (taken.ok) { const { cube } = taken; learn([cube]); keepWallet({ address, name: cube.name, x: cube.x, y: cube.y, role: cube.role, mine: true, claim: undefined }); return taken; } if (taken.why !== 'away') return taken;
+  /** Nobody brings it there now. The wallet is theirs all the same, and what it signed waits on this page until somebody does. */ keepWallet({ address, name: null, x, y, role: 'person', mine: true, claim }); return { ok: true, cube: { address, name: null, x, y, role: 'person', empty: true, claimed: true } };
 }
 /** Whether this page is still the one that is open. */
 function useHere() { const leaving = useLeaving(); const here = useRef(true); useLayoutEffect(() => { here.current = !leaving; return () => { here.current = false; }; }, [leaving]); return here; }
@@ -130,17 +131,17 @@ export function KnownSheet({ x, y }: { x: number | null; y: number | null }) {
       {over && <Press hold="bl" x={972} y={1944} w={72} h={72} aria-label={t('send')} onMouseDown={stays} onClick={() => put(text)}><Mark name="send" /></Press>}
     </div>
     {near.length > 0 && <ul className="pool" aria-label={t('words')} style={raised}>{near.map((word, i) => <li key={word}><Press className="button is-quiet is-centred comes" style={{ ...place(frame, 'bl', 196 + i * 344, 1748, 320, 96), fontSize: letters(frame, 40), ...late(i * 0.03) }} onMouseDown={stays} onClick={(event) => { flies(at, event.currentTarget); put(word); }}>{word}</Press></li>)}</ul>}
-    {!over && !busy && !done && <Connects phone={phone} frame={frame} />}
+    {!over && !busy && !done && <Connects phone={phone} frame={frame} place={x !== null && y !== null ? spot : null} />}
     <span className="hush" role="status">{wrong ? t('wrong') : busy ? t('waits') : ''}</span></>;
 }
 /** Whoever has a wallet in Garden does not write its words: under them is one row, and a press on it opens Garden, from where the wallet comes by itself. Its address is written only where the app is not: on an iPhone, or when it is on another device. */
-function Connects({ phone, frame }: { phone: boolean; frame: Frame }) {
+function Connects({ phone, frame, place: spot }: { phone: boolean; frame: Frame; /** The cube that was chosen for it. */ place: Place | null }) {
   const { t } = useWords(); const source = useSource(); const here = useHere(); const [how, setHow] = useState<'rests' | 'waits' | 'writes'>('rests'); const { wallets } = useKept(); const [text, setText] = useState(''); const [wrong, setWrong] = useState(false); const field = useRef<HTMLInputElement>(null); const writes = how === 'writes'; const open = how !== 'rests'; /** On a phone it goes over the keyboard, as far as that hides it. */ const up = useRaised(writes && phone); const row = Math.round((pointOf(frame, 'mc', 0, phone ? 1512 : 1440)[1] - frame.y0) / frame.cell); const lift = up ? Math.max(0, up - (frame.rows - 4 - row) + 1) : 0; useHoles('connects', [['mc', [phone ? [2, 21 - lift, 12, 1] : [open ? 25 : 27, 24, open ? 15 : 11, 1]]]]); useEffect(() => { if (writes) field.current?.focus({ preventScroll: true }); }, [writes]); useEffect(() => { if (!wrong) return; const timer = window.setTimeout(() => setWrong(false), 420); return () => window.clearTimeout(timer); }, [wrong]);
   /** It came, in the tab Garden opened: then it is here as well. */ const heard = JSON.stringify(wallets.filter((one) => one.garden).map((one) => [one.address, one.told?.at ?? 0])); const before = useRef(heard); useEffect(() => { if (how === 'waits' && heard !== before.current) go({ at: 'own' }, { instead: true }); }, [heard, how]);
   const u = frame.unit; const [x, y, w, h] = phone ? [108, 1512 - lift * 72, 864, 72] : open ? [1500, 1440, 900, 60] : [1620, 1440, 660, 60]; const size = letters(frame, phone ? 38 : 30); const sign = <i className="connects-sign" style={{ width: h * 0.7 * u, height: h * 0.7 * u }} />;
   const take = (said: string) => { const address = addressIn(said); if (!address) return false; void connect(address, source).then(() => { if (here.current) go({ at: 'own' }, { instead: true }); }); return true; };
   const paste = () => { void (navigator.clipboard?.readText?.() ?? Promise.reject(new Error('none'))).then((said) => { if (!take(said)) { setWrong(true); field.current?.focus(); } }, () => field.current?.focus()); };
-  const asks = () => { before.current = heard; if (thisDevice() === 'iphone') { setHow('writes'); return; } setHow('waits'); openGarden(); };
+  const asks = () => { before.current = heard; if (thisDevice() === 'iphone') { setHow('writes'); return; } setHow('waits'); openGarden({ place: spot }); };
   if (!open) return <Press hold="mc" x={x} y={y} w={w} h={h} className="connects comes" style={{ fontSize: size, ...late(0.4) }} onClick={asks}>{sign}<span className="say">{t('connect')}</span></Press>;
   if (!writes) return <div className="put connects is-open" style={{ ...place(frame, 'mc', x, y, w, h), fontSize: size }}>{sign}<button type="button" className="press say connects-waits" onClick={asks}>{t('gardenWaits')}</button><button type="button" className="press say tone-0" onClick={() => setHow('writes')}>{t('byAddress')}</button></div>;
   return <div className={`put connects is-open${wrong ? ' shakes' : ''}`} style={{ ...place(frame, 'mc', x, y, w, h), fontSize: size }}>{sign}<input ref={field} type="text" value={text} placeholder={t('address')} aria-label={t('address')} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} style={{ fontSize: phone ? Math.max(16, size) : size }} data-testid="address" onChange={(event) => { const { value } = event.target; setText(value); take(value); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); if (!take(text)) setWrong(true); } }} /><button type="button" className="press say tone-0" onClick={paste}>{t('paste')}</button></div>;
