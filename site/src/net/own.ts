@@ -27,6 +27,8 @@ const LOOKS = 3000; const SLEEPS = 20_000;
 const AGAIN = 60_000; const SELDOM = 300_000;
 /** A page does not read for ever: what lies so many transfers back is left to whoever keeps a server. */
 const DEEP = 60_000;
+/** So many are asked for their names at a time: what answers is somebody's phone. Where there are more they come round one after the other, and whoever is opened is asked for at once. */
+const NAMES = 2048;
 
 /** The month is over, and the app is on another chain. */
 export class Another extends Error { constructor() { super('another chain'); this.name = 'Another'; } }
@@ -58,13 +60,15 @@ export class Own extends Books {
   }
   /** What the chain does not say with a block: names, what validators have put up, and applications. */
   private async seldom(who: readonly Person[] = this.people): Promise<void> {
-    if (who === this.people) this.told = Date.now();
+    if (who === this.people) this.told = Date.now(); const some = who.length > NAMES ? Array.from({ length: NAMES }, (_, i) => who[(this.turn + i) % who.length] as Person) : who; if (some !== who) this.turn = (this.turn + NAMES) % who.length;
     const apps: RawApp[] = []; for (let from = 0; from < 1000; from += 100) { const [page] = await askNode([['bud_hubGetApps', [from, 100]]]); if (!Array.isArray(page)) break; apps.push(...page as RawApp[]); if (page.length < 100) break; }
-    const [said, ...names] = await askNode([['bud_validatorList', []], ...who.map(({ cube }) => ['bud_bnsReverseResolve', [cube.address]] as const)]);
+    const [said, ...names] = await askNode([['bud_validatorList', []], ...some.map(({ cube }) => ['bud_bnsReverseResolve', [cube.address]] as const)]);
     for (const one of (said as { validators?: { address: string; stake?: number; selfStake?: number }[] } | null)?.validators ?? []) { const had = this.byAddress.get(bare(one.address) ?? ''); if (had) { had.stake = BigInt(Math.trunc(Number(one.selfStake ?? one.stake ?? 0)) || 0); if (had.stake > 0n && had.cube.empty) had.cube = { ...had.cube, empty: false }; } }
-    who.forEach((one, i) => { const name = typeof names[i] === 'string' ? plainOf(names[i]) : null; if (name !== one.cube.name) this.call(one, name); });
+    some.forEach((one, i) => this.named(one, names[i]));
     this.known = apps.flatMap((one) => appOf(one) ?? []); this.developers.clear(); for (const { id, developer } of this.known) if (developer && !this.developers.has(developer)) this.developers.set(developer, id); await this.stall();
   }
+  /** From whom names are asked for next. */ private turn = 0;
+  private named(one: Person, said: unknown): void { const name = typeof said === 'string' ? plainOf(said) : null; if (name !== one.cube.name) this.call(one, name); }
   private call(one: Person, name: string | null): void { if (one.cube.name) this.byName.delete(one.cube.name); one.cube = { ...one.cube, name }; if (name) { this.byName.set(name, one); if (!one.names.includes(name)) one.names.unshift(name); } }
   /** Each application has ground of its own: its number says where, and whoever stands there already stays. */
   private async stall(): Promise<void> { this.grounds = await Promise.all(this.known.map(async ({ id }) => ({ app: id, word: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`app ${id}`))), (one) => one.toString(16).padStart(2, '0')).join('') }))); this.lay(); } private grounds: { app: string; word: string }[] = [];
@@ -111,6 +115,7 @@ export class Own extends Books {
   async wallet(who: string): Promise<Wallet | null> {
     let one = this.find(who); if (!one && /\.bud$|^[a-z0-9-]{3,}$/.test(plainOf(who))) { const [found] = await askNode([['bud_bnsResolveFull', [`${plainOf(who).replace(/\.bud$/, '')}.bud`]]]); const { address, owner } = (found ?? {}) as { address?: unknown; owner?: unknown }; one = this.byAddress.get(bare(address) ?? bare(owner) ?? ''); } if (!one) return null; const { address } = one.cube;
     // What is in it is what the node says; what went is what was read here.
+    const { people } = this; const asked = one; if (people.length > NAMES) await askNode([['bud_bnsReverseResolve', [address]]]).then(([name]) => this.named(asked, name), () => undefined);
     await Promise.all([this.all_(one), askGarden<{ balances: Record<string, string> }>('net.balances', { addresses: [address] }).then(({ balances }) => { if (one && balances[address] !== undefined) { one.purse.set(BUD, BigInt(balances[address])); one.cube = { ...one.cube, empty: one.purse.get(BUD) === 0n && one.stake <= 0n }; } }, () => undefined)]); return super.wallet(address);
   }
   async transfers(ask: { who?: string; other?: string; token?: string; before?: string }) { const one = ask.who ? this.find(ask.who) : undefined; await (one ? this.all_(one) : this.past); return super.transfers(ask); }
